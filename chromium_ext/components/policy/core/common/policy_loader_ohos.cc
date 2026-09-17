@@ -24,7 +24,8 @@ bool IsPolicyKeySupported(std::string_view key) {
           {"ExtensionInstallForcelist", "ExtensionInstallAllowlist",
            "OriginAgentClusterDefaultEnabled",
            "InsecurePrivateNetworkRequestsAllowed",
-           "LegacySameSiteCookieBehaviorEnabledForDomainList"});
+           "LegacySameSiteCookieBehaviorEnabledForDomainList",
+           "URLBlocklist", "URLAllowlist"});
   return kSupportedPolicyKeys.contains(key);
 }
 }  // namespace

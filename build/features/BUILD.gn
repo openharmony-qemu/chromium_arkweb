@@ -550,6 +550,7 @@ buildflag_header("features") {
     "ARKWEB_UNITTESTS=$arkweb_unittests",
     "ARKWEB_TEST=$arkweb_test",
     "ARKWEB_URL_TRUST_LIST=$arkweb_url_trust_list",
+    "ARKWEB_URL_BLOCK_LIST=$arkweb_url_block_list",
     "ARKWEB_USERAGENT=$arkweb_useragent",
     "ARKWEB_VIDEO_ASSISTANT=$arkweb_video_assistant",
     "ARKWEB_VIDEO_LTPO=$arkweb_video_ltpo",
