@@ -19,6 +19,16 @@
 #include "arkweb/chromium_ext/content/public/common/content_switches_ext.h"
 #endif
 
+#if BUILDFLAG(ENABLE_ARKWEB_EXT) && BUILDFLAG(IS_ARKWEB)
+#include "base/command_line.h"
+#include "base/json/json_writer.h"
+#include "base/values.h"
+#include "arkweb/chromium_ext/base/arkweb_report_statistics.h"
+#include "arkweb/chromium_ext/content/public/common/content_switches_ext.h"
+#include "arkweb/chromium_ext/url/ohos/log_utils.h"
+#include "net/cert/x509_certificate.h"
+#endif
+
 #if BUILDFLAG(ARKWEB_EXT_NAVIGATION)
 #include "base/uuid.h"
 #endif
@@ -49,6 +59,43 @@ void URLRequest::HandleFallbackProxyResult() {
   }
 }
 #endif  // BUILDFLAG(ARKWEB_EX_FALLBACK_PROXY)
+
+#if BUILDFLAG(ENABLE_ARKWEB_EXT) && BUILDFLAG(IS_ARKWEB)
+void URLRequest::ReportSslCancelWithErrorNotReached(int error,
+                                                    const SSLInfo& ssl_info) {
+  if (!base::CommandLine::ForCurrentProcess()->HasSwitch(
+          ::switches::kEnableNwebEx)) {
+    return;
+  }
+  base::Value::Dict record;
+  record.Set("url", url::LogUtils::ConvertUrl(url().spec(), true));
+  record.Set("error", error);
+  record.Set("is_pending", is_pending_);
+  record.Set("has_job", job_.get() != nullptr);
+  record.Set("job_has_response_started",
+             job_.get() && job_->has_response_started());
+  record.Set("calling_delegate", calling_delegate_);
+  record.Set("has_notified_completion", has_notified_completion_);
+  record.Set("cert_status", static_cast<int>(ssl_info.cert_status));
+  if (ssl_info.cert) {
+    record.Set("cert_issuer", ssl_info.cert->issuer().GetDisplayName());
+  }
+  if (ssl_info.unverified_cert) {
+    record.Set("unverified_cert_issuer",
+               ssl_info.unverified_cert->issuer().GetDisplayName());
+  }
+  auto json = base::WriteJson(record);
+  if (json) {
+    LOG(ERROR) << __func__ << " message:" << json.value();
+    base::ohos::OperationStatistics::Statistics(
+        base::ohos::REGION_CHINA, base::ohos::PLATFORM_OPERATION_ANALYSIS,
+        base::ohos::OperationStatistics::GROUP_BECE,
+        "ssl_cancel_with_error_notreached",
+        base::ohos::OperationStatistics::DEFAULT_DATA_VERSION, json.value(),
+        true, false, true, base::ohos::REPORT_IMMEDIATELY);
+  }
+}
+#endif  // BUILDFLAG(ENABLE_ARKWEB_EXT) && BUILDFLAG(IS_ARKWEB)
 
 #if BUILDFLAG(ARKWEB_EXT_NAVIGATION)
 int URLRequest::GetOriginalNetErrorCode() const {
