@@ -11,7 +11,11 @@
 
 #include <stdint.h>
 
+#include "arkweb/build/features/features.h"
 #include "arkweb/chromium_ext/base/ohos/sys_info_utils_ext.h"
+#if BUILDFLAG(ARKWEB_PIP)
+#include "arkweb/chromium_ext/gpu/command_buffer/service/ohos/hw_video_release_signal.h"
+#endif
 #include "base/debug/alias.h"
 #include "base/debug/dump_without_crashing.h"
 #include "base/feature_list.h"
@@ -127,6 +131,13 @@ void HwVideoNativeBufferGLOwner::ReleaseResources() {
   // valid |image_reader_|.
   image_refs_.clear();
   current_image_ref_.reset();
+
+#if BUILDFLAG(ARKWEB_PIP)
+  // Tail of a hw decoder teardown: codec buffer refs are gone and the
+  // producer disconnect is complete. PIP overlay binds must wait for this
+  // to avoid racing the teardown (VK_ERROR_SURFACE_LOST_KHR).
+  HwVideoReleaseSignal::Get()->Notify();
+#endif
 }
 
 void HwVideoNativeBufferGLOwner::SetFrameAvailableCallback(

@@ -33,6 +33,10 @@
 #include "mojo/public/cpp/bindings/callback_helpers.h"
 #endif
 
+#if BUILDFLAG(ARKWEB_PIP)
+#include "arkweb/chromium_ext/components/viz/host/hw_video_release_observer.h"
+#endif
+
 namespace viz {
 
 #if BUILDFLAG(ARKWEB_REPORT_LOSS_FRAME)
@@ -236,6 +240,14 @@ void GpuHostImpl::RequestSnapshotOnce() {
     return;
   }
   gpu_service_remote_->RequestSnapshotOnce();
+}
+#endif
+
+
+#if BUILDFLAG(ARKWEB_PIP)
+void GpuHostImpl::HwVideoGpuResourcesReleased() {
+  // [ArkWeb PIP] Relay to the content-side subscriber (WebContents fan-out).
+  HwVideoReleaseObserverRegistry::Get()->Notify();
 }
 #endif
 

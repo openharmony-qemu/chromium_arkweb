@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+#include "base/functional/callback_helpers.h"
+
 namespace media {
 
 #if BUILDFLAG(ARKWEB_PIP)
@@ -25,6 +27,19 @@ void MojoVideoDecoder::PipEnable(bool enable) {
 #endif
 
 #if BUILDFLAG(ARKWEB_VIDEO_ASSISTANT)
+void MojoVideoDecoder::SetVideoSurface(int32_t widget_id,
+                                       base::OnceClosure done_cb) {
+  if (!done_cb) {
+    // mojom methods with a reply need a valid response callback.
+    done_cb = base::DoNothing();
+  }
+  if (has_connection_error_) {
+    std::move(done_cb).Run();
+    return;
+  }
+  remote_decoder_->SetVideoSurface(widget_id, std::move(done_cb));
+}
+
 void MojoVideoDecoder::SetPreciseSeekTarget(int64_t target_timestamp) {
   if (has_connection_error_) {
     return;

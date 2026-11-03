@@ -53,6 +53,10 @@
 #include "third_party/bounds_checking_function/include/securec.h"
 #endif
 
+#if BUILDFLAG(ARKWEB_PIP)
+#include "arkweb/chromium_ext/gpu/command_buffer/service/ohos/hw_video_release_signal.h"
+#endif
+
 namespace viz {
 
 #if BUILDFLAG(ARKWEB_OOP_GPU_PROCESS)
@@ -353,4 +357,18 @@ bool GpuServiceImpl::TakeIsAllowSnapshot(){
 #endif
 
 //LCOV_EXCL_STOP
+
+#if BUILDFLAG(ARKWEB_PIP)
+// [ArkWeb PIP] Forward the GPU-side hw video release event to the browser
+// via GpuHost mojo. Safe to call from any GPU sequence (SharedRemote posts
+// to the IO runner).
+void ArkWebPipRegisterHwVideoReleaseForwarder(
+    const mojo::SharedRemote<mojom::GpuHost>& gpu_host) {
+  gpu::HwVideoReleaseSignal::Get()->SetForwarder(base::BindRepeating(
+      [](const mojo::SharedRemote<mojom::GpuHost>& host) {
+        host->HwVideoGpuResourcesReleased();
+      },
+      gpu_host));
+}
+#endif
  } // namespace viz

@@ -2,6 +2,10 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+#include <utility>
+
+#include "base/functional/callback.h"
+
 namespace media {
 
 #if BUILDFLAG(ARKWEB_PIP)
@@ -14,6 +18,17 @@ void DecoderStreamTraits<DemuxerStream::VIDEO>::PipEnable(
 #endif
 
 #if BUILDFLAG(ARKWEB_VIDEO_ASSISTANT)
+void DecoderStreamTraits<DemuxerStream::VIDEO>::SetVideoSurface(
+    DecoderType* decoder, int surface_id, base::OnceClosure done_cb) {
+  if (decoder) {
+    decoder->SetVideoSurface(surface_id, std::move(done_cb));
+    return;
+  }
+  if (done_cb) {
+    std::move(done_cb).Run();
+  }
+}
+
 void DecoderStreamTraits<DemuxerStream::VIDEO>::SetPreciseSeekTarget(
     DecoderType* decoder,
     int64_t target_timestamp) {

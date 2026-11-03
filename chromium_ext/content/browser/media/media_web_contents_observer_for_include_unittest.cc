@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include <utility>
 #include "base/test/task_environment.h"
 #include "content/browser/web_contents/web_contents_impl.h"
 #include "content/public/browser/media_player_listener.h"
@@ -163,7 +164,11 @@ class TestMediaPlayer : public media::mojom::MediaPlayer {
 
   void SetVideoSurface(int32_t widget_id) override {}
 
-  void PipEnable(bool enable) override {}
+  void PipEnable(bool enable, PipEnableCallback callback) override {
+    if (callback) {
+      std::move(callback).Run();
+    }
+  }
 
   void PipDown(bool enable) override {}
 

@@ -1626,6 +1626,11 @@ arkweb_content_browser_media_fullscreen_overlay_sources = [
   "//arkweb/chromium_ext/content/browser/media/fullscreen_video_overlay/fullscreen_overlay_media_player_controller.h",
 ]
 
+arkweb_content_browser_picture_in_picture_sources = [
+  "//arkweb/chromium_ext/content/browser/picture_in_picture/ohos_video_overlay_window.cc",
+  "//arkweb/chromium_ext/content/browser/picture_in_picture/ohos_video_overlay_window.h",
+]
+
 arkweb_components_safe_browsing_content_browser_sources = [
   "//arkweb/chromium_ext/components/safe_browsing/content/browser/ohos_navigation_entry_safe_browsing_data.cc",
   "//arkweb/chromium_ext/components/safe_browsing/content/browser/ohos_navigation_entry_safe_browsing_data.h",

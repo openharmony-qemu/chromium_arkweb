@@ -142,7 +142,8 @@ void WebMediaPlayerImplUtils::ExitedFullscreenExt() {
   bool surface_changed = impl->video_surface_id_ != -1;
   impl->video_surface_id_ = -1;
   if (surface_changed && impl->surface_created_cb_) {
-    impl->surface_created_cb_.Run(impl->video_surface_id_);
+    impl->surface_created_cb_.Run(impl->video_surface_id_,
+                                 base::OnceClosure());
   }
 #endif // ARKWEB_VIDEO_ASSISTANT
 }

@@ -101,6 +101,10 @@ if (arkweb_fullscreen_video_overlay) {
   mojom_platform_enabled_features += [ "arkweb_fullscreen_video_overlay" ]
 }
 
+if (arkweb_pip) {
+  mojom_platform_enabled_features += [ "arkweb_pip" ]
+}
+
 if (arkweb_video_assistant) {
   mojom_platform_enabled_features += [ "arkweb_video_assistant" ]
 }

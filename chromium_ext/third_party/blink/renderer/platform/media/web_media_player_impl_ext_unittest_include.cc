@@ -152,11 +152,18 @@ TEST_F(WebMediaPlayerImplTest, ExtTestOnLayerRectChange) {
       wmpi_->AsWebMediaPlayerImplExt()->OnLayerRectChange(received_rect));
 }
 
+#if BUILDFLAG(ARKWEB_VIDEO_ASSISTANT)
 TEST_F(WebMediaPlayerImplTest, ExtTestOnSurfaceRequested) {
   InitializeWebMediaPlayerImpl();
   bool callback_called = false;
   media::SurfaceCreatedCB surface_callback = base::BindRepeating(
-      [](bool* called, int widget_id) { *called = true; }, &callback_called);
+      [](bool* called, int widget_id, base::OnceClosure done_cb) {
+        *called = true;
+        if (done_cb) {
+          std::move(done_cb).Run();
+        }
+      },
+      &callback_called);
   ASSERT_NO_FATAL_FAILURE(wmpi_->AsWebMediaPlayerImplExt()->SetVideoSurface(1));
   ASSERT_NO_FATAL_FAILURE(wmpi_->AsWebMediaPlayerImplExt()->OnSurfaceRequested(
       surface_callback, true, ""));
@@ -190,6 +197,7 @@ TEST_F(WebMediaPlayerImplTest, ExtTestSetVideoSurface) {
   ASSERT_NO_FATAL_FAILURE(wmpi_->AsWebMediaPlayerImplExt()->SetVideoSurface(4));
   EXPECT_EQ(wmpi_->video_surface_id_, 4);
 }
+#endif  // BUILDFLAG(ARKWEB_VIDEO_ASSISTANT)
 #endif  // ARKWEB_CUSTOM_VIDEO_PLAYER
 
 #if BUILDFLAG(ARKWEB_PIP)

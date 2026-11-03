@@ -689,8 +689,11 @@ void CodecBridgeCallback::OnNeedOutputData(
 #if BUILDFLAG(ARKWEB_VIDEO_ASSISTANT)
 DecoderAdapterCode MediaCodecDecoderBridgeImpl::SetVideoSurface(
         int32_t widget_id) {
-    LOG(INFO) << "MediaCodecDecoderBridgeImpl::SetVideoSurface(" << widget_id << ")";
+    LOG(INFO) << "[ArkWeb PIP] decoder bridge SetVideoSurface(" << widget_id
+              << ") prev[" << video_surface_id_ << "]";
     if (video_surface_id_ == widget_id) {
+        LOG(INFO) << "[ArkWeb PIP] decoder bridge skip: same surface id "
+                  << widget_id;
         return DecoderAdapterCode::DECODER_OK;
     }
     if (videoDecoder_ == nullptr) {
@@ -698,7 +701,14 @@ DecoderAdapterCode MediaCodecDecoderBridgeImpl::SetVideoSurface(
         return DecoderAdapterCode::DECODER_ERROR;
     }
     if (widget_id < 0) {
+#if BUILDFLAG(ARKWEB_PIP)
+        // Release must clear the remembered surface id: the codec is off the PIP
+        // window now, and a stale id would let a later re-bind with the same id
+        // hit the "same surface id" skip path and never re-attach (white window).
+        video_surface_id_ = -1;
+#endif  // BUILDFLAG(ARKWEB_PIP)
         if (window_from_surface_) {
+            LOG(INFO) << "[ArkWeb PIP] decoder bridge restore origin";
             return videoDecoder_->SetOutputSurface(window_from_surface_.get());
         }
         return DecoderAdapterCode::DECODER_ERROR;
@@ -712,6 +722,8 @@ DecoderAdapterCode MediaCodecDecoderBridgeImpl::SetVideoSurface(
     }
     DecoderAdapterCode status = videoDecoder_->SetOutputSurface(native_window);
     OHOS::NWeb::OhosAdapterHelper::GetInstance().GetWindowAdapterInstance().NativeWindowUnRef(native_window);
+    LOG(INFO) << "[ArkWeb PIP] decoder bridge attach widget=" << widget_id
+              << " status=" << static_cast<int>(status);
     return status;
 }
 #endif // ARKWEB_VIDEO_ASSISTANT

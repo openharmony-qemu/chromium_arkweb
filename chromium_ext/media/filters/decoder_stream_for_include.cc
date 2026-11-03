@@ -24,7 +24,16 @@ bool SupportVideoSurface(const VideoDecoderType& decoder_type) {
 #if BUILDFLAG(ARKWEB_VIDEO_ASSISTANT)
 template <DemuxerStream::Type StreamType>
 void DecoderStream<StreamType>::SetVideoSurface(int surface_id) {
-  traits_->SetVideoSurface(decoder_.get(), surface_id);
+  SetVideoSurface(surface_id, base::OnceClosure());
+}
+
+template <DemuxerStream::Type StreamType>
+void DecoderStream<StreamType>::SetVideoSurface(int surface_id,
+                                               base::OnceClosure done_cb) {
+  LOG(INFO) << "DecoderStream::SetVideoSurface(" << surface_id
+            << ") decoder_type="
+            << (decoder_ ? static_cast<int>(decoder_->GetDecoderType()) : -1);
+  traits_->SetVideoSurface(decoder_.get(), surface_id, std::move(done_cb));
 }
 
 template <DemuxerStream::Type StreamType>

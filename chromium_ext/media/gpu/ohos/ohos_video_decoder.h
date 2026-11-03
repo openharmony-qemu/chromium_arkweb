@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "base/containers/circular_deque.h"
+#include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/threading/thread_checker.h"
 #include "base/timer/elapsed_timer.h"
@@ -89,6 +90,7 @@ class MEDIA_GPU_EXPORT OhosVideoDecoder final
   bool SupportsDecryption() const override { return true; }
 #if BUILDFLAG(ARKWEB_VIDEO_ASSISTANT)
   void SetVideoSurface(int32_t widget_id) override;
+  void SetVideoSurface(int32_t widget_id, base::OnceClosure done_cb) override;
   void SetPreciseSeekTarget(int64_t target_timestamp) override;
 #endif // ARKWEB_VIDEO_ASSISTANT
 #if BUILDFLAG(ARKWEB_PIP)

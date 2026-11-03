@@ -15,6 +15,10 @@
 #include "arkweb/chromium_ext/content/browser/media/ohos/native_web_contents_observer.h"
 #endif
 
+#if BUILDFLAG(ARKWEB_PIP)
+#include "arkweb/chromium_ext/content/browser/picture_in_picture/ohos_video_overlay_window.h"
+#endif  // ARKWEB_PIP
+
 #if BUILDFLAG(IS_ARKWEB)
 #include "content/public/browser/message_port_provider.h"
 #endif
@@ -1077,6 +1081,17 @@ void WebContentsImplExt::SetVideoSurface(
 }
 
 void WebContentsImplExt::DelVideoSurface(int32_t surface_id) {
+#if BUILDFLAG(ARKWEB_PIP)
+  // A PIP session shares its cached window across player binds: this id may
+  // be the session's entry/overlay/cache registration. It must NOT be
+  // destroyed — the window outlives every single player binding, and the
+  // destroy would kill the shared PIP window through the tracker, window
+  // adapter and GPU cross-process registrations.
+  if (IsPipSurfaceWidgetIdForWebContents(this, surface_id)) {
+    LOG(INFO) << "[ArkWeb PIP] skip destroy pip surface widget " << surface_id;
+    return;
+  }
+#endif  // BUILDFLAG(ARKWEB_PIP)
   void* native_window =
       NWebNativeWindowTracker::Get()->GetNativeWindow(surface_id);
   NWebNativeWindowTracker::Get()->DestroyNativeWindow(surface_id);
@@ -1478,22 +1493,27 @@ void WebContentsImplExt::OnPip(
                                int height) {
   OPTIONAL_TRACE_EVENT0("content", "WebContentsImpl::OnPip");
   if (delegate_) {
+    LOG(INFO) << "[ArkWeb PIP] OnPip status:" << status
+              << " delegate_id:" << delegate_id << " child:" << child_id
+              << " frame:" << frame_routing_id << " " << width << "x" << height;
+// Forward PIP_STATE_UPDATE_SURFACE unchanged: it carries the new intrinsic
+// size on frame dimension changes. Remapping it to PIP_STATE_ENTER triggers
+// a rejected PIP re-entry, dropping the size and keeping a stale aspect ratio.
     if (status == PIP_STATE_UPDATE_SURFACE) {
-      status = PIP_STATE_ENTER;
       pip_update_surface_ = true;
+      pip_status_ = true;
     } else if (status == PIP_STATE_ENTER || status == PIP_STATE_HLS_ENTER) {
       pip_update_surface_ = false;
+      pip_status_ = true;
     }
     delegate_->OnPip(status, delegate_id, child_id,
                      frame_routing_id, width, height);
-    if (status == PIP_STATE_ENTER || status == PIP_STATE_HLS_ENTER) {
-      pip_status_ = true;
-    }
   }
 }
 
 void WebContentsImplExt::OnPipEvent(int event) {
-  LOG(INFO) << __func__ << " Pip event:" << event;
+  LOG(INFO) << "[ArkWeb PIP] OnPipEvent event:" << event
+            << " pip_status:" << pip_status_;
   if (delegate_) {
     if ((event == PIP_STATE_EXIT || event == PIP_STATE_HLS_EXIT) &&
         !pip_status_) {

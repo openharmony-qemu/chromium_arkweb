@@ -115,9 +115,17 @@ void MojoRenderer::SetPlaybackRateWithReason(double playback_rate,
 #endif // ARKWEB_CUSTOM_VIDEO_PLAYER
 
 #if BUILDFLAG(ARKWEB_VIDEO_ASSISTANT)
-void MojoRenderer::OnRequestVideoSurfaceDone(int32_t surface_id) {
-  LOG(INFO) << "OnRequestVideoSurfaceDone(" << surface_id << ")";
-  remote_renderer_->SetVideoSurface(surface_id);
+void MojoRenderer::OnRequestVideoSurfaceDone(int32_t surface_id,
+                                             base::OnceClosure done_cb) {
+  LOG(INFO) << "MojoRenderer surface done " << surface_id;
+  if (remote_renderer_.is_bound()) {
+    // mojom::Renderer::SetVideoSurface has no completion; the in-page
+    // VideoRendererImpl reports the real decoder release.
+    remote_renderer_->SetVideoSurface(surface_id);
+  }
+  if (done_cb) {
+    std::move(done_cb).Run();
+  }
 }
 
 void MojoRenderer::SetPreciseSeekTarget(int64_t target_timestamp) {

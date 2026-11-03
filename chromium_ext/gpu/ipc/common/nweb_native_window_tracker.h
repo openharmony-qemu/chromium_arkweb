@@ -12,6 +12,7 @@
 
 #include "base/memory/singleton.h"
 #include "base/synchronization/lock.h"
+#include "arkweb/build/features/features.h"
 #include "third_party/ohos_ndk/includes/ohos_adapter/ohos_adapter_helper.h"
 
 class NWEB_EXPORT NWebNativeWindowTracker {
@@ -24,6 +25,10 @@ class NWEB_EXPORT NWebNativeWindowTracker {
 
   bool CheckNativeWindow(void* native_window);
   int32_t AddNativeWindow(void* native_window);
+#if BUILDFLAG(ARKWEB_PIP)
+  int32_t AddNativeWindowWithRef(void* native_window);
+  void RemoveNativeWindowMappingAndUnref(int32_t native_window_id);
+#endif  // BUILDFLAG(ARKWEB_PIP)
   void* GetNativeWindow(int32_t native_window_id, bool is_ref = false);
   void DestroyNativeWindow(int32_t native_window_id);
   static NWebNativeWindowTracker* GetInstance();

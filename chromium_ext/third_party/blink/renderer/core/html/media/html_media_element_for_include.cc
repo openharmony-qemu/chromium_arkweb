@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 #include "arkweb/chromium_ext/third_party/blink/renderer/core/html/media/html_media_element_utils.h"
+#include "third_party/blink/renderer/core/frame/picture_in_picture_controller.h"
 
 #if BUILDFLAG(ARKWEB_MEDIA_POLICY) || BUILDFLAG(ARKWEB_FULLSCREEN_VIDEO_OVERLAY)
 #include "arkweb/chromium_ext/base/ohos/sys_info_utils_ext.h"
@@ -435,6 +436,21 @@ void HTMLMediaElement::OnSupportVideoSurfaceChanged(
     bool support, std::string decoder_name) {
   LOG(INFO) << "OnSupportVideoSurfaceChanged("
             << support << ", " << decoder_name << ")";
+#if BUILDFLAG(ARKWEB_PIP)
+  // ArkWeb PIP: the renderer-side output-mode probe may run before the
+  // player's capability report arrives (SupportVideoSurface() defaults to
+  // true during player initialization), which can dispatch a soft-decode
+  // player to the decoder path by mistake. If this element is the active PIP
+  // video and its player already has a SurfaceId, re-send the session update
+  // so the browser migrates to the corrected output mode.
+  if (auto* video_element = DynamicTo<HTMLVideoElement>(this);
+      video_element && GetWebMediaPlayer() &&
+      GetWebMediaPlayer()->GetSurfaceId().has_value() &&
+      PictureInPictureController::IsElementInPictureInPicture(this)) {
+    LOG(INFO) << "[ArkWeb PIP] capability changed while in pip; re-send mode";
+    video_element->OnPictureInPictureStateChange();
+  }
+#endif
   if (!IsCustomMediaPlayerEnabled()) {
     return;
   }
@@ -598,12 +614,17 @@ void HTMLMediaElement::SetVideoExperienceMojo() {
 #endif // ARKWEB_MEDIA_CAPABILITIES_ENHANCE
 
 #if BUILDFLAG(ARKWEB_PIP)
-void HTMLMediaElement::PipEnable(bool enable) {
+void HTMLMediaElement::PipEnable(bool enable, PipEnableCallback callback) {
   LOG(INFO) << "HTMLMediaElement::PipEnable(" << enable << ")";
   if (GetWebMediaPlayer()) {
-    GetWebMediaPlayer()->PipEnable(enable);
+    GetWebMediaPlayer()->PipEnable(enable, std::move(callback));
+    return;
+  }
+  if (callback) {
+    std::move(callback).Run();
   }
 }
+
 #endif
 
 #if BUILDFLAG(ARKWEB_MEDIA_DMABUF)

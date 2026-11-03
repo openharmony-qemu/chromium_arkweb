@@ -786,14 +786,28 @@ int OhosVideoDecoder::GetMaxDecodeRequests() const {
 
 #if BUILDFLAG(ARKWEB_VIDEO_ASSISTANT)
 void OhosVideoDecoder::SetVideoSurface(int32_t widget_id) {
-  LOG(INFO) << "SetVideoSurface(" << widget_id << "), codec_[" << (!!codec_) << "]";
+  SetVideoSurface(widget_id, base::OnceClosure());
+}
+
+void OhosVideoDecoder::SetVideoSurface(int32_t widget_id,
+                                       base::OnceClosure done_cb) {
+  LOG(INFO) << "OhosVideoDecoder::SetVideoSurface(" << widget_id
+            << "), codec_[" << (!!codec_) << "]";
   if (codec_) {
     codec_->SetVideoSurface(widget_id, false);
     if (widget_id == -1 && texture_owner_bundle_) {
+      // Queues the release of the codec's last buffers, so the window is free
+      // right after this call: any producer attaching afterwards is ordered
+      // behind that release on the GPU main thread.
       texture_owner_bundle_->OnVideoSurfaceChanged();
     }
   } else {
+    LOG(INFO) << "decoder surface stashed widget=" << widget_id
+              << " (codec not ready)";
     pending_surface_id_ = widget_id;
+  }
+  if (done_cb) {
+    std::move(done_cb).Run();
   }
 }
 
