@@ -164,6 +164,7 @@ declare_args() {
   arkweb_site_isolation = true
   arkweb_slide = true
   arkweb_software_compositor = true
+  arkweb_speech = true
   arkweb_ssl_auth_algo = true
   arkweb_suspend_all_timers = true
   arkweb_theme_font = true
