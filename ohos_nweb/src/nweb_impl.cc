@@ -4349,6 +4349,10 @@ void NWebImpl::UnRegisterScreenLockFunction(int32_t windowId) {
 #if BUILDFLAG(ARKWEB_TRIM_RENDER_PROCESS_MEMORY)
 void NWebImpl::ForwardMemoryPressureToRenderers(
     base::MemoryPressureLevel memory_pressure_level) {
+  if (!NWebApplication::GetDefault()->HasInitializedCef()) {
+    WVLOG_E("ForwardMemoryPressureToRenderers web engine is not initialized");
+    return;
+  }
   static int memtest = OHOS::NWeb::OhosAdapterHelper::GetInstance()
                            .GetSystemPropertiesInstance()
                            .GetIntParameter("web.debug.memtest", 0);
@@ -4372,6 +4376,10 @@ void NWebImpl::ForwardMemoryPressureToRenderers(
 
 void NWebImpl::NotifyMemoryLevel(int32_t level) {
 #if BUILDFLAG(ARKWEB_PERFORMANCE_MEMORY_THRESHOLD)
+  if (!NWebApplication::GetDefault()->HasInitializedCef()) {
+    WVLOG_E("NotifyMemoryLevel web engine is not initialized");
+    return;
+  }
   using MemoryPressureLevel = base::MemoryPressureLevel;
   static constexpr int32_t kMemoryLevelModerate = 0;
   static constexpr int32_t kMemoryLevelMax = 3;
@@ -8381,6 +8389,10 @@ void NWebImpl::SetMediaResumeFromBFCachePage(bool resume) {
 
 void NWebImpl::TrimMemoryByPressureLevel(int32_t memoryLevel) {
 #if BUILDFLAG(ARKWEB_PERFORMANCE_MEMORY_THRESHOLD)
+  if (!NWebApplication::GetDefault()->HasInitializedCef()) {
+    WVLOG_E("TrimMemoryByPressureLevel web engine is not initialized");
+    return;
+  }
   using MemoryPressureLevel = base::MemoryPressureLevel;
   static constexpr int32_t kMemoryLevelModerate = 0;
   static constexpr base::TimeDelta kNotifyGapTime = base::Seconds(3);
