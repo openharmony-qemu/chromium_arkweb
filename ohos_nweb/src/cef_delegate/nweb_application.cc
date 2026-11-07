@@ -29,6 +29,7 @@
 #include "nweb_handler_delegate.h"
 #include "nweb_impl.h"
 #include "ohos_nweb/src/nweb_common.h"
+#include "ohos_nweb/src/nweb_visited_link_coordinator.h"
 
 #if BUILDFLAG(ARKWEB_INIT_CALLBACK)
 #include "cef/include/wrapper/cef_closure_task.h"
@@ -106,6 +107,14 @@ void NWebApplication::InitializeCef(const CefMainArgs& mainargs,
     return;
   }
   std::unique_lock<std::mutex> lk(init_mtx);
+  // Register the visited link persist gate before any browser (and thus any
+  // HistoryService) is created; see design.md D1/D2/D8. This must NOT touch
+  // content::GetUIThreadTaskRunner(): it is still null here because the
+  // BrowserTaskExecutor is only created inside ContentMainRunner::RunBrowser()
+  // (i.e. once the browser message loop starts, after CefInitialize). The
+  // coordinator binds the UI sequence lazily on its first runtime entry
+  // point instead.
+  NWebVisitedLinkCoordinator::Instance().Start();
   bool initial_result = CefInitialize(mainargs, settings, NWebApplication::GetDefault(), NULL);
 #if BUILDFLAG(ARKWEB_DOWNLOAD)
   {

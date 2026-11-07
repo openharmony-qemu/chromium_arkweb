@@ -14,6 +14,8 @@
  */
 
 #include "nweb_engine_impl.h"
+#include "base/time/time.h"
+#include "ohos_nweb/src/nweb_visited_link_coordinator.h"
 
 #include "cef/ohos_cef_ext/libcef/browser/devtools/devtools_manager_delegate.h"
 #include "nweb_adsblock_manager_impl.h"
@@ -122,6 +124,20 @@ void NWebEngineImpl::PrepareForPageLoad(const std::string& url,
 
 void NWebEngineImpl::RemoveAllCache(bool include_disk_files) {
   return NWebImpl::RemoveAllCache(include_disk_files);
+}
+
+void NWebEngineImpl::RemoveVisitedLinksSince(
+    int64_t time_ms, std::shared_ptr<NWebRemoveVisitedLinksCallback> callback) {
+  LOG(INFO) << "NWebEngineImpl::RemoveVisitedLinksSince time_ms: " << time_ms;
+  NWebVisitedLinkCoordinator::Instance().RemoveSince(
+      base::Time::UnixEpoch() + base::Milliseconds(time_ms),
+      base::BindOnce(
+          [](std::shared_ptr<NWebRemoveVisitedLinksCallback> cb) {
+            if (cb) {
+              cb->OnRemoveComplete();
+            }
+          },
+          std::move(callback)));
 }
 
 void NWebEngineImpl::SetWebDebuggingAccess(bool isEnableDebug) {

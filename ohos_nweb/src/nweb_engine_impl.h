@@ -109,6 +109,10 @@ class NWebEngineImpl : public NWebEngine {
 
   void RemoveAllCache(bool include_disk_files) override;
 
+  void RemoveVisitedLinksSince(
+      int64_t time_ms,
+      std::shared_ptr<NWebRemoveVisitedLinksCallback> callback) override;
+
   void SetProxyOverride(
       const std::vector<std::string>& proxyUrls,
       const std::vector<std::string>& proxySchemeFilters,
