@@ -365,7 +365,7 @@ void NWebEngineImpl::SetSocketIdleTimeout(int32_t timeout) {
 }
 #endif
 
-#if BUILDFLAG(ARKWEB_COOKIE)
+#if BUILDFLAG(ARKWEB_COOKIE) || BUILDFLAG(ARKWEB_USERAGENT)
 void NWebEngineImpl::LibraryLoaded(
     std::shared_ptr<NWebEngineInitArgs> init_args,
     bool lazy) {
@@ -418,6 +418,10 @@ bool NWebEngineImpl::GetUserAgentClientHintsEnabled() {
 void NWebEngineImpl::SetGlobalWebSiteConfigCallback(
     std::shared_ptr<NWebWebSiteConfigCallback> callback) {
   NWebImpl::SetGlobalWebSiteConfigCallback(callback);
+}
+
+std::string NWebEngineImpl::GetDefaultUserAgentLite() {
+  return NWebImpl::GetDefaultUserAgentLite();
 }
 #endif
 }  // namespace OHOS::NWeb

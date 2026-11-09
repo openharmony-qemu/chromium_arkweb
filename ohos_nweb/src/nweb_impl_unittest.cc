@@ -306,7 +306,7 @@ public:
               (override));
 };
 
-#if BUILDFLAG(ARKWEB_COOKIE)
+#if BUILDFLAG(ARKWEB_COOKIE) || BUILDFLAG(ARKWEB_USERAGENT)
 class MockNWebEngineInitArgs : public NWebEngineInitArgs {
  public:
   ~MockNWebEngineInitArgs() = default;
@@ -322,7 +322,7 @@ class MockNWebEngineInitArgs : public NWebEngineInitArgs {
   MOCK_METHOD(uint64_t, GetSurfaceNodeId, (), (override));
   MOCK_METHOD(uint64_t, GetSurfaceRSHandle, (), (override));
 };
-#endif
+#endif  // BUILDFLAG(ARKWEB_COOKIE) || BUILDFLAG(ARKWEB_USERAGENT)
 
 class NWebImplTest : public ::testing::Test {
  public:
@@ -1036,6 +1036,56 @@ TEST_F(NWebImplTest, SetExceptionListForImageAccess001) {
 #if BUILDFLAG(ARKWEB_USERAGENT)
 TEST_F(NWebImplTest, GetDefaultUserAgent001) {
   EXPECT_NE(nweb_impl_->GetDefaultUserAgent(), "");
+}
+
+// Scenario: command line not initialized and no init args saved
+// (LibraryLoaded never called). Expected: GetDefaultUserAgentLite must
+// deterministically return an empty string instead of dereferencing the
+// uninitialized CommandLine singleton.
+TEST_F(NWebImplTest, GetDefaultUserAgentLite001) {
+  ASSERT_TRUE(base::CommandLine::InitializedForCurrentProcess());
+  base::CommandLine::Reset();
+  ASSERT_FALSE(base::CommandLine::InitializedForCurrentProcess());
+  // No LibraryLoaded() call in this test: save_initargs_ stays null unless a
+  // previously scheduled test saved its own args; force the null state back
+  // just in case to pin down the branch under test.
+  nweb_impl_->save_initargs_ = nullptr;
+  EXPECT_EQ(NWebImpl::GetDefaultUserAgentLite(), "");
+  // Restore the process-wide CommandLine singleton so that gtest listeners
+  // (ResetCommandLineBetweenTests) keep working for the remaining tests.
+  const char* argv0[] = {""};
+  EXPECT_TRUE(base::CommandLine::Init(1, argv0));
+}
+
+// Scenario: init args already saved via LibraryLoaded and the command line
+// already initialized. Expected: EnsureCommandLineInitialized takes the
+// InitializedForCurrentProcess short-circuit branch and the UA is identical
+// to the plain GetDefaultUserAgent path.
+TEST_F(NWebImplTest, GetDefaultUserAgentLite002) {
+  ASSERT_TRUE(base::CommandLine::InitializedForCurrentProcess());
+  std::shared_ptr<MockNWebEngineInitArgs> initargs =
+      std::make_shared<MockNWebEngineInitArgs>();
+  NWebImpl::LibraryLoaded(initargs, true);
+  ASSERT_NE(nweb_impl_->save_initargs_, nullptr);
+  const std::string ua = NWebImpl::GetDefaultUserAgentLite();
+  EXPECT_NE(ua, "");
+  EXPECT_EQ(ua, nweb_impl_->GetDefaultUserAgent());
+}
+
+// Scenario: command line not initialized while init args were saved.
+// Expected: EnsureCommandLineInitialized assembles argv from the saved args
+// and CommandLine::Init succeeds; the returned UA matches the plain path.
+TEST_F(NWebImplTest, GetDefaultUserAgentLite003) {
+  std::shared_ptr<MockNWebEngineInitArgs> initargs =
+      std::make_shared<MockNWebEngineInitArgs>();
+  NWebImpl::LibraryLoaded(initargs, true);
+  ASSERT_NE(nweb_impl_->save_initargs_, nullptr);
+  base::CommandLine::Reset();
+  ASSERT_FALSE(base::CommandLine::InitializedForCurrentProcess());
+  const std::string ua = NWebImpl::GetDefaultUserAgentLite();
+  EXPECT_TRUE(base::CommandLine::InitializedForCurrentProcess());
+  EXPECT_NE(ua, "");
+  EXPECT_EQ(ua, nweb_impl_->GetDefaultUserAgent());
 }
 #endif
 

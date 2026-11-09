@@ -133,7 +133,7 @@ class NWebEngineImpl : public NWebEngine {
   void SetSocketIdleTimeout(int32_t timeout) override;
 #endif
 
-#if BUILDFLAG(ARKWEB_COOKIE)
+#if BUILDFLAG(ARKWEB_COOKIE) || BUILDFLAG(ARKWEB_USERAGENT)
   void LibraryLoaded(std::shared_ptr<NWebEngineInitArgs> init_args,
                      bool lazy) override;
 #endif
@@ -161,6 +161,7 @@ class NWebEngineImpl : public NWebEngine {
   bool GetUserAgentClientHintsEnabled() override;
   void SetGlobalWebSiteConfigCallback(
       std::shared_ptr<NWebWebSiteConfigCallback> callback) override;
+  std::string GetDefaultUserAgentLite() override;
 #endif
  private:
   std::shared_ptr<NWebDataBase> nweb_data_base_ = nullptr;

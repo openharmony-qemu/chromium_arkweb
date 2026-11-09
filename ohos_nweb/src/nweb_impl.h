@@ -1503,10 +1503,14 @@ void SetVisibility(bool isVisible) override;
   void ResourceResponseDelete(int nweb_response_key);
   int32_t GetLastCommittedEntryPageTransition();
 #endif
-#if BUILDFLAG(ARKWEB_COOKIE)
+#if BUILDFLAG(ARKWEB_COOKIE) || BUILDFLAG(ARKWEB_USERAGENT)
   static void LibraryLoaded(std::shared_ptr<NWebEngineInitArgs> init_args,
                             bool lazy);
+#endif
+#if BUILDFLAG(ARKWEB_COOKIE)
   static bool ShouldLazyInitWebEngine();
+#endif
+#if BUILDFLAG(ARKWEB_COOKIE) || BUILDFLAG(ARKWEB_USERAGENT)
   static std::shared_ptr<NWebEngineInitArgs> GetSaveInitargs();
 #endif
 #if BUILDFLAG(ARKWEB_SLIDE_LTPO)
@@ -1521,6 +1525,19 @@ void SetVisibility(bool isVisible) override;
 
 #if BUILDFLAG(ARKWEB_WARMUP_SPARE_RENDER_PROCESS)
   static void SetEnableWarmupSpareRenderProcess(bool enabled, int32_t windowId);
+#endif
+
+#if BUILDFLAG(ARKWEB_USERAGENT)
+  // Returns the default user agent without initializing the web engine.
+  // Thread/timing contract: must be called from the JS main thread (the
+  // webview entry is a synchronous NAPI callback), after LoadWebEngine()
+  // delivered LibraryLoaded(). It is not mutually exclusive with
+  // InitializeWebEngine(), but the saved init args snapshot it consumes is
+  // written only once by the LibraryLoaded call, so a concurrent
+  // initialization does not invalidate the result. If the web engine was
+  // already fully initialized, the plain GetDefaultUserAgent path already
+  // works and this helper returns the same value.
+  static std::string GetDefaultUserAgentLite();
 #endif
 
  private:
@@ -1658,9 +1675,11 @@ void SetVisibility(bool isVisible) override;
 
   std::atomic<bool> is_visible_ = false;
 
-#if BUILDFLAG(ARKWEB_COOKIE)
+#if BUILDFLAG(ARKWEB_COOKIE) || BUILDFLAG(ARKWEB_USERAGENT)
   static base::Lock save_initargs_lock_;
   static std::shared_ptr<NWebEngineInitArgs> save_initargs_;
+#endif
+#if BUILDFLAG(ARKWEB_COOKIE)
   static std::atomic<bool> should_lazy_init_web_engine_;
 #endif
 #if BUILDFLAG(ARKWEB_NETWORK_LOAD)
