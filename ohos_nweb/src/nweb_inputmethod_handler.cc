@@ -136,10 +136,21 @@ class OnTextChangedListenerImpl : public IMFTextListenerAdapter {
     return handler_->SetPreviewText(text, start, end);
   }
 
+  int32_t SetPreviewTextWithStyle(const std::u16string& text,
+                                  int32_t start,
+                                  int32_t end,
+                                  std::shared_ptr<IMFPreviewTextStyleAdapter> style) override {
+    return handler_->SetPreviewTextWithStyle(text, start, end, style);
+  }
+
   void FinishTextPreview() override { return handler_->FinishTextPreview(); }
 
   void SetNeedUnderLine(bool is_need_underline) override {
     handler_->SetNeedUnderLine(is_need_underline);
+  }
+
+  bool IsSupportPreviewTextWithStyle() override {
+    return handler_->IsSupportPreviewTextWithStyle();
   }
 
   void AutoFillWithIMFEvent(bool is_username,
@@ -1048,6 +1059,63 @@ void NWebInputMethodHandler::PreviewTextHandlerOnUI(const std::u16string& text,
   }
 }
 
+void NWebInputMethodHandler::PreviewTextWithStyleHandlerOnUI(
+    const std::u16string& text,
+    int32_t start,
+    int32_t end,
+    PreviewTextUnderlineStyle style) {
+#if BUILDFLAG(ARKWEB_PREVIEW_TEXT_STYLE)
+  LOG(DEBUG) << "NWebInputMethodHandler::PreviewTextWithStyleHandlerOnUI start "
+             << start << ", end " << end << ", has_underline_color:" << style.has_underline_color_
+             << ", color: " << style.underline_color_ << ", style: " << style.underline_style_;
+  {
+    std::unique_lock<std::mutex> lock(textCursorMutex_);
+    textCursorReady_++;
+  }
+
+  {
+    std::unique_lock<std::mutex> lock(compositionMutex_);
+    LOG(DEBUG) << "NWebInputMethodHandler::previewtextstyle preview_text_cache_ After "
+                  "composition_range_start_ "
+               << composition_range_start_ << ", composition_range_end_ "
+               << composition_range_end_;
+  }
+  std::vector<CefCompositionUnderline> underlines;
+  CefCompositionUnderline underline;
+  underline.range.from = 0;
+  underline.range.to = text.length();
+
+  if (style.has_underline_color_) {
+    underline.style = style.underline_style_;
+    underline.color = style.underline_color_;
+  } else {
+    underline.style = style.underline_style_;
+  }
+  underlines.push_back(underline);
+
+  CefRange replace_range = CefRange::InvalidRange();
+  if (composition_type_ == COMPOSITION_REPLACE) {
+    replace_range.Set(start, end);
+  }
+  CefRange selection_range(composition_cursor_index_,
+                           composition_cursor_index_);
+  LOG(DEBUG) << "NWebInputMethodHandler::previewtextstyle underline style: " << underline.style
+             << ", color: " << underline.color
+             << ", from: " << underline.range.from << ", to: " << underline.range.to;
+  LOG(DEBUG) << "NWebInputMethodHandler::replace_range from "
+             << replace_range.from << ", to " << replace_range.to;
+  LOG(DEBUG) << "NWebInputMethodHandler::selection_range from "
+             << selection_range.from << ", to " << selection_range.to;
+
+  if (browser_ != nullptr) {
+    CefRefPtr<ArkWebBrowserHostExt> host = browser_->GetHost();
+    if (host != nullptr) {
+      host->ImeSetComposition(text, underlines, replace_range, selection_range);
+    }
+  }
+#endif
+}
+
 // LCOV_EXCL_START
 void NWebInputMethodHandler::CancelPreviewHandlerOnUI() {
   if (browser_ == nullptr) {
@@ -1636,6 +1704,78 @@ int32_t NWebInputMethodHandler::SetPreviewText(const std::u16string& text,
   return OK;
 }
 
+void NWebInputMethodHandler::GetUnderlineStyleFromAdapter(
+    std::shared_ptr<IMFPreviewTextStyleAdapter> adapter, PreviewTextUnderlineStyle& style) {
+  if (adapter) {
+    style.has_underline_color_ = adapter->HasUnderlineColor();
+    style.underline_color_ = adapter->GetUnderlineColor();
+    switch (adapter->GetUnderlineStyle()) {
+      case IMFAdapterUnderlineStyle::SOLID:
+        style.underline_style_ = CEF_CUS_SOLID;
+        break;
+      case IMFAdapterUnderlineStyle::WAVY:
+        style.underline_style_ = CEF_CUS_SQUIGGLE;
+        break;
+      case IMFAdapterUnderlineStyle::DASHED:
+        style.underline_style_ = CEF_CUS_DASH;
+        break;
+      case IMFAdapterUnderlineStyle::NONE:
+      default:
+        style.underline_style_ = CEF_CUS_NONE;
+        break;
+    }
+  }
+}
+
+int32_t NWebInputMethodHandler::SetPreviewTextWithStyle(
+    const std::u16string& text,
+    int32_t start,
+    int32_t end,
+    std::shared_ptr<IMFPreviewTextStyleAdapter> style) {
+#if BUILDFLAG(ARKWEB_PREVIEW_TEXT_STYLE)
+  LOG(DEBUG) << "NWebInputMethodHandler::SetPreviewTextWithStyle start: " << start
+             << ", end: " << end;
+  std::unique_lock<std::mutex> lock(compositionMutex_);
+  if (UpdateCompositionInfo(std::move(text), start, end) != OK) {
+    LOG(ERROR) << "TextWithStyle update composition info failed!";
+    return ERROR;
+  }
+  if (composition_type_ == COMPOSITION_CANCEL) {
+    LOG(DEBUG) << "NWebInputMethodHandler::COMPOSITION_CANCEL TextWithStyle";
+    if (browser_ == nullptr) {
+      return ERROR;
+    }
+    CefRefPtr<ArkWebBrowserHostExt> host = browser_->GetHost();
+    if (host == nullptr) {
+      return ERROR;
+    }
+    CefRefPtr<CefTask> task = new InputMethodTask(base::BindOnce(
+        &NWebInputMethodHandler::CancelPreviewHandlerOnUI, this));
+    host->PostTaskToUIThread(task);
+  } else if (composition_type_ == COMPOSITION_DELETE) {
+    LOG(DEBUG) << "NWebInputMethodHandler::COMPOSITION_DELETE TextWithStyle selected_from_ "
+               << selected_from_;
+    if (start == selected_from_) {
+      DeleteForward(1);
+    } else if (end == selected_from_) {
+      DeleteBackward(1);
+    }
+  } else {
+    if (browser_ != nullptr && browser_->GetHost() != nullptr) {
+      PreviewTextUnderlineStyle underlineStyle;
+      GetUnderlineStyleFromAdapter(style, underlineStyle);
+      CefRefPtr<CefTask> task = new InputMethodTask(base::BindOnce(
+          &NWebInputMethodHandler::PreviewTextWithStyleHandlerOnUI, this,
+          preview_text_cache_, start, end, underlineStyle));
+      browser_->GetHost()->PostTaskToUIThread(task);
+    }
+  }
+  return OK;
+#else
+  return ERROR;
+#endif
+}
+
 // LCOV_EXCL_START
 void NWebInputMethodHandler::FinishTextPreview() {
   if (browser_ == nullptr) {
@@ -1652,6 +1792,14 @@ void NWebInputMethodHandler::FinishTextPreview() {
 
 void NWebInputMethodHandler::SetNeedUnderLine(bool is_need_underline) {
   SetNeedUnderLineOnUI(is_need_underline);
+}
+
+bool NWebInputMethodHandler::IsSupportPreviewTextWithStyle() {
+#if BUILDFLAG(ARKWEB_PREVIEW_TEXT_STYLE)
+  return true;
+#else
+  return false;
+#endif
 }
 // LCOV_EXCL_STOP
 
