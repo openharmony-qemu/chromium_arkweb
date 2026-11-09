@@ -17,6 +17,7 @@
 #include <gtest/gtest.h>
 
 #include "base/functional/callback_helpers.h"
+#include "base/run_loop.h"
 #include "base/test/mock_callback.h"
 #include "base/test/test_future.h"
 #include "content/public/test/test_renderer_host.h"
@@ -87,10 +88,68 @@ TEST_F(DateTimeChooserOHOSTest, NotifyResult_Success) {
   auto value = blink::mojom::DateTimeDialogValue::New();
   base::test::TestFuture<bool, double> future;
   chooser_->OpenDateTimeDialog(std::move(value), future.GetCallback());
+  ASSERT_FALSE(chooser_->GetDialogValue().is_null());
   chooser_->NotifyResult(true, 123.45);
   EXPECT_TRUE(future.Wait());
   auto [success, dialog_value] = future.Take();
   EXPECT_TRUE(success);
   EXPECT_EQ(dialog_value, 123.45);
+  // The dialog value must be cleared after a successful NotifyResult, so a
+  // second NotifyResult hits the "DateTimeCallback is null" branch instead of
+  // double-responding to the already-consumed renderer callback.
+  EXPECT_TRUE(chooser_->GetDialogValue().is_null());
+  testing::internal::CaptureStderr();
+  chooser_->NotifyResult(true, 456.78);
+  std::string err_log = testing::internal::GetCapturedStderr();
+  EXPECT_NE(err_log.find("DateTimeCallback is null"), std::string::npos);
+  // The TestFuture callback must have been consumed exactly once: the second
+  // NotifyResult must not produce another result set.
+  EXPECT_FALSE(future.IsReady());
+}
+
+// Scenario: a picker request is pending (OpenDateTimeDialog without
+// NotifyResult) and the chooser is then destroyed. The pending renderer
+// callback must be answered exactly once with (false, 0), so the renderer
+// side does not wait forever on a dangling callback.
+TEST_F(DateTimeChooserOHOSTest, Destructor_RespondsPendingCallbackWithFailure) {
+  mojo::Remote<blink::mojom::DateTimeChooser> date_time_chooser_remote;
+  chooser_->OnDateTimeChooserReceiver(
+      date_time_chooser_remote.BindNewPipeAndPassReceiver());
+  auto value = blink::mojom::DateTimeDialogValue::New();
+  base::MockOnceCallback<void(bool, double)> response_callback;
+  EXPECT_CALL(response_callback, Run(false, 0));
+  chooser_->OpenDateTimeDialog(std::move(value), response_callback.Get());
+  // Destroy the chooser with the callback still pending.
+  chooser_.reset();
+  testing::Mock::VerifyAndClearExpectations(&response_callback);
+}
+
+// Scenario: a picker request is pending and the renderer drops the mojo
+// pipe (peer disconnect). The disconnect handler must answer the pending
+// callback exactly once with (false, 0), clear the stored dialog value and
+// reset the receiver.
+TEST_F(DateTimeChooserOHOSTest,
+       ConnectionError_RespondsPendingCallbackAndClearsState) {
+  mojo::Remote<blink::mojom::DateTimeChooser> date_time_chooser_remote;
+  chooser_->OnDateTimeChooserReceiver(
+      date_time_chooser_remote.BindNewPipeAndPassReceiver());
+  auto value = blink::mojom::DateTimeDialogValue::New();
+  base::MockOnceCallback<void(bool, double)> response_callback;
+  EXPECT_CALL(response_callback, Run(false, 0));
+  chooser_->OpenDateTimeDialog(std::move(value), response_callback.Get());
+  ASSERT_FALSE(chooser_->GetDialogValue().is_null());
+  // Drop the remote end of the pipe to trigger the disconnect handler
+  // (OnDateTimeChooserReceiverConnectionError is private).
+  date_time_chooser_remote.reset();
+  base::RunLoop().RunUntilIdle();
+  testing::Mock::VerifyAndClearExpectations(&response_callback);
+  EXPECT_TRUE(chooser_->GetDialogValue().is_null());
+  // The pending callback was consumed by the disconnect handler, so a
+  // follow-up NotifyResult must hit the "DateTimeCallback is null" branch
+  // instead of answering a second time.
+  testing::internal::CaptureStderr();
+  chooser_->NotifyResult(true, 123.45);
+  std::string err_log = testing::internal::GetCapturedStderr();
+  EXPECT_NE(err_log.find("DateTimeCallback is null"), std::string::npos);
 }
 }  // namespace content
