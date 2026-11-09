@@ -7,7 +7,7 @@ StubStart = """
 """
 WrapStart = """#include <stdbool.h>
 #include <time.h>
-#include <stdlib.h>
+#include <stddef.h>
 #include "arkweb/ohos_adapter_ndk/ndk_version.h"
 """
 StubExample = """__attribute__((weak, visibility("default"), noinline)) void %s()
@@ -17,7 +17,7 @@ StubExample = """__attribute__((weak, visibility("default"), noinline)) void %s(
 WrapExample = """__attribute__((visibility("default"), noinline)) %s
 {
   if (CheckTargetApiVersion(%s)) {
-    abort();
+    %s
   }
   return %s;
 }
@@ -38,6 +38,24 @@ wrapper_sources = [
 
 
 class ApiParse:
+    @staticmethod
+    def unsupported_return(data, return_type, api_name):
+        # API-specific rules take precedence over return-type rules.
+        rules = data.get("unsupportedReturns", {})
+        expression = rules.get(api_name, rules.get(return_type.strip()))
+        if expression is not None:
+            if not isinstance(expression, str) or not expression.strip():
+                raise ValueError(f"Invalid unsupported return for {api_name}")
+            return f"return {expression};"
+        if return_type.strip() == "void":
+            return "return;"
+        if return_type.rstrip().endswith("*"):
+            return "return NULL;"
+        if return_type.strip() == "bool":
+            return "return false;"
+        raise ValueError(
+            f"Missing unsupportedReturns rule for {api_name} ({return_type})")
+
     def __init__(self, json_file, version_limit):
         with open(json_file, 'r') as f_ndk:
             ndks = json.load(f_ndk)
@@ -45,7 +63,7 @@ class ApiParse:
             ndks[name]["apis"] = {}
             for version, apis in data['apiList'].items():
                 ndks[name]["apis"][version] = []
-                if version <= version_limit and name != "ohcamera" :
+                if int(version) <= int(version_limit) and name != "ohcamera":
                     continue
                 for api in apis:
                     try:
@@ -74,7 +92,8 @@ class ApiParse:
                     wrapper_api = f"{type_} __wrap_{name}({params})"
                     new_params = ", ".join([arg.strip().split(" ")[-1].replace("*", "") for arg in params.split(",")])
                     real_api = f"__real_{name}({new_params})"
-                    api_wrappers.append(WrapExample % (wrapper_api, version, real_api))
+                    unsupported = self.unsupported_return(data, type_, name)
+                    api_wrappers.append(WrapExample % (wrapper_api, version, unsupported, real_api))
                     api_wrapper_externs.append(f"extern {type_} __real_{name}({params});")
                     ld_flags.append(f'  "-Wl,-wrap,{name}",')
             with open(stub_file, 'w') as f:

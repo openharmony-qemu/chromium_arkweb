@@ -4,7 +4,7 @@ _args = [
   "--input", rebase_path("//arkweb/ohos_adapter_ndk/ndk_tools/adapter_ndk_api.json", root_build_dir),
   "--output", rebase_path(target_gen_dir, root_build_dir),
   "--absolute", target_gen_dir,
-  "--version", "15",
+  "--version", "22",
 ]
 
 exec_script(_script,  _args)
