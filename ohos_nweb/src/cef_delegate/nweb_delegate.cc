@@ -2472,6 +2472,16 @@ void NWebDelegate::PutVaultPlainTextCallback(
 #endif
 }
 
+void NWebDelegate::PutWebSiteConfigCallback(
+    std::shared_ptr<OHOS::NWeb::NWebWebSiteConfigCallback> callback) {
+  if (!GetBrowser().get() || !GetBrowser()->GetHost()) {
+    LOG_FEEDBACK(ERROR, kNavigation)
+        << __func__ << " message:browserOrHostIsNull";
+    return;
+  }
+  GetBrowser()->GetHost()->SetWebSiteConfigCallback(callback);
+}
+
 void NWebDelegate::OnContinue() {
   LOG(DEBUG) << "NWebDelegate::OnContinue, nweb_id = " << nweb_id_;
   if (!GetBrowser().get() || !GetBrowser()->GetHost()) {

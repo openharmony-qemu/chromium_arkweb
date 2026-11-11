@@ -91,6 +91,15 @@ virtual void HideAutofillPopup() = 0;
       std::shared_ptr<OHOS::NWeb::NWebVaultPlainTextCallback> callback) {}
 #endif
 
+#if BUILDFLAG(ARKWEB_USERAGENT)
+virtual std::shared_ptr<OHOS::NWeb::NWebWebSiteConfigCallback>
+GetWebSiteConfigCallback() {
+  return nullptr;
+}
+virtual void SetWebSiteConfigCallback(
+    std::shared_ptr<OHOS::NWeb::NWebWebSiteConfigCallback> callback) {}
+#endif
+
 #if BUILDFLAG(ARKWEB_WEBRTC)
 virtual void StartCamera(int nWebID) = 0;
 virtual void StopCamera(int nWebID) = 0;

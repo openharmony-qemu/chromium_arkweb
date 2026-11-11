@@ -44,6 +44,7 @@
 
 #if BUILDFLAG(ARKWEB_EX_DOWNLOAD)
 #include "cef/ohos_cef_ext/libcef/browser/useragent/arkweb_useragent_utils.h"
+#include "cef/ohos_cef_ext/libcef/browser/useragent/arkweb_website_config_helpers.h"
 #endif
 
 namespace content {
@@ -599,13 +600,12 @@ void RenderFrameHostImpl::DownloadURLForOverrideUA(
     download::DownloadUrlParameters* parameters) {
   WebContents* web_contents = WebContents::FromRenderFrameHost(this);
   if (web_contents) {
-    std::string ua_string = arkweb_useragent_utils::GetUAStringForHost(
-        web_contents, std::string(blink_parameters->url.host()));
-    if (!ua_string.empty()) {
-      parameters->add_request_header(net::HttpRequestHeaders::kUserAgent, ua_string);
-      LOG(INFO) << "RenderFrameHostImpl::DownloadURLForOverrideUA use overrideUA";
-    } else {
-      LOG(INFO) << "RenderFrameHostImpl::DownloadURLForOverrideUA no overrideUA";
+    auto resolution = arkweb_useragent_utils::ResolveWebSiteConfig(
+        blink_parameters->url.spec(), OHOS::NWeb::NWebWebSiteSource::DOWNLOAD,
+        web_contents);
+    if (!resolution.user_agent.empty()) {
+      parameters->add_request_header(net::HttpRequestHeaders::kUserAgent,
+                                     resolution.user_agent);
     }
   }
 }

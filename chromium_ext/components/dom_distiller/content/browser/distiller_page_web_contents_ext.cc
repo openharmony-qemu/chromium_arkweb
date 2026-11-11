@@ -223,11 +223,13 @@ bool DistillerPageWebContentsExt::IsForDistillerPage() {
 
 #if BUILDFLAG(ARKWEB_USERAGENT)
 void DistillerPageWebContentsExt::DidStartNavigation(content::NavigationHandle* navigation_handle) {
-  arkweb_useragent_utils::MaybeOverrideUserAgentOnStartNavigation(navigation_handle);
+  arkweb_useragent_utils::MaybeOverrideUserAgentOnStartNavigation(
+      navigation_handle);
 }
 
 void DistillerPageWebContentsExt::DidRedirectNavigation(content::NavigationHandle* navigation_handle) {
-  arkweb_useragent_utils::MaybeOverrideUserAgentOnRedirectNavigation(navigation_handle);
+  arkweb_useragent_utils::MaybeOverrideUserAgentOnRedirectNavigation(
+      navigation_handle);
 }
 #endif // ARKWEB_USERAGENT
 

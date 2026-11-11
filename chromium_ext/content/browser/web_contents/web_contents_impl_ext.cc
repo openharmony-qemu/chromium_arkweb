@@ -1152,6 +1152,20 @@ void WebContentsImplExt::SetVaultPlainTextCallback(
 }
 #endif
 
+#if BUILDFLAG(ARKWEB_USERAGENT)
+std::shared_ptr<OHOS::NWeb::NWebWebSiteConfigCallback>
+WebContentsImplExt::GetWebSiteConfigCallback() {
+  return website_config_callback_;
+}
+void WebContentsImplExt::SetWebSiteConfigCallback(
+    std::shared_ptr<OHOS::NWeb::NWebWebSiteConfigCallback> callback) {
+  LOG_FEEDBACK(INFO, kNetwork)
+      << __func__ << " callback:" << !!website_config_callback_ << "->"
+      << !!callback;
+  website_config_callback_ = callback;
+}
+#endif
+
 #if BUILDFLAG(ARKWEB_NETWORK_LOAD)
 void WebContentsImplExt::OnShareFile(const std::string& filePath,
                                      const std::string& utdTypeId) {

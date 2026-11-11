@@ -157,8 +157,10 @@ class NWebEngineImpl : public NWebEngine {
 #endif
 
 #if BUILDFLAG(ARKWEB_USERAGENT)
- 	void SetUserAgentClientHintsEnabled(bool enabled) override;
- 	bool GetUserAgentClientHintsEnabled() override;
+  void SetUserAgentClientHintsEnabled(bool enabled) override;
+  bool GetUserAgentClientHintsEnabled() override;
+  void SetGlobalWebSiteConfigCallback(
+      std::shared_ptr<NWebWebSiteConfigCallback> callback) override;
 #endif
  private:
   std::shared_ptr<NWebDataBase> nweb_data_base_ = nullptr;

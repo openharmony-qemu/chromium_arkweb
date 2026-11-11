@@ -414,6 +414,11 @@ void NWebEngineImpl::SetUserAgentClientHintsEnabled(bool enabled) {
 bool NWebEngineImpl::GetUserAgentClientHintsEnabled() {
   return NWebImpl::GetUserAgentClientHintsEnabled();
 }
+
+void NWebEngineImpl::SetGlobalWebSiteConfigCallback(
+    std::shared_ptr<NWebWebSiteConfigCallback> callback) {
+  NWebImpl::SetGlobalWebSiteConfigCallback(callback);
+}
 #endif
 }  // namespace OHOS::NWeb
 

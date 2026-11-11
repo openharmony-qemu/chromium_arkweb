@@ -762,6 +762,8 @@ class NWebDelegate : public NWebDelegateInterface, public virtual CefRefCount {
       std::shared_ptr<NWebRomValue> data, int32_t type) override;
   void PutVaultPlainTextCallback(
       std::shared_ptr<OHOS::NWeb::NWebVaultPlainTextCallback> callback) override;
+  void PutWebSiteConfigCallback(
+      std::shared_ptr<OHOS::NWeb::NWebWebSiteConfigCallback> callback) override;
   void StopFling() override;
   void ReloadIgnoreCache() override;
 

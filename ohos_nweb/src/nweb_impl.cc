@@ -3198,6 +3198,16 @@ void NWebImpl::PutVaultPlainTextCallback(
   nweb_delegate_->PutVaultPlainTextCallback(callback);
 }
 
+void NWebImpl::PutWebSiteConfigCallback(
+    std::shared_ptr<NWebWebSiteConfigCallback> callback) {
+  if (nweb_delegate_ == nullptr) {
+    LOG_FEEDBACK(ERROR, kNavigation)
+        << __func__ << " message:nwebDelegateIsNull";
+    return;
+  }
+  nweb_delegate_->PutWebSiteConfigCallback(callback);
+}
+
 void NWebImpl::OnAutofillCancel(const std::string& fillContent) {
   LOG(INFO) << "NWebImpl::OnAutofillCancel";
   if (nweb_delegate_ == nullptr) {
@@ -7892,6 +7902,11 @@ bool NWebImpl::GetUserAgentClientHintsEnabled() {
 
 void NWebImpl::SetUserAgentClientHintsEnabled(bool enabled) {
   AlloyBrowserUAConfig::GetInstance()->SetUserAgentClientHintsEnabled(enabled);
+}
+
+void NWebImpl::SetGlobalWebSiteConfigCallback(
+    std::shared_ptr<NWebWebSiteConfigCallback> callback) {
+  AlloyBrowserUAConfig::GetInstance()->SetGlobalWebSiteConfigCallback(callback);
 }
 
 void NWebImpl::SetUserAgentMetadata(

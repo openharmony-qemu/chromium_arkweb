@@ -190,6 +190,8 @@ class NWebImpl : public NWeb {
       std::shared_ptr<NWebRomValue> data, const NWebAutoFillTriggerType& type) override;
   void PutVaultPlainTextCallback(
       std::shared_ptr<NWebVaultPlainTextCallback> callback) override;
+  void PutWebSiteConfigCallback(
+      std::shared_ptr<NWebWebSiteConfigCallback> callback) override;
   void OnAutofillCancel(const std::string& fillContent) override;
   void SetNwebDelegateForTest(std::shared_ptr<NWebEngineInitArgs> init_args);
 
@@ -1096,6 +1098,8 @@ class NWebImpl : public NWeb {
                                    const std::vector<std::string>& hosts);
   static bool GetUserAgentClientHintsEnabled();
   static void SetUserAgentClientHintsEnabled(bool enabled);
+  static void SetGlobalWebSiteConfigCallback(
+      std::shared_ptr<NWebWebSiteConfigCallback> callback);
   void SetUserAgentMetadata(
       const std::string& user_agent,
       std::shared_ptr<NWebUserAgentMetadata> metadata) override;
