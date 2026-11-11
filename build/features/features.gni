@@ -304,6 +304,7 @@ declare_args() {
   arkweb_warmup_spare_render_process = true
   arkweb_histogram_dfx = true
   arkweb_network_ipv6_slaac_filter = true
+  arkweb_utd_mime_fallback = true
 
   if (!enable_arkweb_ext) {
     arkweb_ext_download = true

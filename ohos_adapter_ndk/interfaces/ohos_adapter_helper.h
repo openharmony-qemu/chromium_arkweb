@@ -68,6 +68,7 @@
 #include "third_party/ohos_ndk/includes/ohos_adapter/surface_control_adapter.h"
 #include "third_party/ohos_ndk/includes/ohos_adapter/hiviewdfx_adapter.h"
 #include "third_party/ohos_ndk/includes/ohos_adapter/vpe_video_adapter.h"
+#include "arkweb/ohos_adapter_ndk/interfaces/utd_mime_adapter.h"
 
 namespace OHOS::NWeb {
 
@@ -195,6 +196,8 @@ public:
     virtual HiViewDfxAdapter& GetHiViewDfxAdapterInstance() = 0;
 
     virtual std::unique_ptr<VpeVideoAdapter> CreateVpeVideoAdapter() { return nullptr; }
+
+    virtual UtdMimeAdapter& GetUtdMimeAdapterInstance() = 0;
 };
 
 } // namespace OHOS::NWeb

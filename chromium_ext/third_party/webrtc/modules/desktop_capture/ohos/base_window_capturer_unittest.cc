@@ -348,6 +348,10 @@ class MockOhosAdapterHelper : public OHOS::NWeb::OhosAdapterHelper {
               GetHiViewDfxAdapterInstance,
               (),
               (override));
+  MOCK_METHOD(UtdMimeAdapter&,
+              GetUtdMimeAdapterInstance,
+              (),
+              (override));
   static MockOhosAdapterHelper& GetInstance() {
     static MockOhosAdapterHelper instance;
     return instance;

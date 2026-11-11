@@ -164,6 +164,8 @@ class ArkOhosAdapterHelperWrapper : public NWeb::OhosAdapterHelper {
 
   std::unique_ptr<NWeb::VpeVideoAdapter> CreateVpeVideoAdapter() override;
 
+  NWeb::UtdMimeAdapter& GetUtdMimeAdapterInstance() override;
+
  private:
   ArkWebRefPtr<ArkOhosAdapterHelper> ctocpp_;
 };

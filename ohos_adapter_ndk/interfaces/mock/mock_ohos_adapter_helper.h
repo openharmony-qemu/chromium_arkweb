@@ -81,6 +81,7 @@ public:
     MOCK_METHOD(SurfaceTransactionAdapter&, GetSurfaceTransactionAdapter, (), (override));
     MOCK_METHOD(HiViewDfxAdapter&, GetHiViewDfxAdapterInstance, (), (override));
     MOCK_METHOD(std::unique_ptr<VpeVideoAdapter>, CreateVpeVideoAdapter, (), (override));
+    MOCK_METHOD(UtdMimeAdapter&, GetUtdMimeAdapterInstance, (), (override));
 };
 
 } // namespace OHOS::NWeb
