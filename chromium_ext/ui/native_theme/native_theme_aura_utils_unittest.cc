@@ -424,4 +424,392 @@ TEST_F(NativeThemeAuraUtilsTest, GetNinePatchCanvasSize_Test) {
       native_theme_aura_->GetVerticalScrollbarButtonSize().width();
   EXPECT_EQ(size, gfx::Size(button_width, button_width));
 }
+
+TEST_F(NativeThemeAuraUtilsTest, GetNinePatchCanvasSize_VerticalThumb) {
+  NativeTheme::Part part = NativeTheme::kScrollbarVerticalThumb;
+  auto size = native_theme_aura_utils_->GetNinePatchCanvasSize(part);
+  const int button_width =
+      native_theme_aura_->GetVerticalScrollbarButtonSize().width();
+  EXPECT_EQ(size, gfx::Size(button_width, button_width));
+}
+
+TEST_F(NativeThemeAuraUtilsTest, GetNinePatchAperture_DifferentPixelRatio) {
+  base::ohos::SetPixelRatio(2.0f);
+  NativeTheme::Part part = NativeTheme::kScrollbarHorizontalThumb;
+  const int button_width =
+      native_theme_aura_->GetVerticalScrollbarButtonSize().width();
+  EXPECT_EQ(native_theme_aura_utils_->GetNinePatchAperture(part),
+            gfx::Rect(button_width, 0, 2, button_width * 2));
+
+  part = NativeTheme::kScrollbarVerticalThumb;
+  EXPECT_EQ(native_theme_aura_utils_->GetNinePatchAperture(part),
+            gfx::Rect(0, button_width, button_width * 2, 2));
+}
+
+TEST_F(NativeThemeAuraUtilsTest,
+       PaintScrollbarThumbWithColor_ThumbColorSet_NoPreference_Normal_Vertical) {
+  cc::RecordPaintCanvas canvas;
+  gfx::Rect rect(0, 0, 100, 200);
+  SkColor scrollbar_color = SK_ColorLTGRAY;
+  NativeTheme::Part part = NativeTheme::kScrollbarVerticalThumb;
+  NativeTheme::State state = NativeTheme::kNormal;
+  NativeTheme::ScrollbarThumbExtraParams extra_params;
+  extra_params.thumb_color = SK_ColorRED;
+  NativeTheme::PreferredColorScheme color_scheme =
+      NativeTheme::PreferredColorScheme::kNoPreference;
+  native_theme_aura_utils_->PaintScrollbarThumbWithColor(
+      &canvas, rect, scrollbar_color, color_scheme, part, state, extra_params);
+  EXPECT_TRUE(canvas.HasRecordedDrawOps());
+}
+
+TEST_F(NativeThemeAuraUtilsTest,
+       PaintScrollbarThumbWithColor_ThumbColorSet_NoPreference_Normal_Horizontal) {
+  cc::RecordPaintCanvas canvas;
+  gfx::Rect rect(0, 0, 200, 100);
+  SkColor scrollbar_color = SK_ColorLTGRAY;
+  NativeTheme::Part part = NativeTheme::kScrollbarHorizontalThumb;
+  NativeTheme::State state = NativeTheme::kNormal;
+  NativeTheme::ScrollbarThumbExtraParams extra_params;
+  extra_params.thumb_color = SK_ColorBLUE;
+  NativeTheme::PreferredColorScheme color_scheme =
+      NativeTheme::PreferredColorScheme::kNoPreference;
+  native_theme_aura_utils_->PaintScrollbarThumbWithColor(
+      &canvas, rect, scrollbar_color, color_scheme, part, state, extra_params);
+  EXPECT_TRUE(canvas.HasRecordedDrawOps());
+}
+
+TEST_F(NativeThemeAuraUtilsTest,
+       PaintScrollbarThumbWithColor_ThumbColorSet_NoPreference_Hovered_Vertical) {
+  cc::RecordPaintCanvas canvas;
+  gfx::Rect rect(0, 0, 100, 200);
+  SkColor scrollbar_color = SK_ColorLTGRAY;
+  NativeTheme::Part part = NativeTheme::kScrollbarVerticalThumb;
+  NativeTheme::State state = NativeTheme::kHovered;
+  NativeTheme::ScrollbarThumbExtraParams extra_params;
+  extra_params.thumb_color = SK_ColorGREEN;
+  NativeTheme::PreferredColorScheme color_scheme =
+      NativeTheme::PreferredColorScheme::kNoPreference;
+  native_theme_aura_utils_->PaintScrollbarThumbWithColor(
+      &canvas, rect, scrollbar_color, color_scheme, part, state, extra_params);
+  EXPECT_TRUE(canvas.HasRecordedDrawOps());
+}
+
+TEST_F(NativeThemeAuraUtilsTest,
+       PaintScrollbarThumbWithColor_ThumbColorSet_NoPreference_Hovered_Horizontal) {
+  cc::RecordPaintCanvas canvas;
+  gfx::Rect rect(0, 0, 200, 100);
+  SkColor scrollbar_color = SK_ColorLTGRAY;
+  NativeTheme::Part part = NativeTheme::kScrollbarHorizontalThumb;
+  NativeTheme::State state = NativeTheme::kHovered;
+  NativeTheme::ScrollbarThumbExtraParams extra_params;
+  extra_params.thumb_color = SK_ColorCYAN;
+  NativeTheme::PreferredColorScheme color_scheme =
+      NativeTheme::PreferredColorScheme::kNoPreference;
+  native_theme_aura_utils_->PaintScrollbarThumbWithColor(
+      &canvas, rect, scrollbar_color, color_scheme, part, state, extra_params);
+  EXPECT_TRUE(canvas.HasRecordedDrawOps());
+}
+
+TEST_F(NativeThemeAuraUtilsTest,
+       PaintScrollbarThumbWithColor_ThumbColorSet_NoPreference_Pressed_Vertical) {
+  cc::RecordPaintCanvas canvas;
+  gfx::Rect rect(0, 0, 100, 200);
+  SkColor scrollbar_color = SK_ColorLTGRAY;
+  NativeTheme::Part part = NativeTheme::kScrollbarVerticalThumb;
+  NativeTheme::State state = NativeTheme::kPressed;
+  NativeTheme::ScrollbarThumbExtraParams extra_params;
+  extra_params.thumb_color = SK_ColorMAGENTA;
+  NativeTheme::PreferredColorScheme color_scheme =
+      NativeTheme::PreferredColorScheme::kNoPreference;
+  native_theme_aura_utils_->PaintScrollbarThumbWithColor(
+      &canvas, rect, scrollbar_color, color_scheme, part, state, extra_params);
+  EXPECT_TRUE(canvas.HasRecordedDrawOps());
+}
+
+TEST_F(NativeThemeAuraUtilsTest,
+       PaintScrollbarThumbWithColor_ThumbColorSet_NoPreference_Pressed_Horizontal) {
+  cc::RecordPaintCanvas canvas;
+  gfx::Rect rect(0, 0, 200, 100);
+  SkColor scrollbar_color = SK_ColorLTGRAY;
+  NativeTheme::Part part = NativeTheme::kScrollbarHorizontalThumb;
+  NativeTheme::State state = NativeTheme::kPressed;
+  NativeTheme::ScrollbarThumbExtraParams extra_params;
+  extra_params.thumb_color = SK_ColorYELLOW;
+  NativeTheme::PreferredColorScheme color_scheme =
+      NativeTheme::PreferredColorScheme::kNoPreference;
+  native_theme_aura_utils_->PaintScrollbarThumbWithColor(
+      &canvas, rect, scrollbar_color, color_scheme, part, state, extra_params);
+  EXPECT_TRUE(canvas.HasRecordedDrawOps());
+}
+
+TEST_F(NativeThemeAuraUtilsTest,
+       PaintScrollbarThumbWithColor_ThumbColorSet_Dark_Normal_Vertical) {
+  cc::RecordPaintCanvas canvas;
+  gfx::Rect rect(0, 0, 100, 200);
+  SkColor scrollbar_color = SK_ColorLTGRAY;
+  NativeTheme::Part part = NativeTheme::kScrollbarVerticalThumb;
+  NativeTheme::State state = NativeTheme::kNormal;
+  NativeTheme::ScrollbarThumbExtraParams extra_params;
+  extra_params.thumb_color = SK_ColorRED;
+  NativeTheme::PreferredColorScheme color_scheme =
+      NativeTheme::PreferredColorScheme::kDark;
+  native_theme_aura_utils_->PaintScrollbarThumbWithColor(
+      &canvas, rect, scrollbar_color, color_scheme, part, state, extra_params);
+  EXPECT_TRUE(canvas.HasRecordedDrawOps());
+}
+
+TEST_F(NativeThemeAuraUtilsTest,
+       PaintScrollbarThumbWithColor_Dark_Hovered_NoThumbColor_Vertical) {
+  cc::RecordPaintCanvas canvas;
+  gfx::Rect rect(0, 0, 100, 200);
+  SkColor scrollbar_color = SK_ColorLTGRAY;
+  NativeTheme::Part part = NativeTheme::kScrollbarVerticalThumb;
+  NativeTheme::State state = NativeTheme::kHovered;
+  NativeTheme::ScrollbarThumbExtraParams extra_params;
+  NativeTheme::PreferredColorScheme color_scheme =
+      NativeTheme::PreferredColorScheme::kDark;
+  native_theme_aura_utils_->PaintScrollbarThumbWithColor(
+      &canvas, rect, scrollbar_color, color_scheme, part, state, extra_params);
+  EXPECT_TRUE(canvas.HasRecordedDrawOps());
+}
+
+TEST_F(NativeThemeAuraUtilsTest,
+       PaintScrollbarThumbWithColor_Dark_Hovered_NoThumbColor_Horizontal) {
+  cc::RecordPaintCanvas canvas;
+  gfx::Rect rect(0, 0, 200, 100);
+  SkColor scrollbar_color = SK_ColorLTGRAY;
+  NativeTheme::Part part = NativeTheme::kScrollbarHorizontalThumb;
+  NativeTheme::State state = NativeTheme::kHovered;
+  NativeTheme::ScrollbarThumbExtraParams extra_params;
+  NativeTheme::PreferredColorScheme color_scheme =
+      NativeTheme::PreferredColorScheme::kDark;
+  native_theme_aura_utils_->PaintScrollbarThumbWithColor(
+      &canvas, rect, scrollbar_color, color_scheme, part, state, extra_params);
+  EXPECT_TRUE(canvas.HasRecordedDrawOps());
+}
+
+TEST_F(NativeThemeAuraUtilsTest,
+       PaintScrollbarThumbWithColor_Dark_Pressed_NoThumbColor_Vertical) {
+  cc::RecordPaintCanvas canvas;
+  gfx::Rect rect(0, 0, 100, 200);
+  SkColor scrollbar_color = SK_ColorLTGRAY;
+  NativeTheme::Part part = NativeTheme::kScrollbarVerticalThumb;
+  NativeTheme::State state = NativeTheme::kPressed;
+  NativeTheme::ScrollbarThumbExtraParams extra_params;
+  NativeTheme::PreferredColorScheme color_scheme =
+      NativeTheme::PreferredColorScheme::kDark;
+  native_theme_aura_utils_->PaintScrollbarThumbWithColor(
+      &canvas, rect, scrollbar_color, color_scheme, part, state, extra_params);
+  EXPECT_TRUE(canvas.HasRecordedDrawOps());
+}
+
+TEST_F(NativeThemeAuraUtilsTest,
+       PaintScrollbarThumbWithColor_Dark_Pressed_NoThumbColor_Horizontal) {
+  cc::RecordPaintCanvas canvas;
+  gfx::Rect rect(0, 0, 200, 100);
+  SkColor scrollbar_color = SK_ColorLTGRAY;
+  NativeTheme::Part part = NativeTheme::kScrollbarHorizontalThumb;
+  NativeTheme::State state = NativeTheme::kPressed;
+  NativeTheme::ScrollbarThumbExtraParams extra_params;
+  NativeTheme::PreferredColorScheme color_scheme =
+      NativeTheme::PreferredColorScheme::kDark;
+  native_theme_aura_utils_->PaintScrollbarThumbWithColor(
+      &canvas, rect, scrollbar_color, color_scheme, part, state, extra_params);
+  EXPECT_TRUE(canvas.HasRecordedDrawOps());
+}
+
+TEST_F(NativeThemeAuraUtilsTest,
+       PaintScrollbarThumbWithColor_Dark_Normal_NoThumbColor_Vertical) {
+  cc::RecordPaintCanvas canvas;
+  gfx::Rect rect(0, 0, 100, 200);
+  SkColor scrollbar_color = SK_ColorLTGRAY;
+  NativeTheme::Part part = NativeTheme::kScrollbarVerticalThumb;
+  NativeTheme::State state = NativeTheme::kNormal;
+  NativeTheme::ScrollbarThumbExtraParams extra_params;
+  NativeTheme::PreferredColorScheme color_scheme =
+      NativeTheme::PreferredColorScheme::kDark;
+  native_theme_aura_utils_->PaintScrollbarThumbWithColor(
+      &canvas, rect, scrollbar_color, color_scheme, part, state, extra_params);
+  EXPECT_TRUE(canvas.HasRecordedDrawOps());
+}
+
+TEST_F(NativeThemeAuraUtilsTest,
+       PaintScrollbarThumbWithColor_Dark_Normal_NoThumbColor_Horizontal) {
+  cc::RecordPaintCanvas canvas;
+  gfx::Rect rect(0, 0, 200, 100);
+  SkColor scrollbar_color = SK_ColorLTGRAY;
+  NativeTheme::Part part = NativeTheme::kScrollbarHorizontalThumb;
+  NativeTheme::State state = NativeTheme::kNormal;
+  NativeTheme::ScrollbarThumbExtraParams extra_params;
+  NativeTheme::PreferredColorScheme color_scheme =
+      NativeTheme::PreferredColorScheme::kDark;
+  native_theme_aura_utils_->PaintScrollbarThumbWithColor(
+      &canvas, rect, scrollbar_color, color_scheme, part, state, extra_params);
+  EXPECT_TRUE(canvas.HasRecordedDrawOps());
+}
+
+TEST_F(NativeThemeAuraUtilsTest,
+       PaintOverlayScrollbarThumb_PCDevice_NonZeroRect_Vertical) {
+  base::ohos::SysInfoUtilsMock::mockIsPcDevice = true;
+  auto& system_properties_mock = base::ohos::SysInfoUtilsMock::GetInstance();
+  EXPECT_CALL(system_properties_mock, IsPcDevice())
+      .WillRepeatedly(Return(true));
+
+  native_theme_aura_utils_->SetScrollbarThumbWidth();
+  EXPECT_EQ(scrollbar_hot_size_, 0);
+
+  cc::RecordPaintCanvas canvas;
+  gfx::Rect rect(10, 20, 100, 200);
+  SkColor scrollbar_color = SK_ColorLTGRAY;
+  NativeTheme::Part part = NativeTheme::kScrollbarVerticalThumb;
+  SkColor thumb_color;
+  cc::PaintFlags fill_flags;
+
+  native_theme_aura_utils_->PaintOverlayScrollbarThumb(
+      &canvas, rect, scrollbar_color, part, thumb_color, fill_flags);
+  EXPECT_EQ(thumb_color, SK_ColorTRANSPARENT);
+  EXPECT_TRUE(canvas.HasRecordedDrawOps());
+  base::ohos::SysInfoUtilsMock::mockIsPcDevice = false;
+}
+
+TEST_F(NativeThemeAuraUtilsTest,
+       PaintOverlayScrollbarThumb_PCDevice_NonZeroRect_Horizontal) {
+  base::ohos::SysInfoUtilsMock::mockIsPcDevice = true;
+  auto& system_properties_mock = base::ohos::SysInfoUtilsMock::GetInstance();
+  EXPECT_CALL(system_properties_mock, IsPcDevice())
+      .WillRepeatedly(Return(true));
+
+  native_theme_aura_utils_->SetScrollbarThumbWidth();
+
+  cc::RecordPaintCanvas canvas;
+  gfx::Rect rect(10, 20, 200, 100);
+  SkColor scrollbar_color = SK_ColorLTGRAY;
+  NativeTheme::Part part = NativeTheme::kScrollbarHorizontalThumb;
+  SkColor thumb_color;
+  cc::PaintFlags fill_flags;
+
+  native_theme_aura_utils_->PaintOverlayScrollbarThumb(
+      &canvas, rect, scrollbar_color, part, thumb_color, fill_flags);
+  EXPECT_EQ(thumb_color, SK_ColorTRANSPARENT);
+  EXPECT_TRUE(canvas.HasRecordedDrawOps());
+  base::ohos::SysInfoUtilsMock::mockIsPcDevice = false;
+}
+
+TEST_F(NativeThemeAuraUtilsTest,
+       PaintOverlayScrollbarThumb_DifferentPixelRatio_Vertical) {
+  base::ohos::SetPixelRatio(2.0f);
+  base::ohos::SysInfoUtilsMock::mockIsPcDevice = false;
+  auto& system_properties_mock = base::ohos::SysInfoUtilsMock::GetInstance();
+  EXPECT_CALL(system_properties_mock, IsPcDevice())
+      .WillRepeatedly(Return(false));
+
+  cc::RecordPaintCanvas canvas;
+  gfx::Rect rect(0, 0, 100, 200);
+  SkColor scrollbar_color = SK_ColorLTGRAY;
+  NativeTheme::Part part = NativeTheme::kScrollbarVerticalThumb;
+  SkColor thumb_color;
+  cc::PaintFlags fill_flags;
+
+  native_theme_aura_utils_->PaintOverlayScrollbarThumb(
+      &canvas, rect, scrollbar_color, part, thumb_color, fill_flags);
+  EXPECT_EQ(thumb_color, SK_ColorTRANSPARENT);
+  EXPECT_TRUE(canvas.HasRecordedDrawOps());
+}
+
+TEST_F(NativeThemeAuraUtilsTest,
+       PaintOverlayScrollbarThumb_DifferentPixelRatio_Horizontal) {
+  base::ohos::SetPixelRatio(2.0f);
+  base::ohos::SysInfoUtilsMock::mockIsPcDevice = false;
+  auto& system_properties_mock = base::ohos::SysInfoUtilsMock::GetInstance();
+  EXPECT_CALL(system_properties_mock, IsPcDevice())
+      .WillRepeatedly(Return(false));
+
+  cc::RecordPaintCanvas canvas;
+  gfx::Rect rect(0, 0, 200, 100);
+  SkColor scrollbar_color = SK_ColorLTGRAY;
+  NativeTheme::Part part = NativeTheme::kScrollbarHorizontalThumb;
+  SkColor thumb_color;
+  cc::PaintFlags fill_flags;
+
+  native_theme_aura_utils_->PaintOverlayScrollbarThumb(
+      &canvas, rect, scrollbar_color, part, thumb_color, fill_flags);
+  EXPECT_EQ(thumb_color, SK_ColorTRANSPARENT);
+  EXPECT_TRUE(canvas.HasRecordedDrawOps());
+}
+
+TEST_F(NativeThemeAuraUtilsTest,
+       PaintScrollbarThumbWithColor_DifferentPixelRatio_Hovered_Vertical) {
+  base::ohos::SetPixelRatio(2.0f);
+  cc::RecordPaintCanvas canvas;
+  gfx::Rect rect(0, 0, 100, 200);
+  SkColor scrollbar_color = SK_ColorLTGRAY;
+  NativeTheme::Part part = NativeTheme::kScrollbarVerticalThumb;
+  NativeTheme::State state = NativeTheme::kHovered;
+  NativeTheme::ScrollbarThumbExtraParams extra_params;
+  NativeTheme::PreferredColorScheme color_scheme =
+      NativeTheme::PreferredColorScheme::kNoPreference;
+  native_theme_aura_utils_->PaintScrollbarThumbWithColor(
+      &canvas, rect, scrollbar_color, color_scheme, part, state, extra_params);
+  EXPECT_TRUE(canvas.HasRecordedDrawOps());
+}
+
+TEST_F(NativeThemeAuraUtilsTest,
+       PaintScrollbarThumbWithColor_DifferentPixelRatio_Pressed_Horizontal) {
+  base::ohos::SetPixelRatio(2.0f);
+  cc::RecordPaintCanvas canvas;
+  gfx::Rect rect(0, 0, 200, 100);
+  SkColor scrollbar_color = SK_ColorLTGRAY;
+  NativeTheme::Part part = NativeTheme::kScrollbarHorizontalThumb;
+  NativeTheme::State state = NativeTheme::kPressed;
+  NativeTheme::ScrollbarThumbExtraParams extra_params;
+  NativeTheme::PreferredColorScheme color_scheme =
+      NativeTheme::PreferredColorScheme::kNoPreference;
+  native_theme_aura_utils_->PaintScrollbarThumbWithColor(
+      &canvas, rect, scrollbar_color, color_scheme, part, state, extra_params);
+  EXPECT_TRUE(canvas.HasRecordedDrawOps());
+}
+
+TEST_F(NativeThemeAuraUtilsTest, GetPartSize_OverlayMode_VerticalTrack) {
+  NativeTheme::Part part = NativeTheme::kScrollbarVerticalTrack;
+  NativeTheme::State state = NativeTheme::kNormal;
+  NativeTheme::ScrollbarThumbExtraParams extra_params;
+  native_theme_aura_utils_->native_theme_aura_->set_use_overlay_scrollbar(true);
+  auto size = native_theme_aura_utils_->GetPartSize(part, state, extra_params);
+  EXPECT_EQ(size.width(), 0);
+  EXPECT_EQ(size.height(), 0);
+}
+
+TEST_F(NativeThemeAuraUtilsTest, GetPartSize_NonOverlayMode_ArrowCombo) {
+  NativeTheme::Part part = NativeTheme::kScrollbarDownArrow;
+  NativeTheme::State state = NativeTheme::kNormal;
+  NativeTheme::ScrollbarThumbExtraParams extra_params;
+  native_theme_aura_utils_->native_theme_aura_->set_use_overlay_scrollbar(false);
+  const int button_width =
+      native_theme_aura_->GetVerticalScrollbarButtonSize().width();
+  auto size = native_theme_aura_utils_->GetPartSize(part, state, extra_params);
+  EXPECT_EQ(size, gfx::Size(button_width, 0));
+
+  part = NativeTheme::kScrollbarLeftArrow;
+  size = native_theme_aura_utils_->GetPartSize(part, state, extra_params);
+  EXPECT_EQ(size, gfx::Size(0, button_width));
+}
+
+TEST_F(NativeThemeAuraUtilsTest, GetPartSize_OverlayMode_DifferentPixelRatio) {
+  base::ohos::SetPixelRatio(2.0f);
+  NativeTheme::Part part = NativeTheme::kScrollbarHorizontalThumb;
+  NativeTheme::State state = NativeTheme::kNormal;
+  NativeTheme::ScrollbarThumbExtraParams extra_params;
+  native_theme_aura_utils_->native_theme_aura_->set_use_overlay_scrollbar(true);
+  const int button_width =
+      native_theme_aura_->GetVerticalScrollbarButtonSize().width();
+  auto size = native_theme_aura_utils_->GetPartSize(part, state, extra_params);
+  EXPECT_EQ(size.width(), 48 * 2);
+  EXPECT_EQ(size.height(), button_width);
+
+  part = NativeTheme::kScrollbarVerticalThumb;
+  size = native_theme_aura_utils_->GetPartSize(part, state, extra_params);
+  EXPECT_EQ(size.width(), button_width);
+  EXPECT_EQ(size.height(), 48 * 2);
+}
+
 }  // namespace ui

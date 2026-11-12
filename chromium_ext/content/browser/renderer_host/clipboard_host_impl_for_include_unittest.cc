@@ -22,6 +22,14 @@ TEST_F(ClipboardHostImplWriteTest, OnClipboardDataGuard) {
   EXPECT_TRUE(future.Wait());
 }
 
+// Branch: OnClipboardDataGuard with status=false -> skips both guard and
+// paste checks, forwards status to clipboard then runs callback.
+TEST_F(ClipboardHostImplWriteTest, OnClipboardDataGuard_StatusFalse) {
+  base::test::TestFuture<void> future;
+  OnClipboardDataGuard(false, future.GetCallback());
+  EXPECT_TRUE(future.Wait());
+}
+
 TEST_F(ClipboardHostImplWriteTest, HandlePasswordVaultWithContents) {
   base::test::TestFuture<bool> future;
   HandlePasswordVault(future.GetCallback());

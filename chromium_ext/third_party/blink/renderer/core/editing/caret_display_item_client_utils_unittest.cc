@@ -28,6 +28,9 @@
 #include "third_party/blink/renderer/core/testing/core_unit_test_helper.h"
 #include "third_party/blink/renderer/platform/graphics/graphics_context.h"
 #include "third_party/blink/renderer/platform/graphics/paint/paint_controller.h"
+#include "third_party/blink/renderer/core/frame/settings.h"
+#include "third_party/blink/renderer/core/page/page.h"
+#include "third_party/blink/renderer/platform/graphics/color.h"
 
 namespace blink {
 
@@ -119,5 +122,76 @@ TEST_F(CaretDisplayItemClientUtilsTest, IsViewportScaleReportsScaleEnd) {
 }
 
 #endif  // BUILDFLAG(ARKWEB_MENU)
+
+#if BUILDFLAG(ARKWEB_CARET_COLOR)
+
+// ResolveCaretColor is guarded by ARKWEB_CARET_COLOR. These cases cover the
+// three early-return branches and the override path.
+
+TEST_F(CaretDisplayItemClientUtilsTest, ResolveCaretColorNullLayoutBlockReturnsCss) {
+  auto* utils = MakeGarbageCollected<CaretDisplayItemClientUtils>(nullptr);
+  Color css_color(0xFF, 0x00, 0x00);
+  EXPECT_EQ(utils->ResolveCaretColor(css_color, nullptr), css_color);
+}
+
+TEST_F(CaretDisplayItemClientUtilsTest,
+       ResolveCaretColorLayoutBlockWithoutFrameViewReturnsCss) {
+  Document* detached_document =
+      Document::CreateForTest(*GetDocument().GetExecutionContext());
+  auto* layout_block =
+      LayoutBlockFlow::CreateAnonymous(detached_document, nullptr);
+  detached_document->Lifecycle().AdvanceTo(DocumentLifecycle::kStopping);
+  ASSERT_EQ(layout_block->GetFrameView(), nullptr);
+
+  auto* utils = MakeGarbageCollected<CaretDisplayItemClientUtils>(nullptr);
+  Color css_color(0x00, 0xFF, 0x00);
+  EXPECT_EQ(utils->ResolveCaretColor(css_color, layout_block), css_color);
+
+  layout_block->Destroy();
+}
+
+TEST_F(CaretDisplayItemClientUtilsTest,
+       ResolveCaretColorZeroApiValuePreservesCssColor) {
+  SetBodyContent("<div id=editable contenteditable>text</div>");
+  UpdateAllLifecyclePhasesForTest();
+  // Use LayoutView (a LayoutBlock subclass) for reliable cross-platform
+  // access; the contenteditable div's LayoutObject type varies on device.
+  auto* layout_block = GetDocument().GetLayoutView();
+  ASSERT_NE(layout_block, nullptr);
+  ASSERT_NE(layout_block->GetFrameView(), nullptr);
+  ASSERT_NE(GetDocument().GetPage(), nullptr);
+
+  // Caret color API value defaults to 0 (unset); CSS cascade result must win.
+  Settings& settings = GetDocument().GetPage()->GetSettings();
+  settings.SetCaretColor(0);
+
+  auto* utils = MakeGarbageCollected<CaretDisplayItemClientUtils>(nullptr);
+  Color css_color(0x12, 0x34, 0x56);
+  EXPECT_EQ(utils->ResolveCaretColor(css_color, layout_block), css_color);
+}
+
+TEST_F(CaretDisplayItemClientUtilsTest,
+       ResolveCaretColorNonZeroApiValueOverridesCssColor) {
+  SetBodyContent("<div id=editable contenteditable>text</div>");
+  UpdateAllLifecyclePhasesForTest();
+  auto* layout_block = GetDocument().GetLayoutView();
+  ASSERT_NE(layout_block, nullptr);
+  ASSERT_NE(GetDocument().GetPage(), nullptr);
+
+  // A non-zero API value must override the CSS cascade result.
+  const uint32_t kApiColor = 0xFFAABBCCu;
+  Settings& settings = GetDocument().GetPage()->GetSettings();
+  settings.SetCaretColor(kApiColor);
+
+  auto* utils = MakeGarbageCollected<CaretDisplayItemClientUtils>(nullptr);
+  Color css_color(0x00, 0x00, 0x00);
+  Color expected = Color::FromSkColor(static_cast<SkColor>(kApiColor));
+  EXPECT_EQ(utils->ResolveCaretColor(css_color, layout_block), expected);
+
+  // Reset to 0 to avoid leaking state into subsequent tests sharing the page.
+  settings.SetCaretColor(0);
+}
+
+#endif  // BUILDFLAG(ARKWEB_CARET_COLOR)
 
 }  // namespace blink
