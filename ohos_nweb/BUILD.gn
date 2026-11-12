@@ -666,6 +666,8 @@ static_library("nweb_sources") {
     sources += [
       "//arkweb/chromium_ext/chrome/browser/devtools/devtools_nweb_tab_factory.cc",
       "//arkweb/chromium_ext/chrome/browser/devtools/devtools_nweb_tab_factory.h",
+      "//arkweb/chromium_ext/chrome/browser/devtools/protocol/browser_handler_ohos.cc",
+      "//arkweb/chromium_ext/chrome/browser/devtools/protocol/browser_handler_ohos.h",
     ]
   }
 

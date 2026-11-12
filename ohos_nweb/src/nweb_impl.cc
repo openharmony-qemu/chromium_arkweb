@@ -4793,6 +4793,24 @@ void NWebImpl::SetWindowId(uint32_t window_id) {
   inputmethod_handler_->SetWindowIdForIME(window_id);
 }
 
+bool NWebImpl::GetWindowBounds(int32_t& x, int32_t& y, uint32_t& w,
+                               uint32_t& h, std::string& state) {
+  if (nweb_delegate_ == nullptr) {
+    WVLOG_E("[getWindowBounds] nweb delegate is null");
+    return false;
+  }
+  return nweb_delegate_->GetWindowBounds(x, y, w, h, state);
+}
+
+bool NWebImpl::SetWindowBounds(int32_t x, int32_t y, uint32_t w, uint32_t h,
+                               const std::string& state) {
+  if (nweb_delegate_ == nullptr) {
+    WVLOG_E("SetWindowBounds nweb delegate is null");
+    return false;
+  }
+  return nweb_delegate_->SetWindowBounds(x, y, w, h, state);
+}
+
 void NWebImpl::SetFocusWindowId(uint32_t focus_window_id) {
   if (nweb_delegate_ == nullptr) {
     WVLOG_E("SetFocusWindowId nweb delegate is null");

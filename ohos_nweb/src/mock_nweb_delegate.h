@@ -742,6 +742,16 @@ class MockNWebDelegate : public NWebDelegateInterface {
               (override));
 #endif
   MOCK_METHOD(void, SetWindowId, (uint32_t window_id), (override));
+  MOCK_METHOD(bool,
+              GetWindowBounds,
+              (int32_t& x, int32_t& y, uint32_t& w, uint32_t& h,
+               std::string& state),
+              (override));
+  MOCK_METHOD(bool,
+              SetWindowBounds,
+              (int32_t x, int32_t y, uint32_t w, uint32_t h,
+               const std::string& state),
+              (override));
 #if BUILDFLAG(ARKWEB_PRINT)
   MOCK_METHOD(void, SetToken, (void* token), (override));
   MOCK_METHOD(void*,
