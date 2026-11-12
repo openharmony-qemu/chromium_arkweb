@@ -143,4 +143,57 @@ TEST_F(PasswordAutofillManagerExtTest, CreatePasswordFormFillDataWithoutPassword
   EXPECT_EQ(data.url, form.url);
 }
 
+// Cover CanFillAccountSuggestion line 40 true branch. The fixture
+// driver is a stub whose GetLastCommittedURL() returns an empty GURL
+// (an opaque origin), so use a dedicated driver returning a real URL
+namespace {
+class SameOriginStubDriver : public StubPasswordManagerDriver {
+ public:
+  const GURL& GetLastCommittedURL() const override { return url_; }
+  GURL url_ = GURL("http://hostname.com/");
+};
+}  // namespace
+
+TEST_F(PasswordAutofillManagerExtTest, CanFillAccountSuggestionSameOrigin) {
+  TestPasswordManagerClient client;
+  SameOriginStubDriver driver;
+  password_autofill_manager_ = std::make_unique<PasswordAutofillManagerExt>(
+      &driver, nullptr, &client);
+  GURL url("http://hostname.com/");
+  EXPECT_TRUE(password_autofill_manager_->CanFillAccountSuggestion(url));
+  GURL other_url("http://other.com/");
+  EXPECT_FALSE(password_autofill_manager_->CanFillAccountSuggestion(other_url));
+}
+
+// Cover CreatePasswordFormFillDataWithoutPasswordInfo line 68
+// IsSingleUsername() true path (no password element, has username element)
+TEST_F(PasswordAutofillManagerExtTest,
+       CreatePasswordFormFillDataSingleUsername) {
+  TestPasswordManagerClient client;
+  InitializePasswordAutofillManager(&client, nullptr);
+  PasswordForm form;
+  form.only_for_fallback = false;
+  form.username_element_renderer_id = autofill::FieldRendererId(ID_VAL);
+  autofill::PasswordFormFillData data =
+      CreatePasswordFormFillDataWithoutPasswordInfo(form);
+  EXPECT_EQ(data.url, form.url);
+  EXPECT_EQ(data.username_element_renderer_id,
+            form.username_element_renderer_id);
+}
+
+// Cover CreatePasswordFormFillDataWithoutPasswordInfo line 67-68 false
+// only_for_fallback false but no password element and not single username
+TEST_F(PasswordAutofillManagerExtTest,
+       CreatePasswordFormFillDataNoElementNoFill) {
+  TestPasswordManagerClient client;
+  InitializePasswordAutofillManager(&client, nullptr);
+  PasswordForm form;
+  form.only_for_fallback = false;
+  autofill::PasswordFormFillData data =
+      CreatePasswordFormFillDataWithoutPasswordInfo(form);
+  EXPECT_EQ(data.url, form.url);
+  EXPECT_TRUE(data.username_element_renderer_id.is_null());
+  EXPECT_TRUE(data.password_element_renderer_id.is_null());
+}
+
 #endif

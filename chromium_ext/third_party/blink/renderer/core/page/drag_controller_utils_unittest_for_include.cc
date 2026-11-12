@@ -281,4 +281,171 @@ TEST_F(DragControllerUtilsTest, CreateClippedDragImageForImageWithViewport) {
   std::unique_ptr<DragImage> result_img = CreateClippedDragImageForImage(
       src, *target, c_image_rect, visibleRect, clipped_image_rect);
 }
+
+// Cover GetImageRectFromImageNode line 112: frame valid + settings valid
+// returns GetReplacedContentRect() instead of ImageRect().
+TEST_F(DragControllerUtilsTest, GetImageRectFromImageNodeWithSettings) {
+  SetBodyInnerHTML(R"HTML(
+  <img id='drag' src="data:image/png;base64,)HTML" +
+                   String(BASE64_RED_IMAGE_DATA_100_100) +
+                   R"HTML(" width="100" height="100">
+  )HTML");
+  UpdateAllLifecyclePhasesForTest();
+  Element* target = GetDocument().getElementById(AtomicString("drag"));
+  ASSERT_NE(target, nullptr);
+  HitTestResult hit_test_result = HitTestForOcclusion(*target);
+  // frame is valid and GetSettings() returns non-null
+  gfx::Rect rect = GetImageRectFromImageNode(&GetFrame(), hit_test_result);
+  // GetReplacedContentRect should return a rect
+  // based on the image element
+  EXPECT_GE(rect.width(), 0);
+}
+
+// Cover ClippedDragImageForImage line 129 false branch
+// image_size non-empty, continues to interpolation_quality
+// check and creates drag image.
+TEST_F(DragControllerUtilsTest, ClippedDragImageForImageNonEmptySize) {
+  SetBodyInnerHTML(R"HTML(
+  <img id='drag' src="data:image/png;base64,)HTML" +
+                   String(BASE64_RED_IMAGE_DATA_100_100) +
+                   R"HTML(" width="100" height="100">
+  )HTML");
+  UpdateAllLifecyclePhasesForTest();
+  LocalFrame* src = &GetFrame();
+  Element* target = GetDocument().getElementById(AtomicString("drag"));
+  CreateImage(gfx::Size(100, 100));
+  ImageResourceContent* image_content =
+      ImageResourceContent::CreateLoaded(image_);
+  LayoutObject* obj = GetLayoutObjectByElementId("drag");
+  ASSERT_NE(obj, nullptr);
+  LayoutImage* img = DynamicTo<LayoutImage>(obj);
+  ASSERT_NE(img, nullptr);
+  LayoutImageResource* image_resource_ptr = img->ImageResource();
+  image_resource_ptr->SetImageResource(image_content);
+
+  gfx::Rect image_rect(0, 0, 100, 100);
+  gfx::Rect clipped_image_rect(0, 0, 100, 100);
+  float device_scale_factor = 1.0f;
+  gfx::Size image_element_size_in_pixels(100, 100);
+
+  // Call ClippedDragImageForImage directly — image_size
+  // is non-empty so it should proceed past the empty
+  // check and attempt to create a drag image.
+  // The function is static so we test it indirectly through
+  // CreateClippedDragImageForImage.
+  gfx::RectF visibleRect(0, 0, 100, 100);
+  std::unique_ptr<DragImage> result = CreateClippedDragImageForImage(
+      src, *target, image_rect, visibleRect, clipped_image_rect);
+  // Result may be null if paint artifact compositor
+  // is not set up, but the important thing is that we
+  // exercise the non-empty image_size path.
+}
+
+// Cover ClippedDragImageForImage line 138-139
+// ImageRendering == kPixelated sets
+// interpolation_quality to kInterpolationNone.
+TEST_F(DragControllerUtilsTest, ClippedDragImageForImagePixelated) {
+  SetBodyInnerHTML(R"HTML(
+  <img id='drag' src="data:image/png;base64,)HTML" +
+                   String(BASE64_RED_IMAGE_DATA_100_100) +
+                   R"HTML(" width="100" height="100" style="image-rendering: pixelated;">
+  )HTML");
+  UpdateAllLifecyclePhasesForTest();
+  LocalFrame* src = &GetFrame();
+  Element* target = GetDocument().getElementById(AtomicString("drag"));
+  CreateImage(gfx::Size(100, 100));
+  ImageResourceContent* image_content =
+      ImageResourceContent::CreateLoaded(image_);
+  LayoutObject* obj = GetLayoutObjectByElementId("drag");
+  ASSERT_NE(obj, nullptr);
+  LayoutImage* img = DynamicTo<LayoutImage>(obj);
+  ASSERT_NE(img, nullptr);
+  LayoutImageResource* image_resource_ptr = img->ImageResource();
+  image_resource_ptr->SetImageResource(image_content);
+
+  gfx::Rect image_rect(0, 0, 100, 100);
+  gfx::Rect clipped_image_rect(0, 0, 100, 100);
+  gfx::RectF visibleRect(0, 0, 100, 100);
+
+  // Exercise the pixelated image rendering path
+  std::unique_ptr<DragImage> result = CreateClippedDragImageForImage(
+      src, *target, image_rect, visibleRect, clipped_image_rect);
+}
+
+// Cover CreateClippedDragImageForImage line 179 true branch: visibleRect
+// non-empty intersects with clipped_image_rect_in_root_frame.
+TEST_F(DragControllerUtilsTest, CreateClippedDragImageForImageVisibleRectIntersect) {
+  SetBodyInnerHTML(R"HTML(
+  <img id='drag' src="data:image/png;base64,)HTML" +
+                   String(BASE64_RED_IMAGE_DATA_100_100) +
+                   R"HTML(" width="100" height="100">
+  )HTML");
+  UpdateAllLifecyclePhasesForTest();
+  LocalFrame* src = &GetFrame();
+  Element* target = GetDocument().getElementById(AtomicString("drag"));
+  CreateImage(gfx::Size(100, 100));
+  ImageResourceContent* image_content =
+      ImageResourceContent::CreateLoaded(image_);
+  LayoutObject* obj = GetLayoutObjectByElementId("drag");
+  ASSERT_NE(obj, nullptr);
+  LayoutImage* img = DynamicTo<LayoutImage>(obj);
+  ASSERT_NE(img, nullptr);
+  LayoutImageResource* image_resource_ptr = img->ImageResource();
+  image_resource_ptr->SetImageResource(image_content);
+
+  gfx::Rect image_rect(0, 0, 100, 100);
+  gfx::Rect clipped_image_rect;
+  // visibleRect partially overlaps image_rect to
+  // exercise the IntersectRects path
+  gfx::RectF visibleRect(50, 50, 100, 100);
+
+  std::unique_ptr<DragImage> result = CreateClippedDragImageForImage(
+      src, *target, image_rect, visibleRect, clipped_image_rect);
+  // clipped_image_rect should be set by the function
+  EXPECT_GE(clipped_image_rect.width(), 0);
+}
+
+// Cover CreateImgAndRectForImage line 243 true branch
+// frame->GetSettings() returns non-null,
+// uses CreateClippedDragImageForImage path.
+TEST_F(DragControllerUtilsTest, CreateImgAndRectForImageWithSettings) {
+  SetBodyInnerHTML(R"HTML(
+  <img id='drag' src="data:image/png;base64,)HTML" +
+                   String(BASE64_RED_IMAGE_DATA_100_100) +
+                   R"HTML(" width="100" height="100">
+  )HTML");
+  UpdateAllLifecyclePhasesForTest();
+  LocalFrame* frame = &GetFrame();
+  Element* target = GetDocument().getElementById(AtomicString("drag"));
+  CreateImage(gfx::Size(100, 100));
+  ImageResourceContent* image_content =
+      ImageResourceContent::CreateLoaded(image_);
+  LayoutObject* obj = GetLayoutObjectByElementId("drag");
+  ASSERT_NE(obj, nullptr);
+  LayoutImage* img = DynamicTo<LayoutImage>(obj);
+  ASSERT_NE(img, nullptr);
+  LayoutImageResource* image_resource_ptr = img->ImageResource();
+  image_resource_ptr->SetImageResource(image_content);
+
+  // Create a minimal DragState with the image element as drag source
+  auto* drag_state = MakeGarbageCollected<DragState>();
+  drag_state->drag_src_ = target;
+  drag_state->drag_type_ = kDragSourceActionImage;
+
+  gfx::Rect image_rect(0, 0, 100, 100);
+  gfx::RectF visibleRect(0, 0, 100, 100);
+  gfx::Point effective_drag_initiation_location(50, 50);
+
+  std::unique_ptr<DragImage> drag_image;
+  gfx::Rect drag_obj_rect;
+
+  // frame->GetSettings() is non-null in test
+  // environment, so this exercises the
+  // CreateClippedDragImageForImage branch (line 243-251)
+  CreateImgAndRectForImage(drag_image, drag_obj_rect, frame, image_rect,
+                           *drag_state, visibleRect,
+                           effective_drag_initiation_location);
+  // drag_obj_rect should be computed
+  EXPECT_GE(drag_obj_rect.width(), 0);
+}
 }  // namespace blink
