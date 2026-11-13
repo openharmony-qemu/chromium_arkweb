@@ -14,6 +14,8 @@
  */
 
 #include "arkweb/chromium_ext/components/viz/service/main/viz_compositor_thread_runner_impl_utils.h"
+#include "base/command_line.h"
+#include "content/public/common/content_switches.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
@@ -23,27 +25,76 @@ class VizCompositorThreadRunnerImplUtilsTest : public testing::Test {
 public:
     VizCompositorThreadRunnerImplUtilsTest() = default;
     ~VizCompositorThreadRunnerImplUtilsTest() = default;
+
+    void SetUp() override
+    {
+        // Ensure a CommandLine instance exists; default has no --type switch,
+        // so production code takes the non-GPU-process (else) branch.
+        base::CommandLine::ForCurrentProcess()->RemoveSwitch(switches::kProcessType);
+    }
+
+    void TearDown() override
+    {
+        base::CommandLine::ForCurrentProcess()->RemoveSwitch(switches::kProcessType);
+    }
+
+    static std::unique_ptr<base::Thread> CreateAndStartIoThread()
+    {
+        auto thread = std::make_unique<base::Thread>("viz-test");
+        base::Thread::Options thread_options;
+        thread_options.message_pump_type = base::MessagePumpType::IO;
+        thread->StartWithOptions(std::move(thread_options));
+        return thread;
+    }
 };
 
 #if BUILDFLAG(ARKWEB_OOP_GPU_PROCESS)
+// Covers the non-GPU-process (else) branch of ReportThreadForInit:
+// ResSchedClientAdapter::ReportKeyThread is posted to the thread task runner.
 TEST_F(VizCompositorThreadRunnerImplUtilsTest, ReportThreadForInit) {
     VizCompositorThreadRunnerImplUtils util(nullptr);
-    std::unique_ptr<base::Thread> thread = std::make_unique<base::Thread>("test");
-    base::Thread::Options thread_options;
-    thread_options.message_pump_type = base::MessagePumpType::IO;
-    thread->StartWithOptions(std::move(thread_options));
+    auto thread = CreateAndStartIoThread();
 
     ASSERT_NO_FATAL_FAILURE(ReportThreadForInit(thread));
+    thread->Stop();
 }
 
+// Covers the kGpuProcess (if) branch of ReportThreadForInit:
+// NWebNativeWindowTracker::Get()->ReportThread is invoked synchronously.
+// g_browser_client_ is null in the test process, so ReportThread safely logs
+// and returns (no crash).
+TEST_F(VizCompositorThreadRunnerImplUtilsTest, ReportThreadForInit_GpuProcess) {
+    base::CommandLine::ForCurrentProcess()->AppendSwitchASCII(
+        switches::kProcessType, switches::kGpuProcess);
+    VizCompositorThreadRunnerImplUtils util(nullptr);
+    auto thread = CreateAndStartIoThread();
+
+    ASSERT_NO_FATAL_FAILURE(ReportThreadForInit(thread));
+    thread->Stop();
+}
+
+// Covers the non-GPU-process (else) branch of ReportThreadForDestroy:
+// ResSchedClientAdapter::ReportKeyThread is posted to the thread task runner.
 TEST_F(VizCompositorThreadRunnerImplUtilsTest, ReportThreadForDestroy) {
     VizCompositorThreadRunnerImplUtils util(nullptr);
-    std::unique_ptr<base::Thread> thread = std::make_unique<base::Thread>("test");
-    base::Thread::Options thread_options;
-    thread_options.message_pump_type = base::MessagePumpType::IO;
-    thread->StartWithOptions(std::move(thread_options));
+    auto thread = CreateAndStartIoThread();
 
     ASSERT_NO_FATAL_FAILURE(util.ReportThreadForDestroy(thread));
+    thread->Stop();
+}
+
+// Covers the kGpuProcess (if) branch of ReportThreadForDestroy:
+// NWebNativeWindowTracker::Get()->ReportThread is invoked synchronously.
+// g_browser_client_ is null in the test process, so ReportThread safely logs
+// and returns (no crash).
+TEST_F(VizCompositorThreadRunnerImplUtilsTest, ReportThreadForDestroy_GpuProcess) {
+    base::CommandLine::ForCurrentProcess()->AppendSwitchASCII(
+        switches::kProcessType, switches::kGpuProcess);
+    VizCompositorThreadRunnerImplUtils util(nullptr);
+    auto thread = CreateAndStartIoThread();
+
+    ASSERT_NO_FATAL_FAILURE(util.ReportThreadForDestroy(thread));
+    thread->Stop();
 }
 #endif
 } //namespace viz

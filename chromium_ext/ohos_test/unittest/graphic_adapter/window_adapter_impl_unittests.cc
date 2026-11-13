@@ -128,4 +128,61 @@ TEST_F(WindowAdapterImplTest, GetNativeWindowAbortBuffer)
     EXPECT_NE(ret, 0);
     g_mock_OH_NativeWindow_NativeWindowAbortBuffer = nullptr;
 }
+
+// Test DestroyNativeWindow: call with nullptr, should not crash.
+TEST_F(WindowAdapterImplTest, DestroyNativeWindow_NoCrash)
+{
+    WindowAdapterNdkImpl &adapter = WindowAdapterNdkImpl::GetInstance();
+    ASSERT_NO_FATAL_FAILURE(adapter.DestroyNativeWindow(nullptr));
+}
+
+// Test NativeWindowSetBufferGeometry: call with nullptr window, should return
+// non-zero from the NDK call (or 0 if NDK handles it). Just verify no crash.
+TEST_F(WindowAdapterImplTest, NativeWindowSetBufferGeometry_NoCrash)
+{
+    WindowAdapterNdkImpl &adapter = WindowAdapterNdkImpl::GetInstance();
+    // The NDK call with nullptr will likely fail, but should not crash.
+    ASSERT_NO_FATAL_FAILURE(adapter.NativeWindowSetBufferGeometry(nullptr, 100, 200));
+}
+
+// Test NativeWindowSurfaceCleanCache: empty body, just verify no crash.
+TEST_F(WindowAdapterImplTest, NativeWindowSurfaceCleanCache_NoCrash)
+{
+    WindowAdapterNdkImpl &adapter = WindowAdapterNdkImpl::GetInstance();
+    ASSERT_NO_FATAL_FAILURE(adapter.NativeWindowSurfaceCleanCache(nullptr));
+}
+
+// Test NativeWindowSurfaceCleanCacheWithPara: just logs, verify no crash.
+TEST_F(WindowAdapterImplTest, NativeWindowSurfaceCleanCacheWithPara_NoCrash)
+{
+    WindowAdapterNdkImpl &adapter = WindowAdapterNdkImpl::GetInstance();
+    ASSERT_NO_FATAL_FAILURE(adapter.NativeWindowSurfaceCleanCacheWithPara(nullptr, true));
+    ASSERT_NO_FATAL_FAILURE(adapter.NativeWindowSurfaceCleanCacheWithPara(nullptr, false));
+}
+
+// Test SetTransformHint: just logs, verify no crash.
+TEST_F(WindowAdapterImplTest, SetTransformHint_NoCrash)
+{
+    WindowAdapterNdkImpl &adapter = WindowAdapterNdkImpl::GetInstance();
+    ASSERT_NO_FATAL_FAILURE(adapter.SetTransformHint(0, nullptr));
+    ASSERT_NO_FATAL_FAILURE(adapter.SetTransformHint(90, nullptr));
+    ASSERT_NO_FATAL_FAILURE(adapter.SetTransformHint(180, nullptr));
+    ASSERT_NO_FATAL_FAILURE(adapter.SetTransformHint(270, nullptr));
+}
+
+// Test SetWindowNodeIdAndRSHandle: just logs, verify no crash.
+TEST_F(WindowAdapterImplTest, SetWindowNodeIdAndRSHandle_NoCrash)
+{
+    WindowAdapterNdkImpl &adapter = WindowAdapterNdkImpl::GetInstance();
+    ASSERT_NO_FATAL_FAILURE(adapter.SetWindowNodeIdAndRSHandle(nullptr, 123, 456));
+}
+
+// Test GetNativeWindowQueueSize with nullptr: the real NDK call fails, so the
+// function falls back to returning 0.
+TEST_F(WindowAdapterImplTest, GetNativeWindowQueueSize_NullReturnsZero)
+{
+    WindowAdapterNdkImpl &adapter = WindowAdapterNdkImpl::GetInstance();
+    int ret = adapter.GetNativeWindowQueueSize(nullptr);
+    EXPECT_EQ(ret, 0);
+}
 } // namespace OHOS::NWeb

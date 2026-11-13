@@ -61,4 +61,9 @@ TEST_F(VulkanImplementationOhosTest, GetPhysicalDevicePresentationSupport) {
       VK_NULL_HANDLE, {}, 0));
 }
 
+// NOTE: GetSamplerYcbcrConversionInfo cannot be exercised here. It calls the
+// Vulkan loader entry point vkGetNativeBufferPropertiesOHOS, which dereferences
+// the VkDevice dispatch table; passing VK_NULL_HANDLE (the only handle
+// available without a VulkanDeviceQueue) crashes inside the loader.
+
 }

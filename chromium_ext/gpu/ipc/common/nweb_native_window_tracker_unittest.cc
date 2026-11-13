@@ -272,5 +272,65 @@ TEST_F(NWebNativeWindowTrackerTest, CheckNativeWindowNotNull) {
   EXPECT_TRUE(result);
 }
 
+// Covers SetBrowserClient + GetBrowserClient round-trip (non-null client).
+TEST_F(NWebNativeWindowTrackerTest, SetAndGetBrowserClient) {
+  auto nativeWindowTrackerPtr = NWebNativeWindowTracker::GetInstance();
+  ASSERT_NE(nativeWindowTrackerPtr, nullptr);
+
+  auto client = std::make_shared<AafwkBrowserClientAdapterTest>();
+  nativeWindowTrackerPtr->SetBrowserClient(client);
+  EXPECT_EQ(nativeWindowTrackerPtr->GetBrowserClient(), client);
+  nativeWindowTrackerPtr->SetBrowserClient(nullptr);
+  EXPECT_EQ(nativeWindowTrackerPtr->GetBrowserClient(), nullptr);
+}
+
+// Covers ReportThread with a non-null browser client (if branch).
+TEST_F(NWebNativeWindowTrackerTest, ReportThread_HasClient) {
+  auto nativeWindowTrackerPtr = NWebNativeWindowTracker::GetInstance();
+  ASSERT_NE(nativeWindowTrackerPtr, nullptr);
+
+  nativeWindowTrackerPtr->SetBrowserClient(
+      std::make_shared<AafwkBrowserClientAdapterTest>());
+  // No crash: AafwkBrowserClientAdapterTest::ReportThread is a no-op.
+  nativeWindowTrackerPtr->ReportThread(
+      OHOS::NWeb::ResSchedStatusAdapter::THREAD_CREATED, 1, 100,
+      OHOS::NWeb::ResSchedRoleAdapter::IMPORTANT_DISPLAY);
+  nativeWindowTrackerPtr->SetBrowserClient(nullptr);
+}
+
+// Covers ReportThread with a null browser client (else branch).
+TEST_F(NWebNativeWindowTrackerTest, ReportThread_NullClient) {
+  auto nativeWindowTrackerPtr = NWebNativeWindowTracker::GetInstance();
+  ASSERT_NE(nativeWindowTrackerPtr, nullptr);
+
+  nativeWindowTrackerPtr->SetBrowserClient(nullptr);
+  // No crash: should log and return.
+  nativeWindowTrackerPtr->ReportThread(
+      OHOS::NWeb::ResSchedStatusAdapter::THREAD_DESTROYED, 1, 100,
+      OHOS::NWeb::ResSchedRoleAdapter::IMPORTANT_DISPLAY);
+}
+
+// Covers PassSurface with a non-null browser client (if branch).
+TEST_F(NWebNativeWindowTrackerTest, PassSurface_HasClient) {
+  auto nativeWindowTrackerPtr = NWebNativeWindowTracker::GetInstance();
+  ASSERT_NE(nativeWindowTrackerPtr, nullptr);
+
+  nativeWindowTrackerPtr->SetBrowserClient(
+      std::make_shared<AafwkBrowserClientAdapterTest>());
+  // No crash: AafwkBrowserClientAdapterTest::PassSurface is a no-op.
+  nativeWindowTrackerPtr->PassSurface(12345);
+  nativeWindowTrackerPtr->SetBrowserClient(nullptr);
+}
+
+// Covers PassSurface with a null browser client (else branch).
+TEST_F(NWebNativeWindowTrackerTest, PassSurface_NullClient) {
+  auto nativeWindowTrackerPtr = NWebNativeWindowTracker::GetInstance();
+  ASSERT_NE(nativeWindowTrackerPtr, nullptr);
+
+  nativeWindowTrackerPtr->SetBrowserClient(nullptr);
+  // No crash: should log and return.
+  nativeWindowTrackerPtr->PassSurface(67890);
+}
+
 }  // namespace gpu
 #endif

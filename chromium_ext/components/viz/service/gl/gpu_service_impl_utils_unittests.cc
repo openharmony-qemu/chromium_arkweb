@@ -15,17 +15,24 @@
 
 #include "base/run_loop.h"
 #include "base/barrier_closure.h"
+#include "base/task/sequenced_task_runner.h"
 #include "base/test/bind.h"
 #include "ui/gl/gl_utils.h"
 #include "ui/gl/init/gl_factory.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/skia/include/core/SkColorSpace.h"
 
 #define private public
 #include "components/viz/common/frame_sinks/arkweb_copy_output_result_utils.h"
 #include "components/viz/service/gl/gpu_service_impl.h"
 #include "gpu/ipc/common/gpu_surface_id_tracker.h"
+#include "gpu/ipc/common/nweb_native_window_tracker.h"
 #undef private
+
+#if BUILDFLAG(ARKWEB_OOP_GPU_PROCESS)
+#include "arkweb/ohos_adapter_ndk/interfaces/ohos_adapter_helper.h"
+#endif
 
 namespace viz {
 class GpuServiceImplUtilsTest : public testing::Test {
@@ -101,7 +108,29 @@ TEST_F(GpuServiceImplUtilsTest, DestroyNativeWindow) {
     gpu_service()->Bind(gpu_service_remote.BindNewPipeAndPassReceiver());
     ASSERT_NO_FATAL_FAILURE(gpu_service()->DestroyNativeWindow(1223));
 }
+
+// SetTransformHint: unregistered window_id -> GetNativeWindow returns null,
+// real WindowAdapter returns early on null window (verified in
+// ark_window_adapter_wrapper.cpp). Covers the whole non-LCOV body.
+TEST_F(GpuServiceImplUtilsTest, SetTransformHint) {
+    mojo::Remote<mojom::GpuService> gpu_service_remote;
+    ASSERT_NE(gpu_service(), nullptr);
+    gpu_service()->Bind(gpu_service_remote.BindNewPipeAndPassReceiver());
+    ASSERT_NO_FATAL_FAILURE(gpu_service()->SetTransformHint(1, 999));
+}
+
+// Discard: unregistered window_id -> null window, adapter returns early.
+TEST_F(GpuServiceImplUtilsTest, Discard) {
+    mojo::Remote<mojom::GpuService> gpu_service_remote;
+    ASSERT_NE(gpu_service(), nullptr);
+    gpu_service()->Bind(gpu_service_remote.BindNewPipeAndPassReceiver());
+    ASSERT_NO_FATAL_FAILURE(gpu_service()->Discard(999));
+}
 #endif
+
+// NOTE: ArkWebPipRegisterHwVideoReleaseForwarder() is not exercised here.
+// It is defined in gpu_service_impl_utils.cc, which is not part of the
+// viz_unittests link closure, so calling it directly fails to link.
 
 #if BUILDFLAG(ARKWEB_DFX_DUMP)
 TEST_F(GpuServiceImplUtilsTest, DumpGpuInfo){
@@ -134,6 +163,9 @@ TEST_F(GpuServiceImplUtilsTest, OnFrameSnapshotCopyOutputResult) {
 
   SkBitmap bitmap;
   bitmap.allocN32Pixels(100, 100);
+  // CopyOutputSkBitmapResult DCHECKs that a drawable bitmap carries a color
+  // space, so set sRGB explicitly.
+  bitmap.setColorSpace(SkColorSpace::MakeSRGB());
   bitmap.eraseColor(SK_ColorRED);
   std::unique_ptr<viz::CopyOutputResult> result2 = std::make_unique<viz::CopyOutputSkBitmapResult>(
         gfx::Rect(0, 0, 100, 100),

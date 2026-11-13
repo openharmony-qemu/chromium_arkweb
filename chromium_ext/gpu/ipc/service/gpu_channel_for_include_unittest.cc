@@ -16,6 +16,7 @@
 #include "gtest/gtest.h"
 #include "base/test/task_environment.h"
 #include "gpu/ipc/service/gpu_channel_manager.h"
+#include "mojo/public/cpp/base/big_buffer.h"
 #include "testing/gmock/include/gmock/gmock.h"
 
 #include <cstdint>
@@ -59,6 +60,10 @@ class GpuChannelMessageFilter {
                             uint64_t frame_sink_id,
                             int32_t lcp_time,
                             int64_t pref_hash);
+#if BUILDFLAG(ARKWEB_HEIF_SUPPORT)
+  void DecodeHeif(mojo_base::BigBuffer heif_data,
+                  mojom::GpuChannel::DecodeHeifCallback callback);
+#endif
   void Destroy();
 };
 
@@ -161,5 +166,58 @@ TEST_F(GpuChannelForIncludeTest, SetBlanklessDumpInfo_AfterDestroy_NoCrash) {
   EXPECT_TRUE(true);
 }
 #endif  // BUILDFLAG(ARKWEB_BLANK_OPTIMIZE)
+
+#if BUILDFLAG(ARKWEB_HEIF_SUPPORT)
+// Test GpuChannel::DecodeHeif with empty data: returns early with
+// "Empty HEIF data" error, no decode attempted.
+TEST_F(GpuChannelForIncludeTest, DecodeHeif_EmptyData_ReturnsError) {
+  std::vector<uint8_t> result_pixels;
+  gfx::Size result_size;
+  std::string result_error;
+  bool callback_called = false;
+
+  auto callback = base::BindOnce(
+      [](std::vector<uint8_t>* pixels, gfx::Size* size, std::string* error,
+         bool* called, const std::vector<uint8_t>& result, const gfx::Size& sz,
+         const std::string& err) {
+        *pixels = result;
+        *size = sz;
+        *error = err;
+        *called = true;
+      },
+      base::Unretained(&result_pixels), base::Unretained(&result_size),
+      base::Unretained(&result_error), base::Unretained(&callback_called));
+
+  // Call GpuChannel::DecodeHeif directly with empty data.
+  channel_->DecodeHeif(mojo_base::BigBuffer(), std::move(callback));
+  task_environment().RunUntilIdle();
+
+  EXPECT_TRUE(callback_called);
+  EXPECT_EQ(result_error, "Empty HEIF data");
+  EXPECT_TRUE(result_pixels.empty());
+  EXPECT_EQ(result_size.width(), 0);
+  EXPECT_EQ(result_size.height(), 0);
+}
+
+// Test GpuChannelMessageFilter::DecodeHeif after Destroy(): gpu_channel_ is
+// null, so receiver_ is reset and callback is never run.
+TEST_F(GpuChannelForIncludeTest, DecodeHeif_AfterDestroy_NoCrash) {
+  filter_->Destroy();
+
+  bool callback_called = false;
+  auto callback = base::BindOnce(
+      [](bool* called, const std::vector<uint8_t>&, const gfx::Size&,
+         const std::string&) {
+        *called = true;
+      },
+      base::Unretained(&callback_called));
+
+  mojo_base::BigBuffer data(10);
+  filter_->DecodeHeif(std::move(data), std::move(callback));
+  task_environment().RunUntilIdle();
+
+  EXPECT_FALSE(callback_called);
+}
+#endif  // BUILDFLAG(ARKWEB_HEIF_SUPPORT)
 
 }  // namespace gpu
