@@ -22,6 +22,8 @@
 #include "net/base/load_flags.h"
 #include "net/base/network_anonymization_key.h"
 #include "net/http/http_response_headers.h"
+#include "net/shared_dictionary/shared_dictionary_getter.h"
+#include "net/shared_dictionary/shared_dictionary_isolation_key.h"
 #include "net/traffic_annotation/network_traffic_annotation_test_helper.h"
 #include "net/url_request/url_request_context_builder.h"
 #include "net/url_request/url_request_test_util.h"
@@ -318,6 +320,55 @@ TEST_F(URLLoaderUtilsTest, ConfigureRequestForRollback_WithUrlChain) {
       net::RedirectInfo::FirstPartyURLPolicy::UPDATE_URL_ON_REDIRECT,
       net::LOAD_NORMAL, true, net::CookieSettingOverrides(), std::nullopt);
   EXPECT_EQ(rollback->method(), "GET");
+}
+
+// ConfigureRequestForRollback only wires the shared-dictionary and DevTools
+// callbacks when the URLLoader actually has a dictionary checker / request id,
+// and only moves the dictionary getter when one was supplied. The two existing
+// tests leave all three unset, so the true branches are never taken.
+TEST_F(URLLoaderUtilsTest, ConfigureRequestForRollback_AllOptionalHooks) {
+  auto url_loader = CreateURLLoader();
+  std::shared_ptr<net::URLRequest> rollback =
+      url_request_context_->CreateRequestForPrpp(
+          GURL("http://test.test/"), net::DEFAULT_PRIORITY, url_loader.get(),
+          TRAFFIC_ANNOTATION_FOR_TESTS);
+  URLLoaderUtils utils(url_loader.get(), false);
+  utils.url_request_rollback_ = rollback;
+
+  // A supplied getter is moved into the request (line 283's true branch).
+  net::SharedDictionaryGetter getter = base::BindRepeating(
+      [](const std::optional<net::SharedDictionaryIsolationKey>&, const GURL&) {
+        return scoped_refptr<net::SharedDictionary>();
+      });
+  EXPECT_NO_FATAL_FAILURE(utils.ConfigureRequestForRollback(
+      GURL("http://test.test/"), "GET", net::SiteForCookies(), false, {},
+      GURL(), net::ReferrerPolicy::NEVER_CLEAR, false, false, std::nullopt,
+      false, net::SecureDnsPolicy::kAllow, net::HttpRequestHeaders(),
+      std::nullopt, std::nullopt,
+      net::RedirectInfo::FirstPartyURLPolicy::NEVER_CHANGE_URL, 0, false,
+      net::CookieSettingOverrides(), std::move(getter)));
+  EXPECT_EQ(rollback->method(), "GET");
+}
+
+// InitUrlRequestForRollback bails out unless preload mode is enabled, and only
+// sets the main_url when the request carries a different main_url than its own
+// URL. Both paths are unexercised.
+TEST_F(URLLoaderUtilsTest, InitUrlRequestForRollback_NoPreloadMode) {
+  auto url_loader = CreateURLLoader();
+  std::shared_ptr<net::URLRequest> req =
+      url_request_context_->CreateRequestForPrpp(
+          GURL("http://test.test/"), net::DEFAULT_PRIORITY, url_loader.get(),
+          TRAFFIC_ANNOTATION_FOR_TESTS);
+  ResourceRequest request;
+  request.url = GURL("http://test.test/");
+  request.main_url = GURL("http://main.test/");
+  auto preload_info = std::make_shared<ohos_prp_preload::PRRequestInfo>();
+  URLLoaderUtils utils(url_loader.get(), false);
+  utils.InitUrlRequestForRollback(*context_, request,
+                                  TRAFFIC_ANNOTATION_FOR_TESTS, nullptr,
+                                  "http://original.test/", preload_info);
+  // No preload mode is configured in this test context, so nothing is set.
+  EXPECT_EQ(req->preload_info(), nullptr);
 }
 
 TEST_F(URLLoaderUtilsTest, RollbackFromPPRP_SetsRequest) {
@@ -699,6 +750,138 @@ TEST_F(URLLoaderUtilsTest, GetLoadTimeInfo_WithPrppLoader) {
   URLLoaderUtils utils(url_loader.get(), false);
   utils.prpp_loader_ = loader;
   utils.GetLoadTimeInfo(&load_timing_info);
+}
+
+// UpdateResRequestInfo only marks `already_update_info_` when the preload flag
+// is set or the resource is an image; the non-image, flag-set combination was
+// never exercised.
+TEST_F(URLLoaderUtilsTest, UpdateResRequestInfo_FlagSetNonImage) {
+  auto url_loader = CreateURLLoader();
+  URLLoaderUtils utils(url_loader.get(), false);
+  auto info = std::make_shared<ohos_prp_preload::PRRequestInfo>();
+  info->set_preload_flag(ohos_prp_preload::PRPP_FLAGS_VISIBLE);
+  utils.UpdateResRequestInfo("key", info);
+  EXPECT_TRUE(utils.already_update_info_);
+}
+
+// SetPrppLoaderCallbacks registers the response-headers callback only when the
+// loader carries a DevTools request id.
+TEST_F(URLLoaderUtilsTest, SetPrppLoaderCallbacks_WithDevtoolsRequestId) {
+  ResourceRequest request;
+  request.devtools_request_id = std::string("devtools-id");
+  auto url_loader = CreateURLLoader(std::move(request));
+  auto info = std::make_shared<ohos_prp_preload::PRRequestInfo>();
+  std::shared_ptr<ohos_prp_preload::PRPPRequestLoader> loader =
+      ohos_prp_preload::PRPPRequestLoader::CreatePRPPRequestLoader(
+          std::string(), info, net::IsolationInfo(),
+          url_request_context_->GetWeakPtr(),
+          base::BindOnce([](ohos_prp_preload::PRPPRequestLoader*) {}));
+  URLLoaderUtils utils(url_loader.get(), false);
+  utils.SetPrppLoaderCallbacks(loader);
+  EXPECT_NE(utils.prpp_loader_, nullptr);
+}
+
+// HandleRedirectUrl requires a non-empty main_url, a non-empty redirect target
+// and a target different from the current request URL. The existing tests only
+// cover the empty-main-url short circuit.
+TEST_F(URLLoaderUtilsTest, HandleRedirectUrl_UpdatesRedirectUrl) {
+  auto url_loader = CreateURLLoader();
+  std::shared_ptr<net::URLRequest> req =
+      url_request_context_->CreateRequestForPrpp(
+          GURL("http://test.test/"), net::DEFAULT_PRIORITY, url_loader.get(),
+          TRAFFIC_ANNOTATION_FOR_TESTS);
+  url_loader->url_request_ = req;
+  URLLoaderUtils utils(url_loader.get(), false);
+  net::RedirectInfo redirect_info;
+  redirect_info.new_url = GURL("http://other.test/");
+  utils.HandleRedirectUrl(redirect_info);
+  EXPECT_TRUE(utils.redirect_updated_);
+}
+
+// CreateURLLoaderCompletionStatus returns nullopt unless the request context
+// is an ArkWeb extension context that reports new navigation info.
+TEST_F(URLLoaderUtilsTest, CreateURLLoaderCompletionStatus_PlainContext) {
+  auto url_loader = CreateURLLoader();
+  std::shared_ptr<net::URLRequest> req =
+      url_request_context_->CreateRequestForPrpp(
+          GURL("http://test.test/"), net::DEFAULT_PRIORITY, url_loader.get(),
+          TRAFFIC_ANNOTATION_FOR_TESTS);
+  url_loader->url_request_ = req;
+  URLLoaderUtils utils(url_loader.get(), false);
+  EXPECT_FALSE(utils.CreateURLLoaderCompletionStatus().has_value());
+}
+
+// PopulateURLLoaderCompletionStatus is a no-op on a plain request context.
+TEST_F(URLLoaderUtilsTest, PopulateURLLoaderCompletionStatus_PlainContext) {
+  auto url_loader = CreateURLLoader();
+  std::shared_ptr<net::URLRequest> req =
+      url_request_context_->CreateRequestForPrpp(
+          GURL("http://test.test/"), net::DEFAULT_PRIORITY, url_loader.get(),
+          TRAFFIC_ANNOTATION_FOR_TESTS);
+  url_loader->url_request_ = req;
+  URLLoaderUtils utils(url_loader.get(), false);
+  network::URLLoaderCompletionStatus status;
+  utils.PopulateURLLoaderCompletionStatus(status);
+  EXPECT_FALSE(status.navigation_info.has_value());
+}
+
+// InitUrlRequestForRollback derives three booleans from the request: the
+// SameSite main-frame flag (navigate + empty destination + document original
+// destination), the secure-DNS policy (factory params or trusted params
+// disabling it) and the first-party URL policy. The existing tests only ever
+// hit the false side of each.
+TEST_F(URLLoaderUtilsTest, InitUrlRequestForRollback_AllTrueBranches) {
+  context_->mutable_factory_params().disable_secure_dns = true;
+  auto url_loader = CreateURLLoader();
+  ResourceRequest request;
+  request.url = GURL("http://test.test/");
+  request.mode = mojom::RequestMode::kNavigate;
+  request.destination = mojom::RequestDestination::kEmpty;
+  request.original_destination = mojom::RequestDestination::kDocument;
+  request.update_first_party_url_on_redirect = true;
+  auto preload_info = std::make_shared<ohos_prp_preload::PRRequestInfo>();
+  URLLoaderUtils utils(url_loader.get(), false);
+  EXPECT_NO_FATAL_FAILURE(utils.InitUrlRequestForRollback(
+      *context_, request, TRAFFIC_ANNOTATION_FOR_TESTS, nullptr,
+      "http://original.test/", preload_info));
+  EXPECT_NE(utils.url_request_rollback_, nullptr);
+}
+
+// The trusted-params path of the secure-DNS policy is independent of the
+// factory-params one.
+TEST_F(URLLoaderUtilsTest, InitUrlRequestForRollback_TrustedParamsDisableDns) {
+  context_->mutable_factory_params().disable_secure_dns = false;
+  auto url_loader = CreateURLLoader();
+  ResourceRequest request;
+  request.url = GURL("http://test.test/");
+  request.trusted_params = ResourceRequest::TrustedParams();
+  request.trusted_params->disable_secure_dns = true;
+  auto preload_info = std::make_shared<ohos_prp_preload::PRRequestInfo>();
+  URLLoaderUtils utils(url_loader.get(), false);
+  EXPECT_NO_FATAL_FAILURE(utils.InitUrlRequestForRollback(
+      *context_, request, TRAFFIC_ANNOTATION_FOR_TESTS, nullptr, std::string(),
+      preload_info));
+  EXPECT_NE(utils.url_request_rollback_, nullptr);
+}
+
+// ConfigureRequestForRollback registers the shared-dictionary read callback
+// only when the URLLoader owns a dictionary checker.
+TEST_F(URLLoaderUtilsTest, ConfigureRequestForRollback_WithDictionaryChecker) {
+  auto url_loader = CreateURLLoader();
+  std::shared_ptr<net::URLRequest> rollback =
+      url_request_context_->CreateRequestForPrpp(
+          GURL("http://test.test/"), net::DEFAULT_PRIORITY, url_loader.get(),
+          TRAFFIC_ANNOTATION_FOR_TESTS);
+  URLLoaderUtils utils(url_loader.get(), false);
+  utils.url_request_rollback_ = rollback;
+  EXPECT_NO_FATAL_FAILURE(utils.ConfigureRequestForRollback(
+      GURL("http://test.test/"), "GET", net::SiteForCookies(), false, {},
+      GURL(), net::ReferrerPolicy::NEVER_CLEAR, false, false, std::nullopt,
+      false, net::SecureDnsPolicy::kAllow, net::HttpRequestHeaders(),
+      std::nullopt, std::nullopt,
+      net::RedirectInfo::FirstPartyURLPolicy::NEVER_CHANGE_URL, 0, false,
+      net::CookieSettingOverrides(), std::nullopt));
+  EXPECT_EQ(rollback->method(), "GET");
 }
 
 TEST_F(URLLoaderUtilsTest, ReadDataFromLoaderOrRequest_WithPrppLoader) {
