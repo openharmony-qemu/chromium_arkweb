@@ -1340,4 +1340,175 @@ TEST_F(EchoAIManagerOHOSTest, CreateWriterWithEmptyInputLanguages) {
   EXPECT_FALSE(client.on_error_called_);
 }
 
+TEST_F(EchoAIManagerOHOSTest, CreateWriterTwiceUsesCachedModel) {
+  auto options = blink::mojom::AIWriterCreateOptions::New(
+      std::nullopt, blink::mojom::AIWriterTone::kNeutral,
+      blink::mojom::AIWriterFormat::kPlainText,
+      blink::mojom::AIWriterLength::kMedium,
+      std::vector<AILanguageCodePtr>(), std::vector<AILanguageCodePtr>(),
+      AILanguageCode::New("en"));
+
+  MockAIManagerCreateWriterClient first_client;
+  CreateWriter(first_client.BindRemote(), options.Clone());
+  ASSERT_TRUE(IsModelDownloadedForCurrentReciever());
+
+  MockAIManagerCreateWriterClient second_client;
+  CreateWriter(second_client.BindRemote(), std::move(options));
+  EXPECT_TRUE(second_client.on_result_called_);
+  EXPECT_FALSE(second_client.on_error_called_);
+}
+
+TEST_F(EchoAIManagerOHOSTest, CanCreateWriterAfterModelDownloaded) {
+  auto options = blink::mojom::AIWriterCreateOptions::New(
+      std::nullopt, blink::mojom::AIWriterTone::kNeutral,
+      blink::mojom::AIWriterFormat::kPlainText,
+      blink::mojom::AIWriterLength::kMedium,
+      std::vector<AILanguageCodePtr>(), std::vector<AILanguageCodePtr>(),
+      AILanguageCode::New("en"));
+
+  MockAIManagerCreateWriterClient client;
+  CreateWriter(client.BindRemote(), std::move(options));
+  ASSERT_TRUE(IsModelDownloadedForCurrentReciever());
+
+  bool callback_called = false;
+  blink::mojom::ModelAvailabilityCheckResult result;
+  CanCreateWriter(
+      nullptr,
+      base::BindOnce(
+          [](bool* called, blink::mojom::ModelAvailabilityCheckResult* out,
+             blink::mojom::ModelAvailabilityCheckResult result) {
+            *called = true;
+            *out = result;
+          },
+          &callback_called, &result));
+  EXPECT_TRUE(callback_called);
+  EXPECT_EQ(result, blink::mojom::ModelAvailabilityCheckResult::kAvailable);
+}
+
+TEST_F(EchoAIManagerOHOSTest, CreateLanguageModelTwiceUsesCachedModel) {
+  auto options = AILanguageModelCreateOptions::New(
+      nullptr, std::vector<AILanguageModelPromptPtr>(),
+      std::vector<AILanguageModelExpectedPtr>(),
+      std::vector<AILanguageModelExpectedPtr>());
+
+  MockAIManagerCreateLanguageModelClient first_client;
+  CreateLanguageModel(first_client.BindRemote(), options.Clone());
+  ASSERT_TRUE(IsModelDownloadedForCurrentReciever());
+
+  MockAIManagerCreateLanguageModelClient second_client;
+  CreateLanguageModel(second_client.BindRemote(), std::move(options));
+  EXPECT_TRUE(second_client.on_result_called_);
+  EXPECT_FALSE(second_client.on_error_called_);
+}
+
+TEST_F(EchoAIManagerOHOSTest, CreateLanguageModelWithBitmapInitialPrompt) {
+  std::vector<AILanguageModelPromptPtr> initial_prompts;
+  initial_prompts.push_back(CreateImagePrompt(AILanguageModelPromptRole::kUser));
+
+  auto options = AILanguageModelCreateOptions::New(
+      nullptr, std::move(initial_prompts),
+      std::vector<AILanguageModelExpectedPtr>(),
+      std::vector<AILanguageModelExpectedPtr>());
+
+  MockAIManagerCreateLanguageModelClient client;
+  CreateLanguageModel(client.BindRemote(), std::move(options));
+
+  EXPECT_TRUE(client.on_result_called_);
+  EXPECT_FALSE(client.on_error_called_);
+  ASSERT_TRUE(client.info_);
+  EXPECT_EQ(100u, client.info_->input_usage);
+}
+
+TEST_F(EchoAIManagerOHOSTest,
+       CreateLanguageModelWithBitmapInitialPromptsExceedingContextSize) {
+  std::vector<AILanguageModelPromptPtr> initial_prompts;
+  for (uint32_t i = 0; i <= EchoAIManagerOHOS::kMaxContextSizeInTokens / 100;
+       ++i) {
+    initial_prompts.push_back(
+        CreateImagePrompt(AILanguageModelPromptRole::kUser));
+  }
+
+  auto options = AILanguageModelCreateOptions::New(
+      nullptr, std::move(initial_prompts),
+      std::vector<AILanguageModelExpectedPtr>(),
+      std::vector<AILanguageModelExpectedPtr>());
+
+  MockAIManagerCreateLanguageModelClient client;
+  CreateLanguageModel(client.BindRemote(), std::move(options));
+
+  EXPECT_TRUE(client.on_error_called_);
+  EXPECT_EQ(client.error_,
+            blink::mojom::AIManagerCreateClientError::kInitialInputTooLarge);
+  ASSERT_TRUE(client.quota_error_info_);
+}
+
+TEST_F(EchoAIManagerOHOSTest,
+       CanCreateLanguageModelWithExpectedInputWithoutLanguages) {
+  std::vector<AILanguageModelExpectedPtr> expected_inputs;
+  expected_inputs.push_back(AILanguageModelExpected::New(
+      AILanguageModelPromptType::kText, std::nullopt));
+  auto options = AILanguageModelCreateOptions::New(
+      nullptr, std::vector<AILanguageModelPromptPtr>(),
+      std::move(expected_inputs),
+      std::vector<AILanguageModelExpectedPtr>());
+
+  bool callback_called = false;
+  blink::mojom::ModelAvailabilityCheckResult result;
+  CanCreateLanguageModel(
+      std::move(options),
+      base::BindOnce(
+          [](bool* called, blink::mojom::ModelAvailabilityCheckResult* out,
+             blink::mojom::ModelAvailabilityCheckResult value) {
+            *called = true;
+            *out = value;
+          },
+          &callback_called, &result));
+
+  EXPECT_TRUE(callback_called);
+  EXPECT_EQ(result, blink::mojom::ModelAvailabilityCheckResult::kDownloadable);
+}
+
+TEST_F(EchoAIManagerOHOSTest,
+       CanCreateLanguageModelWithExpectedOutputWithoutLanguages) {
+  std::vector<AILanguageModelExpectedPtr> expected_outputs;
+  expected_outputs.push_back(AILanguageModelExpected::New(
+      AILanguageModelPromptType::kText, std::nullopt));
+  auto options = AILanguageModelCreateOptions::New(
+      nullptr, std::vector<AILanguageModelPromptPtr>(),
+      std::vector<AILanguageModelExpectedPtr>(),
+      std::move(expected_outputs));
+
+  bool callback_called = false;
+  blink::mojom::ModelAvailabilityCheckResult result;
+  CanCreateLanguageModel(
+      std::move(options),
+      base::BindOnce(
+          [](bool* called, blink::mojom::ModelAvailabilityCheckResult* out,
+             blink::mojom::ModelAvailabilityCheckResult value) {
+            *called = true;
+            *out = value;
+          },
+          &callback_called, &result));
+
+  EXPECT_TRUE(callback_called);
+  EXPECT_EQ(result, blink::mojom::ModelAvailabilityCheckResult::kDownloadable);
+}
+
+TEST_F(EchoAIManagerOHOSTest,
+       CreateLanguageModelWithExpectedOutputWithoutLanguages) {
+  std::vector<AILanguageModelExpectedPtr> expected_outputs;
+  expected_outputs.push_back(AILanguageModelExpected::New(
+      AILanguageModelPromptType::kText, std::nullopt));
+  auto options = AILanguageModelCreateOptions::New(
+      nullptr, std::vector<AILanguageModelPromptPtr>(),
+      std::vector<AILanguageModelExpectedPtr>(),
+      std::move(expected_outputs));
+
+  MockAIManagerCreateLanguageModelClient client;
+  CreateLanguageModel(client.BindRemote(), std::move(options));
+
+  EXPECT_TRUE(client.on_result_called_);
+  EXPECT_FALSE(client.on_error_called_);
+}
+
 }  // namespace content

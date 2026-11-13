@@ -163,6 +163,23 @@ TEST_F(MemoryMappedFileExtTest, SetOhosFileMapper_NotCompressed_SetsBytes)
       []() {}, bytes);
   EXPECT_EQ(bytes.size(), 2u);
 }
+
+TEST_F(MemoryMappedFileExtTest,
+       SetOhosFileMapper_NonEmptyBytes_Customized_NoCallback)
+{
+  MemoryMappedFileExt memory_mapped_file_ext_test;
+  MockOhosFileMapper mock_ohos_file_mapper;
+  std::shared_ptr<OHOS::NWeb::OhosFileMapper> mapper =
+      std::make_shared<MockOhosFileMapper>(mock_ohos_file_mapper);
+  uint8_t test[2] = {0x01, 0x02};
+  span<uint8_t> bytes{test};
+  memory_mapped_file_ext_test.customizeData_ = true;
+  bool callback_called = false;
+  memory_mapped_file_ext_test.SetOhosFileMapper(mapper,
+      [&callback_called]() { callback_called = true; }, bytes);
+  EXPECT_FALSE(callback_called);
+  EXPECT_TRUE(memory_mapped_file_ext_test.customizeData_);
+}
 #endif  // ARKWEB_UNITTESTS
 
 }  // namespace

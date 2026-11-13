@@ -6267,4 +6267,511 @@ TEST_F(BrowserAccessibilityOHOSTest, IsLeaf_FocusableWithText) {
   bool result = focusable_node->IsLeaf();
   EXPECT_EQ(result, true);
 }
+
+TEST_F(BrowserAccessibilityOHOSTest,
+       Instance_ShouldExposeValueAsName_DateTimeAndInputTime) {
+  ui::AXNodeData root;
+  root.id = 9100;
+  root.role = ax::mojom::Role::kRootWebArea;
+  root.child_ids = {9101, 9102};
+
+  ui::AXNodeData datetime;
+  datetime.id = 9101;
+  datetime.role = ax::mojom::Role::kDateTime;
+
+  ui::AXNodeData input_time;
+  input_time.id = 9102;
+  input_time.role = ax::mojom::Role::kInputTime;
+
+  ui::AXTreeUpdate update =
+      ui::MakeAXTreeUpdateForTesting(root, datetime, input_time);
+  std::unique_ptr<ui::BrowserAccessibilityManager> manager =
+      std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+          update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  auto* datetime_node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(9101));
+  auto* input_time_node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(9102));
+  ASSERT_NE(datetime_node, nullptr);
+  ASSERT_NE(input_time_node, nullptr);
+  EXPECT_TRUE(datetime_node->ShouldExposeValueAsName());
+  EXPECT_TRUE(input_time_node->ShouldExposeValueAsName());
+}
+
+TEST_F(BrowserAccessibilityOHOSTest, SurrogateBoundaries) {
+  EXPECT_TRUE(ui::BrowserAccessibilityOHOS::IsHighSurrogate(0xD800));
+  EXPECT_TRUE(ui::BrowserAccessibilityOHOS::IsHighSurrogate(0xDBFF));
+  EXPECT_FALSE(ui::BrowserAccessibilityOHOS::IsHighSurrogate(0xDC00));
+  EXPECT_TRUE(ui::BrowserAccessibilityOHOS::IsLowSurrogate(0xDC00));
+  EXPECT_TRUE(ui::BrowserAccessibilityOHOS::IsLowSurrogate(0xDFFF));
+  EXPECT_FALSE(ui::BrowserAccessibilityOHOS::IsLowSurrogate(0xD800));
+  EXPECT_FALSE(ui::BrowserAccessibilityOHOS::IsLowSurrogate('a'));
+}
+
+TEST_F(BrowserAccessibilityOHOSTest,
+       GetTextChangedInTextFieldV2_CommonPrefixAndSuffix) {
+  ui::AXNodeData text_field;
+  text_field.id = 1;
+  text_field.role = ax::mojom::Role::kTextField;
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(text_field);
+  std::unique_ptr<ui::BrowserAccessibilityManager> manager =
+      std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+          update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  auto* node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(1));
+  ASSERT_NE(node, nullptr);
+  node->old_value_ = u"abcXYZdef";
+  node->new_value_ = u"abc123def";
+  auto changed = node->GetTextChangedInTextFieldV2();
+  EXPECT_EQ(changed.first, "123");
+  EXPECT_EQ(changed.second, "XYZ");
+}
+
+TEST_F(BrowserAccessibilityOHOSTest,
+       GetTextChangedInTextFieldV2_InsertOnly) {
+  ui::AXNodeData text_field;
+  text_field.id = 1;
+  text_field.role = ax::mojom::Role::kTextField;
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(text_field);
+  std::unique_ptr<ui::BrowserAccessibilityManager> manager =
+      std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+          update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  auto* node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(1));
+  ASSERT_NE(node, nullptr);
+  node->old_value_ = u"abc";
+  node->new_value_ = u"abcd";
+  auto changed = node->GetTextChangedInTextFieldV2();
+  EXPECT_EQ(changed.first, "d");
+  EXPECT_EQ(changed.second, "");
+}
+
+TEST_F(BrowserAccessibilityOHOSTest,
+       GetTextChangedInTextFieldV2_DeleteOnly) {
+  ui::AXNodeData text_field;
+  text_field.id = 1;
+  text_field.role = ax::mojom::Role::kTextField;
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(text_field);
+  std::unique_ptr<ui::BrowserAccessibilityManager> manager =
+      std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+          update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  auto* node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(1));
+  ASSERT_NE(node, nullptr);
+  node->old_value_ = u"abcd";
+  node->new_value_ = u"abc";
+  auto changed = node->GetTextChangedInTextFieldV2();
+  EXPECT_EQ(changed.first, "");
+  EXPECT_EQ(changed.second, "d");
+}
+
+TEST_F(BrowserAccessibilityOHOSTest,
+       GetTextChangedInTextFieldV2_SurrogatePrefixBoundary) {
+  ui::AXNodeData text_field;
+  text_field.id = 1;
+  text_field.role = ax::mojom::Role::kTextField;
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(text_field);
+  std::unique_ptr<ui::BrowserAccessibilityManager> manager =
+      std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+          update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  auto* node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(1));
+  ASSERT_NE(node, nullptr);
+  node->old_value_ = u"\U0001F600a";
+  node->new_value_ = u"\U0001F601a";
+  auto changed = node->GetTextChangedInTextFieldV2();
+  EXPECT_EQ(changed.first, "\U0001F601");
+  EXPECT_EQ(changed.second, "\U0001F600");
+}
+
+TEST_F(BrowserAccessibilityOHOSTest,
+       GetTextChangedInTextFieldV2_SurrogateSuffixBoundary) {
+  ui::AXNodeData text_field;
+  text_field.id = 1;
+  text_field.role = ax::mojom::Role::kTextField;
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(text_field);
+  std::unique_ptr<ui::BrowserAccessibilityManager> manager =
+      std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+          update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  auto* node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(1));
+  ASSERT_NE(node, nullptr);
+  node->old_value_ = u"a\U0001F600";
+  node->new_value_ = u"a\U0001F601";
+  auto changed = node->GetTextChangedInTextFieldV2();
+  EXPECT_EQ(changed.first, "\U0001F601");
+  EXPECT_EQ(changed.second, "\U0001F600");
+}
+
+TEST_F(BrowserAccessibilityOHOSTest, GetHint_PlaceholderNameSkipsPlaceholder) {
+  ui::AXNodeData text_field;
+  text_field.id = 1;
+  text_field.role = ax::mojom::Role::kTextField;
+  text_field.SetNameFrom(ax::mojom::NameFrom::kPlaceholder);
+  text_field.AddStringAttribute(ax::mojom::StringAttribute::kPlaceholder, "hint");
+  text_field.AddStringAttribute(ax::mojom::StringAttribute::kDescription, "desc");
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(text_field);
+  std::unique_ptr<ui::BrowserAccessibilityManager> manager =
+      std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+          update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  auto* node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(1));
+  ASSERT_NE(node, nullptr);
+  EXPECT_EQ(node->GetHint(), "desc");
+}
+
+TEST_F(BrowserAccessibilityOHOSTest, GetHint_TextFieldEmptyName) {
+  ui::AXNodeData text_field;
+  text_field.id = 1;
+  text_field.role = ax::mojom::Role::kTextField;
+  text_field.AddStringAttribute(ax::mojom::StringAttribute::kPlaceholder, "hint");
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(text_field);
+  std::unique_ptr<ui::BrowserAccessibilityManager> manager =
+      std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+          update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  auto* node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(1));
+  ASSERT_NE(node, nullptr);
+  EXPECT_EQ(node->GetHint(), "hint");
+}
+
+TEST_F(BrowserAccessibilityOHOSTest,
+       ShouldExposeValueAsName_PopUpButtonEmptyValue) {
+  ui::AXNodeData popup;
+  popup.id = 1;
+  popup.role = ax::mojom::Role::kPopUpButton;
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(popup);
+  std::unique_ptr<ui::BrowserAccessibilityManager> manager =
+      std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+          update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  auto* node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(1));
+  ASSERT_NE(node, nullptr);
+  EXPECT_FALSE(node->ShouldExposeValueAsName());
+}
+
+TEST_F(BrowserAccessibilityOHOSTest,
+       IsCollection_DescriptionListAndTree) {
+  ui::AXNodeData root;
+  root.id = 9200;
+  root.role = ax::mojom::Role::kRootWebArea;
+  root.child_ids = {9201, 9202, 9203};
+
+  ui::AXNodeData description_list;
+  description_list.id = 9201;
+  description_list.role = ax::mojom::Role::kDescriptionList;
+
+  ui::AXNodeData tree;
+  tree.id = 9202;
+  tree.role = ax::mojom::Role::kTree;
+
+  ui::AXNodeData button;
+  button.id = 9203;
+  button.role = ax::mojom::Role::kButton;
+
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(
+      root, description_list, tree, button);
+  std::unique_ptr<ui::BrowserAccessibilityManager> manager =
+      std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+          update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  auto* description_node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(9201));
+  auto* tree_node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(9202));
+  auto* button_node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(9203));
+  ASSERT_NE(description_node, nullptr);
+  ASSERT_NE(tree_node, nullptr);
+  ASSERT_NE(button_node, nullptr);
+  EXPECT_TRUE(description_node->IsCollection());
+  EXPECT_TRUE(tree_node->IsCollection());
+  EXPECT_FALSE(button_node->IsCollection());
+}
+
+TEST_F(BrowserAccessibilityOHOSTest,
+       IsHierarchical_TreeAndButton) {
+  ui::AXNodeData root;
+  root.id = 9210;
+  root.role = ax::mojom::Role::kRootWebArea;
+  root.child_ids = {9211, 9212};
+
+  ui::AXNodeData tree;
+  tree.id = 9211;
+  tree.role = ax::mojom::Role::kTree;
+
+  ui::AXNodeData button;
+  button.id = 9212;
+  button.role = ax::mojom::Role::kButton;
+
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(root, tree, button);
+  std::unique_ptr<ui::BrowserAccessibilityManager> manager =
+      std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+          update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  auto* tree_node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(9211));
+  auto* button_node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(9212));
+  ASSERT_NE(tree_node, nullptr);
+  ASSERT_NE(button_node, nullptr);
+  EXPECT_TRUE(tree_node->IsHierarchical());
+  EXPECT_FALSE(button_node->IsHierarchical());
+}
+
+TEST_F(BrowserAccessibilityOHOSTest,
+       GetItemCount_RangeControlWithoutAriaValueText) {
+  ui::AXNodeData slider;
+  slider.id = 1;
+  slider.role = ax::mojom::Role::kSlider;
+  slider.AddFloatAttribute(ax::mojom::FloatAttribute::kValueForRange, 5.0f);
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(slider);
+  std::unique_ptr<ui::BrowserAccessibilityManager> manager =
+      std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+          update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  auto* node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(1));
+  ASSERT_NE(node, nullptr);
+  EXPECT_EQ(node->GetItemCount(), 100u);
+}
+
+TEST_F(BrowserAccessibilityOHOSTest, GetItemCount_CollectionSetSize) {
+  ui::AXNodeData list;
+  list.id = 1;
+  list.role = ax::mojom::Role::kList;
+  list.AddIntAttribute(ax::mojom::IntAttribute::kSetSize, 5);
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(list);
+  std::unique_ptr<ui::BrowserAccessibilityManager> manager =
+      std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+          update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  auto* node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(1));
+  ASSERT_NE(node, nullptr);
+  EXPECT_EQ(node->GetItemCount(), 5u);
+}
+
+TEST_F(BrowserAccessibilityOHOSTest, GetSelectionStartEnd_AtomicTextField) {
+  ui::AXNodeData text_field;
+  text_field.id = 1;
+  text_field.role = ax::mojom::Role::kTextField;
+  text_field.AddStringAttribute(ax::mojom::StringAttribute::kHtmlTag, "input");
+  text_field.AddIntAttribute(ax::mojom::IntAttribute::kTextSelStart, 3);
+  text_field.AddIntAttribute(ax::mojom::IntAttribute::kTextSelEnd, 7);
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(text_field);
+  std::unique_ptr<ui::BrowserAccessibilityManager> manager =
+      std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+          update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  auto* node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(1));
+  ASSERT_NE(node, nullptr);
+  EXPECT_EQ(node->GetSelectionStart(), 3);
+  EXPECT_EQ(node->GetSelectionEnd(), 7);
+}
+
+TEST_F(BrowserAccessibilityOHOSTest, GetCheckboxGroupSelectedStatus_States) {
+  ui::AXNodeData root;
+  root.id = 9220;
+  root.role = ax::mojom::Role::kRootWebArea;
+  root.child_ids = {9221, 9222, 9223};
+
+  ui::AXNodeData checked;
+  checked.id = 9221;
+  checked.role = ax::mojom::Role::kMenuItemCheckBox;
+  checked.SetCheckedState(ax::mojom::CheckedState::kTrue);
+
+  ui::AXNodeData mixed;
+  mixed.id = 9222;
+  mixed.role = ax::mojom::Role::kMenuItemCheckBox;
+  mixed.SetCheckedState(ax::mojom::CheckedState::kMixed);
+
+  ui::AXNodeData unchecked;
+  unchecked.id = 9223;
+  unchecked.role = ax::mojom::Role::kMenuItemCheckBox;
+  unchecked.SetCheckedState(ax::mojom::CheckedState::kFalse);
+
+  ui::AXTreeUpdate update =
+      ui::MakeAXTreeUpdateForTesting(root, checked, mixed, unchecked);
+  std::unique_ptr<ui::BrowserAccessibilityManager> manager =
+      std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+          update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  auto* checked_node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(9221));
+  auto* mixed_node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(9222));
+  auto* unchecked_node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(9223));
+  ASSERT_NE(checked_node, nullptr);
+  ASSERT_NE(mixed_node, nullptr);
+  ASSERT_NE(unchecked_node, nullptr);
+  EXPECT_EQ(checked_node->GetCheckboxGroupSelectedStatus(), 0);
+  EXPECT_EQ(mixed_node->GetCheckboxGroupSelectedStatus(), 1);
+  EXPECT_EQ(unchecked_node->GetCheckboxGroupSelectedStatus(), 2);
+}
+
+TEST_F(BrowserAccessibilityOHOSTest, IsCollapsedAndExpanded_States) {
+  ui::AXNodeData root;
+  root.id = 9230;
+  root.role = ax::mojom::Role::kRootWebArea;
+  root.child_ids = {9231, 9232};
+
+  ui::AXNodeData collapsed;
+  collapsed.id = 9231;
+  collapsed.role = ax::mojom::Role::kButton;
+  collapsed.AddState(ax::mojom::State::kCollapsed);
+
+  ui::AXNodeData expanded;
+  expanded.id = 9232;
+  expanded.role = ax::mojom::Role::kButton;
+  expanded.AddState(ax::mojom::State::kExpanded);
+
+  ui::AXTreeUpdate update =
+      ui::MakeAXTreeUpdateForTesting(root, collapsed, expanded);
+  std::unique_ptr<ui::BrowserAccessibilityManager> manager =
+      std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+          update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  auto* collapsed_node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(9231));
+  auto* expanded_node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(9232));
+  ASSERT_NE(collapsed_node, nullptr);
+  ASSERT_NE(expanded_node, nullptr);
+  EXPECT_TRUE(collapsed_node->IsCollapsed());
+  EXPECT_FALSE(collapsed_node->IsExpanded());
+  EXPECT_TRUE(expanded_node->IsExpanded());
+  EXPECT_FALSE(expanded_node->IsCollapsed());
+}
+
+TEST_F(BrowserAccessibilityOHOSTest, IsLeaf_ButtonRoleReturnsTrue) {
+  ui::AXNodeData root;
+  root.id = 9240;
+  root.role = ax::mojom::Role::kRootWebArea;
+  root.child_ids = {9241};
+  ui::AXNodeData button;
+  button.id = 9241;
+  button.role = ax::mojom::Role::kButton;
+  button.child_ids = {9242};
+  ui::AXNodeData text;
+  text.id = 9242;
+  text.role = ax::mojom::Role::kStaticText;
+  text.SetName("label");
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(root, button, text);
+  std::unique_ptr<ui::BrowserAccessibilityManager> manager =
+      std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+          update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  auto* button_node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(9241));
+  ASSERT_NE(button_node, nullptr);
+  EXPECT_TRUE(button_node->IsLeaf());
+}
+
+TEST_F(BrowserAccessibilityOHOSTest, IsLeaf_TabPanelReturnsFalse) {
+  ui::AXNodeData root;
+  root.id = 9250;
+  root.role = ax::mojom::Role::kRootWebArea;
+  root.child_ids = {9251};
+  ui::AXNodeData tab_panel;
+  tab_panel.id = 9251;
+  tab_panel.role = ax::mojom::Role::kTabPanel;
+  tab_panel.child_ids = {9252};
+  ui::AXNodeData child;
+  child.id = 9252;
+  child.role = ax::mojom::Role::kStaticText;
+  child.SetName("content");
+  ui::AXTreeUpdate update =
+      ui::MakeAXTreeUpdateForTesting(root, tab_panel, child);
+  std::unique_ptr<ui::BrowserAccessibilityManager> manager =
+      std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+          update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  auto* node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(9251));
+  ASSERT_NE(node, nullptr);
+  EXPECT_FALSE(node->IsLeaf());
+}
+
+TEST_F(BrowserAccessibilityOHOSTest, HasNonEmptyValue_TextField) {
+  ui::AXNodeData text_field;
+  text_field.id = 1;
+  text_field.role = ax::mojom::Role::kTextField;
+  text_field.SetValue("value");
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(text_field);
+  std::unique_ptr<ui::BrowserAccessibilityManager> manager =
+      std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+          update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  auto* node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(1));
+  ASSERT_NE(node, nullptr);
+  EXPECT_TRUE(node->HasNonEmptyValue());
+}
+
+TEST_F(BrowserAccessibilityOHOSTest, GetRoleString_Button) {
+  ui::AXNodeData button;
+  button.id = 1;
+  button.role = ax::mojom::Role::kButton;
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(button);
+  std::unique_ptr<ui::BrowserAccessibilityManager> manager =
+      std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+          update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  auto* node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(1));
+  ASSERT_NE(node, nullptr);
+  EXPECT_EQ(node->GetRoleString(), "button");
+}
+
+TEST_F(BrowserAccessibilityOHOSTest, CanScrollForwardBackward_Slider) {
+  ui::AXNodeData root;
+  root.id = 9260;
+  root.role = ax::mojom::Role::kRootWebArea;
+  root.child_ids = {9261, 9262};
+
+  ui::AXNodeData slider;
+  slider.id = 9261;
+  slider.role = ax::mojom::Role::kSlider;
+  slider.AddStringAttribute(ax::mojom::StringAttribute::kHtmlTag, "input");
+  slider.AddFloatAttribute(ax::mojom::FloatAttribute::kValueForRange, 5.0f);
+  slider.AddFloatAttribute(ax::mojom::FloatAttribute::kMinValueForRange, 0.0f);
+  slider.AddFloatAttribute(ax::mojom::FloatAttribute::kMaxValueForRange, 10.0f);
+
+  ui::AXNodeData non_input;
+  non_input.id = 9262;
+  non_input.role = ax::mojom::Role::kSlider;
+  non_input.AddStringAttribute(ax::mojom::StringAttribute::kHtmlTag, "div");
+
+  ui::AXTreeUpdate update =
+      ui::MakeAXTreeUpdateForTesting(root, slider, non_input);
+  std::unique_ptr<ui::BrowserAccessibilityManager> manager =
+      std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+          update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  auto* slider_node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(9261));
+  auto* non_input_node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(9262));
+  ASSERT_NE(slider_node, nullptr);
+  ASSERT_NE(non_input_node, nullptr);
+  EXPECT_TRUE(slider_node->CanScrollForward());
+  EXPECT_TRUE(slider_node->CanScrollBackward());
+  EXPECT_FALSE(non_input_node->CanScrollForward());
+  EXPECT_FALSE(non_input_node->CanScrollBackward());
+}
+
+TEST_F(BrowserAccessibilityOHOSTest, CanScrollDirections_Scrollable) {
+  ui::AXNodeData scrollable;
+  scrollable.id = 1;
+  scrollable.role = ax::mojom::Role::kGenericContainer;
+  scrollable.AddBoolAttribute(ax::mojom::BoolAttribute::kScrollable, true);
+  scrollable.AddIntAttribute(ax::mojom::IntAttribute::kScrollX, 10);
+  scrollable.AddIntAttribute(ax::mojom::IntAttribute::kScrollXMin, 0);
+  scrollable.AddIntAttribute(ax::mojom::IntAttribute::kScrollXMax, 100);
+  scrollable.AddIntAttribute(ax::mojom::IntAttribute::kScrollY, 10);
+  scrollable.AddIntAttribute(ax::mojom::IntAttribute::kScrollYMin, 0);
+  scrollable.AddIntAttribute(ax::mojom::IntAttribute::kScrollYMax, 100);
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(scrollable);
+  std::unique_ptr<ui::BrowserAccessibilityManager> manager =
+      std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+          update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  auto* node =
+      static_cast<ui::BrowserAccessibilityOHOS*>(manager->GetFromID(1));
+  ASSERT_NE(node, nullptr);
+  EXPECT_TRUE(node->CanScrollUp());
+  EXPECT_TRUE(node->CanScrollDown());
+  EXPECT_TRUE(node->CanScrollLeft());
+  EXPECT_TRUE(node->CanScrollRight());
+}
 }  // namespace content

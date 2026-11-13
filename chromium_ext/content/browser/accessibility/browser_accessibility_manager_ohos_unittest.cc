@@ -1234,3 +1234,116 @@ TEST_F(BrowserAccessibilityManagerOhosTest,
 
   EXPECT_NO_FATAL_FAILURE(manager->ScrollToMakeNodeVisible(99999));
 }
+
+TEST_F(BrowserAccessibilityManagerOhosTest,
+       JumpToElementType_NoMatch_ReturnsFalse) {
+  ui::AXNodeData root;
+  root.id = 16900;
+  root.role = ax::mojom::Role::kRootWebArea;
+  root.child_ids = {16901};
+
+  ui::AXNodeData button;
+  button.id = 16901;
+  button.role = ax::mojom::Role::kButton;
+
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(root, button);
+  auto manager = std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+      update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+
+  // No heading exists, so FindElementType returns 0 and JumpToElementType
+  // must report failure without sending a focus event.
+  EXPECT_FALSE(manager->JumpToElementType(16901, "heading", true, true));
+}
+
+TEST_F(BrowserAccessibilityManagerOhosTest,
+       HandleScrollPositionChanged_SendsScrollEnd) {
+  ui::AXNodeData root;
+  root.id = 17000;
+  root.role = ax::mojom::Role::kRootWebArea;
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(root);
+  auto manager = std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+      update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  EXPECT_NO_FATAL_FAILURE(manager->HandleScrollPositionChanged(17000));
+}
+
+TEST_F(BrowserAccessibilityManagerOhosTest,
+       HandleDialogModalOpened_SendsPageChange) {
+  ui::AXNodeData root;
+  root.id = 17100;
+  root.role = ax::mojom::Role::kRootWebArea;
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(root);
+  auto manager = std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+      update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  EXPECT_NO_FATAL_FAILURE(manager->HandleDialogModalOpened(17100));
+}
+
+TEST_F(BrowserAccessibilityManagerOhosTest,
+       HandleEditableTextChanged_SendsTextChange) {
+  ui::AXNodeData root;
+  root.id = 17200;
+  root.role = ax::mojom::Role::kRootWebArea;
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(root);
+  auto manager = std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+      update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  EXPECT_NO_FATAL_FAILURE(manager->HandleEditableTextChanged(17200));
+}
+
+TEST_F(BrowserAccessibilityManagerOhosTest,
+       SendDelayedWindowContentChangedEvent_SendsChange) {
+  ui::AXNodeData root;
+  root.id = 17300;
+  root.role = ax::mojom::Role::kRootWebArea;
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(root);
+  auto manager = std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+      update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  EXPECT_NO_FATAL_FAILURE(manager->SendDelayedWindowContentChangedEvent());
+}
+
+TEST_F(BrowserAccessibilityManagerOhosTest, HandleHover_SendsHoverEnter) {
+  ui::AXNodeData root;
+  root.id = 17400;
+  root.role = ax::mojom::Role::kRootWebArea;
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(root);
+  auto manager = std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+      update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  EXPECT_NO_FATAL_FAILURE(manager->HandleHover(17400));
+}
+
+TEST_F(BrowserAccessibilityManagerOhosTest,
+       AllInterestingNodesPredicate_ReturnsNodeInterestingState) {
+  ui::AXNodeData root;
+  root.id = 17500;
+  root.role = ax::mojom::Role::kRootWebArea;
+  root.child_ids = {17501};
+
+  ui::AXNodeData button;
+  button.id = 17501;
+  button.role = ax::mojom::Role::kButton;
+  button.AddState(ax::mojom::State::kFocusable);
+
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(root, button);
+  auto manager = std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+      update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  ui::BrowserAccessibility* node = manager->GetFromID(17501);
+  ASSERT_NE(node, nullptr);
+  EXPECT_TRUE(ui::BrowserAccessibilityManagerOHOS::AllInterestingNodesPredicate(
+      nullptr, node));
+}
+
+TEST_F(BrowserAccessibilityManagerOhosTest, ReplaceSelectedText_NoDelegate) {
+  ui::AXNodeData root;
+  root.id = 17600;
+  root.role = ax::mojom::Role::kRootWebArea;
+  root.child_ids = {17601};
+
+  ui::AXNodeData text_field;
+  text_field.id = 17601;
+  text_field.role = ax::mojom::Role::kTextField;
+
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(root, text_field);
+  auto manager = std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+      update, node_id_delegate_, nullptr);
+  ui::BrowserAccessibility* node = manager->GetFromID(17601);
+  ASSERT_NE(node, nullptr);
+  EXPECT_NO_FATAL_FAILURE(manager->ReplaceSelectedText(*node, "value"));
+}

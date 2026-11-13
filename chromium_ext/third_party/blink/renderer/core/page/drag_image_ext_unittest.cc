@@ -264,4 +264,16 @@ TEST_F(DragImageExtTest, filterNonPrintableAllPrintable) {
   EXPECT_EQ(input.length(), printable.length());
   EXPECT_EQ("HelloWorld123", printable);
 }
+
+TEST_F(DragImageExtTest,
+       CreateClippedByVisualViewport_RespectOrientationBitmapImage) {
+  scoped_refptr<BitmapImage> bitmap_image = BitmapImage::Create();
+  std::unique_ptr<DragImage> drag_image =
+      DragImageExt::CreateClippedByVisualViewport(
+          bitmap_image.get(), gfx::Rect(0, 0, 100, 50),
+          RespectImageOrientationEnum::kRespectImageOrientation, 1.0f,
+          InterpolationQuality::kInterpolationNone, 1.0f,
+          gfx::Vector2dF(1.0, 1.0));
+  EXPECT_EQ(nullptr, drag_image);
+}
 }  // namespace blink
