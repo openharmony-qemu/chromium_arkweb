@@ -28,6 +28,7 @@
 // clang-format on
 
 #include "components/os_crypt/sync/key_storage_config_linux.h"
+#include "components/os_crypt/sync/key_storage_linux.h"
 
 #if BUILDFLAG(ARKWEB_ENCRYPT)
 #include "arkweb/chromium_ext/components/os_crypt/sync/ohos_crypto.h"
@@ -355,6 +356,81 @@ TEST_F(CryptLinuxForIncludeTest, TestGetPasswordV11CachedNullConfig) {
   // but password_v11_cache_ is null and config_ is null => returns nullptr
   crypto::SymmetricKey* key2 = oscryptImpl->GetPasswordV11(true);
   EXPECT_EQ(key2, nullptr);
+}
+
+// GetPasswordV11 takes the storage_provider_factory_for_testing_ branch when a
+// factory is installed, and only caches a key when the backend returns one.
+// Both outcomes are unexercised because no test installs a factory.
+namespace {
+
+class FakeKeyStorageLinux : public KeyStorageLinux {
+ public:
+  FakeKeyStorageLinux(std::optional<std::string> key, bool init_result)
+      : key_(std::move(key)), init_result_(init_result) {}
+
+ protected:
+  bool Init() override { return init_result_; }
+  std::optional<std::string> GetKeyImpl() override { return key_; }
+
+ private:
+  std::optional<std::string> key_;
+  bool init_result_;
+};
+
+}  // namespace
+
+// The backend returns a key, so password_v11_cache_ is populated.
+TEST_F(CryptLinuxForIncludeTest, TestGetPasswordV11FactoryReturnsKey) {
+  oscryptImpl->storage_provider_factory_for_testing_ =
+      base::BindOnce([]() -> std::unique_ptr<KeyStorageLinux> {
+        return std::make_unique<FakeKeyStorageLinux>(std::string(32, 'k'),
+                                                     true);
+      });
+
+  crypto::SymmetricKey* key = oscryptImpl->GetPasswordV11(true);
+  EXPECT_NE(key, nullptr);
+  EXPECT_TRUE(oscryptImpl->is_password_v11_cached_);
+}
+
+// The backend returns no key, so the cache stays null but the call is still
+// marked as cached.
+TEST_F(CryptLinuxForIncludeTest, TestGetPasswordV11FactoryReturnsNoKey) {
+  oscryptImpl->storage_provider_factory_for_testing_ =
+      base::BindOnce([]() -> std::unique_ptr<KeyStorageLinux> {
+        return std::make_unique<FakeKeyStorageLinux>(std::nullopt, true);
+      });
+
+  crypto::SymmetricKey* key = oscryptImpl->GetPasswordV11(true);
+  EXPECT_EQ(key, nullptr);
+  EXPECT_TRUE(oscryptImpl->is_password_v11_cached_);
+}
+
+// The factory itself returns null, which skips the GetKey() call entirely.
+TEST_F(CryptLinuxForIncludeTest, TestGetPasswordV11FactoryReturnsNull) {
+  oscryptImpl->storage_provider_factory_for_testing_ = base::BindOnce(
+      []() -> std::unique_ptr<KeyStorageLinux> { return nullptr; });
+
+  crypto::SymmetricKey* key = oscryptImpl->GetPasswordV11(true);
+  EXPECT_EQ(key, nullptr);
+  EXPECT_TRUE(oscryptImpl->is_password_v11_cached_);
+}
+
+// MaxOutput adds a tag/IV allowance that depends on both the mode and the
+// direction: +16 for CBC encryption, +12 for GCM encryption, +0 otherwise.
+// The GCM case was never evaluated.
+TEST_F(CryptLinuxForIncludeTest, TestMaxOutputAllModes) {
+  std::unique_ptr<crypto::SymmetricKey> key = CreateTestKey(keyString1);
+
+  // Default mode is CBC: encryption reserves a full AES block.
+  crypto::Encryptor cbc_encryptor;
+  EXPECT_EQ(cbc_encryptor.MaxOutput(/*do_encrypt=*/true, 100), 116u);
+  EXPECT_EQ(cbc_encryptor.MaxOutput(/*do_encrypt=*/false, 100), 100u);
+
+  // GCM reserves only the 12-byte IV.
+  crypto::Encryptor gcm_encryptor;
+  ASSERT_TRUE(gcm_encryptor.Init(key.get(), crypto::Encryptor::GCM, iv));
+  EXPECT_EQ(gcm_encryptor.MaxOutput(/*do_encrypt=*/true, 100), 112u);
+  EXPECT_EQ(gcm_encryptor.MaxOutput(/*do_encrypt=*/false, 100), 100u);
 }
 
 // Test DecryptWithIvForInclude with ota key also failing

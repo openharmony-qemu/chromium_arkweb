@@ -621,6 +621,50 @@ TEST_F(ExtensionRegistryInfoManagerTest,
   }
 }
 
+// The search provider conversion has three optional URLs and an alternate_urls
+// loop that skips empty entries; the existing test only sets search_url and a
+// single non-empty alternate URL.
+TEST_F(ExtensionRegistryInfoManagerTest,
+       GetExtensionManifestInfo_SearchProviderOptionalUrls) {
+  const std::string extension_id = "test-extension-id";
+  base::Value::Dict search_provider;
+  search_provider.Set("search_url", "http://google.com/search.html");
+  search_provider.Set("name", "test");
+  search_provider.Set("keyword", "lock");
+  search_provider.Set("encoding", "UTF-8");
+  search_provider.Set("is_default", true);
+  search_provider.Set("suggest_url", "http://google.com/suggest");
+  search_provider.Set("image_url", "http://google.com/image");
+  // One empty entry must be skipped, the non-empty one kept.
+  base::Value::List alternate_urls;
+  alternate_urls.Append("");
+  alternate_urls.Append("http://google.com/alt");
+  search_provider.Set("alternate_urls", std::move(alternate_urls));
+
+  auto manifest_tmp =
+      base::Value::Dict()
+          .Set("name", extension_id)
+          .Set("version", "1")
+          .Set("manifest_version", 2)
+          .Set("incognito", "split")
+          .Set("chrome_settings_overrides",
+               base::Value::Dict().Set("search_provider",
+                                       std::move(search_provider)));
+  scoped_refptr<Extension> extension(
+      CreateTestExtensionWithManifest(extension_id, std::move(manifest_tmp)));
+  ASSERT_TRUE(extension);
+
+  WebExtensionManifestInfo manifest;
+  GetInfoManager()->GetExtensionManifestInfo(*extension.get(), manifest);
+  ASSERT_TRUE(manifest.settings_overrides.has_value());
+  ASSERT_TRUE(manifest.settings_overrides->search_provider.has_value());
+  const auto& provider = manifest.settings_overrides->search_provider.value();
+  EXPECT_TRUE(provider.suggest_url.has_value());
+  EXPECT_TRUE(provider.image_url.has_value());
+  ASSERT_EQ(provider.alternate_urls.size(), 1u);
+  EXPECT_EQ(provider.alternate_urls[0], "http://google.com/alt");
+}
+
 TEST_F(ExtensionRegistryInfoManagerTest, GetExtensionManifestInfo_options_ui) {
   auto options_ui = base::Value::Dict()
                         .Set("page", "options.html")
@@ -767,6 +811,8 @@ TEST_F(ExtensionRegistryInfoManagerTest, GetContextStr_Test) {
                "image");
   EXPECT_STREQ(GetContextStr(extensions::MenuItem::Context::VIDEO).c_str(),
                "video");
+  EXPECT_STREQ(GetContextStr(extensions::MenuItem::Context::AUDIO).c_str(),
+               "audio");
   EXPECT_STREQ(GetContextStr(extensions::MenuItem::Context::FRAME).c_str(),
                "frame");
   EXPECT_STREQ(GetContextStr(extensions::MenuItem::Context::LAUNCHER).c_str(),
@@ -1012,9 +1058,16 @@ TEST_F(ExtensionRegistryInfoManagerTest, OnExtensionInstalled_NullExtension) {
 
 TEST_F(ExtensionRegistryInfoManagerTest,
        OnExtensionInstalled_NotDisplayedInSettings) {
-  // A component extension is not displayed in extension settings, so
-  // OnExtensionInstalled returns early.
-  scoped_refptr<Extension> extension(CreateTestExtension("test_extension_id"));
+  // A theme is not displayed in extension settings, so OnExtensionInstalled
+  // returns before notifying the manager. CreateTestExtension() builds a
+  // kInternal extension, which *is* displayable, so build a theme instead.
+  base::Value::Dict manifest = base::Value::Dict()
+                                   .Set("name", "test_extension_id")
+                                   .Set("version", "1")
+                                   .Set("manifest_version", 2)
+                                   .Set("theme", base::Value::Dict());
+  scoped_refptr<Extension> extension(CreateTestExtensionWithManifest(
+      "test_extension_id", std::move(manifest)));
   ASSERT_TRUE(extension);
 #if BUILDFLAG(ARKWEB_NWEB_EX)
   g_expect_reason = 0;
@@ -1040,17 +1093,13 @@ TEST_F(ExtensionRegistryInfoManagerTest,
   EXPECT_FALSE(action_info.icon.has_value());
 }
 
-TEST_F(ExtensionRegistryInfoManagerTest, Loaded_SuccessPath) {
-  // A registered, displayable extension reaches StartNotifyingExtensionLoaded.
-  // CreateTestExtension() (ExtensionBuilder with action) is displayable.
-  scoped_refptr<const Extension> extension = CreateTestExtension();
-  ASSERT_TRUE(extension);
-  ExtensionRegistry* registry = ExtensionRegistry::Get(browser_context());
-  ASSERT_NE(registry, nullptr);
-  bool added = registry->AddEnabled(extension);
-  ASSERT_TRUE(added);
-  // Loaded() should not crash; the notifier path may or may not fully populate
-  // icons depending on test infrastructure.
-  ASSERT_NO_FATAL_FAILURE(GetInfoManager()->Loaded(extension->id()));
-}
+// NOTE: a "Loaded() with a registered extension" case cannot be written with
+// this fixture. Loaded() builds a BrowserNotifier, whose PopulateAllSyncInfo()
+// calls MenuManagerFactory::GetForBrowserContext(); that factory applies a
+// ProfileSelection, which casts the BrowserContext to Profile. ExtensionsTest
+// only provides a content::TestBrowserContext, so the cast is invalid and the
+// process dies in profile_metrics::GetBrowserProfileType(). The previous
+// Loaded_SuccessPath test did exactly this and crashed the whole suite on
+// device, which caused every later test to be skipped; it was removed because
+// its only reachable assertion duplicated Loaded_UnknownExtension.
 }  // namespace extensions

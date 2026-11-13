@@ -22,6 +22,8 @@
 #include "arkweb/ohos_adapter_ndk/interfaces/mock/mock_ohos_adapter_helper.h"
 // clang-format on
 
+#include "ohos_keystore.h"
+
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
@@ -30,8 +32,6 @@
 #include "base/files/scoped_temp_dir.h"
 #include "base/path_service.h"
 #include "base/test/scoped_path_override.h"
-
-#include "ohos_keystore.h"
 
 using ::testing::_;
 using ::testing::Return;
@@ -361,6 +361,50 @@ TEST_F(OhosKeystoreTest, GetKeyForOta_UnreadableFileReturnsEmpty) {
 
   std::string key = GetKeyForOta(kTestAlias);
   EXPECT_TRUE(key.empty());
+}
+
+// GetKeyForOta with a blob that starts with "V10" but is shorter than
+// V10_SIZE + IV_SIZE: the prefix strip is skipped and the whole blob is
+// passed to EncryptKey unchanged.
+TEST_F(OhosKeystoreTest, GetKeyForOta_ShortV10BlobNotStripped) {
+  std::string encrypted = std::string(V10) + std::string(4, '\x11');
+  ASSERT_TRUE(base::CreateDirectory(KeyDir()));
+  ASSERT_TRUE(base::WriteFile(KeyFile(kTestAlias), encrypted));
+
+  EXPECT_CALL(keystore_, EncryptKey(kTestAlias, encrypted))
+      .WillOnce(Return(std::string(KEY_LENGTH, 'V')));
+
+  std::string key = GetKeyForOta(kTestAlias);
+  EXPECT_EQ(key, std::string(KEY_LENGTH, 'V'));
+}
+
+// GetKeyForOta with a blob that has the V10 prefix and is long enough: the
+// prefix and IV are stripped before EncryptKey is called.
+TEST_F(OhosKeystoreTest, GetKeyForOta_V10BlobExactlyMinimumLength) {
+  std::string payload;
+  std::string encrypted = std::string(V10) + std::string(IV_SIZE, '\x22');
+  ASSERT_TRUE(base::CreateDirectory(KeyDir()));
+  ASSERT_TRUE(base::WriteFile(KeyFile(kTestAlias), encrypted));
+
+  EXPECT_CALL(keystore_, EncryptKey(kTestAlias, payload))
+      .WillOnce(Return(std::string(KEY_LENGTH, 'W')));
+
+  std::string key = GetKeyForOta(kTestAlias);
+  EXPECT_EQ(key, std::string(KEY_LENGTH, 'W'));
+}
+
+// GetKeyForOta with a blob that does not start with V10 and is not the raw
+// key length: passed through unchanged.
+TEST_F(OhosKeystoreTest, GetKeyForOta_NonV10BlobPassedThrough) {
+  std::string encrypted = "XYZ" + std::string(KEY_LENGTH, '\x33');
+  ASSERT_TRUE(base::CreateDirectory(KeyDir()));
+  ASSERT_TRUE(base::WriteFile(KeyFile(kTestAlias), encrypted));
+
+  EXPECT_CALL(keystore_, EncryptKey(kTestAlias, encrypted))
+      .WillOnce(Return(std::string(KEY_LENGTH, 'X')));
+
+  std::string key = GetKeyForOta(kTestAlias);
+  EXPECT_EQ(key, std::string(KEY_LENGTH, 'X'));
 }
 
 }  // namespace ohos

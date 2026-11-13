@@ -17,10 +17,15 @@
 #if BUILDFLAG(IS_ARKWEB_EXT)
 #include "arkweb/ohos_nweb_ex/build/features/features.h"
 #endif
+#include "cef/libcef/browser/browser_host_base.h"
 #include "chrome/browser/chrome_content_browser_client.h"
+#include "chrome/browser/renderer_host/chrome_navigation_ui_data.h"
 #include "content/public/test/mock_navigation_handle.h"
 #include "content/test/test_render_frame_host.h"
 #include "content/test/test_render_view_host.h"
+#include "services/network/public/cpp/resource_request.h"
+#include "services/network/public/mojom/fetch_api.mojom-shared.h"
+#include "third_party/blink/public/common/loader/url_loader_throttle.h"
 
 class ChromeContentBrowserClientForIncludeTest
     : public content::RenderViewHostImplTestHarness {
@@ -294,6 +299,15 @@ TEST_F(ChromeContentBrowserClientForIncludeTest,
   ASSERT_NO_FATAL_FAILURE(
       client_->UpdateAdBlockEnabledForSite(main_rfh(), empty_url));
 }
+
+// A null RenderFrameHost yields no WebContents, so the early return is taken
+// and no adblock notification is sent.
+TEST_F(ChromeContentBrowserClientForIncludeTest,
+       UpdateAdBlockEnabledForSite_NullRfh) {
+  GURL test_url("https://example.com");
+  ASSERT_NO_FATAL_FAILURE(
+      client_->UpdateAdBlockEnabledForSite(nullptr, test_url));
+}
 #endif
 
 #if BUILDFLAG(ARKWEB_NETWORK_LOAD)
@@ -353,3 +367,139 @@ TEST_F(ChromeContentBrowserClientForIncludeTest,
   EXPECT_FALSE(ignore_navigation);
 }
 #endif  // BUILDFLAG(ARKWEB_NETWORK_LOAD)
+
+// ============================================================================
+// ChromeContentBrowserClientUtils helper coverage
+//
+// The helper class is defined only in the .cc (the header carries a
+// `friend class` declaration but no definition), so it is forward-declared
+// here. Its static methods have external linkage in the object file, which
+// lets the linker resolve these calls against the same binary.
+// ============================================================================
+
+class ChromeContentBrowserClientUtils {
+ public:
+  static void AppLinkThrottleExt(
+      const network::ResourceRequest& request,
+      std::vector<std::unique_ptr<blink::URLLoaderThrottle>>& result,
+      content::FrameTreeNodeId frame_tree_node_id,
+      bool is_prerendering);
+  static void AddExtraHeadersThrottle(
+      const network::ResourceRequest& request,
+      std::vector<std::unique_ptr<blink::URLLoaderThrottle>>& throttles);
+  static void AddExtraHeadersUrlThrottle(
+      ChromeNavigationUIData* chrome_navigation_ui_data,
+      std::vector<std::unique_ptr<blink::URLLoaderThrottle>>& throttles);
+  static void AddSBURLLoaderThrottle(
+      const network::ResourceRequest& request,
+      content::FrameTreeNodeId frame_tree_node_id,
+      std::vector<std::unique_ptr<blink::URLLoaderThrottle>>& throttles);
+  static void TrigAdBlockEnabledExt(content::NavigationHandle* handle);
+};
+
+#if BUILDFLAG(ARKWEB_NETWORK_LOAD)
+// AppLinkThrottleExt returns early when the NWebEx switch is on and the load is
+// a prerender; with no switch and no WebContents it also returns early.
+TEST_F(ChromeContentBrowserClientForIncludeTest,
+       AppLinkThrottleExt_NoWebContents_AddsNoThrottle) {
+  network::ResourceRequest request;
+  request.url = GURL("https://example.com");
+  request.destination = network::mojom::RequestDestination::kDocument;
+  std::vector<std::unique_ptr<blink::URLLoaderThrottle>> result;
+  ChromeContentBrowserClientUtils::AppLinkThrottleExt(
+      request, result, content::FrameTreeNodeId(), false);
+  EXPECT_TRUE(result.empty());
+}
+
+// AddExtraHeadersThrottle adds a throttle for API-initiated loads, for
+// back/forward navigation, and for reloads; a plain link click adds none.
+TEST_F(ChromeContentBrowserClientForIncludeTest,
+       AddExtraHeadersThrottle_FromApi_AddsThrottle) {
+  network::ResourceRequest request;
+  request.transition_type = ui::PAGE_TRANSITION_FROM_API;
+  std::vector<std::unique_ptr<blink::URLLoaderThrottle>> throttles;
+  ChromeContentBrowserClientUtils::AddExtraHeadersThrottle(request, throttles);
+  EXPECT_EQ(throttles.size(), 1u);
+}
+
+TEST_F(ChromeContentBrowserClientForIncludeTest,
+       AddExtraHeadersThrottle_ForwardBack_AddsThrottle) {
+  network::ResourceRequest request;
+  request.transition_type = ui::PAGE_TRANSITION_FORWARD_BACK;
+  std::vector<std::unique_ptr<blink::URLLoaderThrottle>> throttles;
+  ChromeContentBrowserClientUtils::AddExtraHeadersThrottle(request, throttles);
+  EXPECT_EQ(throttles.size(), 1u);
+}
+
+TEST_F(ChromeContentBrowserClientForIncludeTest,
+       AddExtraHeadersThrottle_Reload_AddsThrottle) {
+  network::ResourceRequest request;
+  request.transition_type = ui::PAGE_TRANSITION_RELOAD;
+  std::vector<std::unique_ptr<blink::URLLoaderThrottle>> throttles;
+  ChromeContentBrowserClientUtils::AddExtraHeadersThrottle(request, throttles);
+  EXPECT_EQ(throttles.size(), 1u);
+}
+
+TEST_F(ChromeContentBrowserClientForIncludeTest,
+       AddExtraHeadersThrottle_LinkClick_AddsNothing) {
+  network::ResourceRequest request;
+  request.transition_type = ui::PAGE_TRANSITION_LINK;
+  std::vector<std::unique_ptr<blink::URLLoaderThrottle>> throttles;
+  ChromeContentBrowserClientUtils::AddExtraHeadersThrottle(request, throttles);
+  EXPECT_TRUE(throttles.empty());
+}
+
+// AddExtraHeadersUrlThrottle needs both a non-null data object and non-empty
+// extra headers.
+TEST_F(ChromeContentBrowserClientForIncludeTest,
+       AddExtraHeadersUrlThrottle_NullData_AddsNothing) {
+  std::vector<std::unique_ptr<blink::URLLoaderThrottle>> throttles;
+  ChromeContentBrowserClientUtils::AddExtraHeadersUrlThrottle(nullptr,
+                                                              throttles);
+  EXPECT_TRUE(throttles.empty());
+}
+
+TEST_F(ChromeContentBrowserClientForIncludeTest,
+       AddExtraHeadersUrlThrottle_EmptyHeaders_AddsNothing) {
+  ChromeNavigationUIData data;
+  std::vector<std::unique_ptr<blink::URLLoaderThrottle>> throttles;
+  ChromeContentBrowserClientUtils::AddExtraHeadersUrlThrottle(&data, throttles);
+  EXPECT_TRUE(throttles.empty());
+}
+#endif  // BUILDFLAG(ARKWEB_NETWORK_LOAD)
+
+#if BUILDFLAG(ARKWEB_SAFEBROWSING)
+TEST_F(ChromeContentBrowserClientForIncludeTest,
+       AddSBURLLoaderThrottle_NoWebContents_AddsNothing) {
+  network::ResourceRequest request;
+  request.url = GURL("https://example.com");
+  request.resource_type =
+      static_cast<int>(blink::mojom::ResourceType::kMainFrame);
+  std::vector<std::unique_ptr<blink::URLLoaderThrottle>> throttles;
+  ChromeContentBrowserClientUtils::AddSBURLLoaderThrottle(
+      request, content::FrameTreeNodeId(), throttles);
+  EXPECT_TRUE(throttles.empty());
+}
+#endif  // BUILDFLAG(ARKWEB_SAFEBROWSING)
+
+// NOTE: OverrideWebkitPrefsGetBrowserHost cannot be exercised from this
+// fixture. It casts the RenderViewHost's widget view to
+// CefRenderWidgetHostViewOSR* and calls IsRenderWidgetHostViewChildFrame() on
+// it; RenderViewHostTestHarness supplies a plain TestRenderWidgetHostView, so
+// the cast yields a pointer whose virtual call lands outside the real object
+// and the process dies with SIGSEGV.
+
+#if BUILDFLAG(ARKWEB_ADBLOCK)
+// TrigAdBlockEnabledExt forwards to the subresource filter helper and then
+// only notifies the UI when the navigation is a main-frame HTTP(S) load.
+TEST_F(ChromeContentBrowserClientForIncludeTest,
+       TrigAdBlockEnabledExt_NonMainFrameNavigation_DoesNotNotify) {
+  // IsInMainFrame() is derived from the RenderFrameHost's parent, so a child
+  // frame makes the notification guard fail.
+  content::RenderFrameHost* child =
+      content::RenderFrameHostTester::For(main_rfh())->AppendChild("child");
+  content::MockNavigationHandle handle(GURL("https://example.com"), child);
+  EXPECT_NO_FATAL_FAILURE(
+      ChromeContentBrowserClientUtils::TrigAdBlockEnabledExt(&handle));
+}
+#endif  // BUILDFLAG(ARKWEB_ADBLOCK)

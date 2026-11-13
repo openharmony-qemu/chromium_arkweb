@@ -39,6 +39,7 @@
 #include "arkweb/chromium_ext/net/base/navigation_info.h"
 #include "arkweb/chromium_ext/net/base/request_attempt.h"
 #include "arkweb/chromium_ext/net/base/web_navigation_info.h"
+#include "arkweb/chromium_ext/net/dns/public/resolve_info.h"
 #include "services/network/public/mojom/url_loader_completion_status.mojom.h"
 #endif
 
@@ -318,6 +319,64 @@ TEST_F(NavigationRequestUtilsTest, PopulateNavigationInfo_Success) {
   utils.PopulateNavigationInfo(status);
   EXPECT_FALSE(
       utils.GetWebNavigationInfo().navigation_info.request_url.empty());
+}
+
+// PopulateNavigationInfo keeps only the attempt types that should be reported
+// and derives the DNS / certificate-error flags from them.
+TEST_F(NavigationRequestUtilsTest,
+       PopulateNavigationInfo_AttemptTypeFiltering) {
+  TestNavigationInfoContentBrowserClient client;
+  ScopedContentBrowserClientSetting setting(&client);
+  base::CommandLine::ForCurrentProcess()->AppendSwitch(switches::kEnableNwebEx);
+  NavigationRequestUtils utils(GetNavigationRequest());
+  network::URLLoaderCompletionStatus status(net::OK);
+  status.navigation_info = net::NavigationInfo();
+  status.navigation_info->request_url = "https://example.com/";
+  status.navigation_info->request_uuid = "uuid-1";
+
+  // kContinueDespiteLastError: sets has_ignore_certificate_error and is not
+  // added to the reported attempt list.
+  net::RequestAttempt cert_error_attempt;
+  cert_error_attempt.attempt_type = net::AttemptType::kContinueDespiteLastError;
+  status.navigation_info->request_attempts.push_back(cert_error_attempt);
+
+  // kFallbackProxyDirect is neither reported nor inspected for DNS.
+  net::RequestAttempt direct_attempt;
+  direct_attempt.attempt_type = net::AttemptType::kFallbackProxyDirect;
+  status.navigation_info->request_attempts.push_back(direct_attempt);
+
+  // kFallbackProxy is reported but skips the DNS inspection.
+  net::RequestAttempt proxy_attempt;
+  proxy_attempt.attempt_type = net::AttemptType::kFallbackProxy;
+  proxy_attempt.dns_info.dns_status = net::kDnsResolvedByHttpsDns;
+  proxy_attempt.dns_info.address_list = {"1.1.1.1"};
+  status.navigation_info->request_attempts.push_back(proxy_attempt);
+
+  // kHttpDnsOnly with a secure DNS result populates secure_dns_records.
+  net::RequestAttempt http_dns_attempt;
+  http_dns_attempt.attempt_type = net::AttemptType::kHttpDnsOnly;
+  http_dns_attempt.dns_info.dns_status = net::kDnsResolvedByHttpsDns;
+  http_dns_attempt.dns_info.address_list = {"8.8.8.8", "8.8.4.4"};
+  status.navigation_info->request_attempts.push_back(http_dns_attempt);
+
+  // kNormal with an insecure DNS result populates insecure_dns_records.
+  net::RequestAttempt insecure_attempt;
+  insecure_attempt.attempt_type = net::AttemptType::kNormal;
+  insecure_attempt.dns_info.dns_status = net::kDnsResolvedByLocalDns;
+  insecure_attempt.dns_info.address_list = {"192.168.1.1"};
+  status.navigation_info->request_attempts.push_back(insecure_attempt);
+
+  utils.PopulateNavigationInfo(status);
+
+  const net::WebNavigationInfo& info = utils.GetWebNavigationInfo();
+  EXPECT_TRUE(info.has_ignore_certificate_error);
+  EXPECT_TRUE(info.did_use_http_dns);
+  // kFallbackProxy, kHttpDnsOnly and kNormal are reported; the certificate
+  // error and direct-fallback attempts are dropped.
+  EXPECT_EQ(info.navigation_info.request_attempts.size(), 3u);
+  EXPECT_EQ(info.secure_dns_records.size(), 2u);
+  EXPECT_EQ(info.insecure_dns_records.size(), 1u);
+  EXPECT_EQ(info.insecure_dns_records[0], "192.168.1.1");
 }
 
 // OnReportNewNavigationInfo early-returns when nweb_ex is disabled

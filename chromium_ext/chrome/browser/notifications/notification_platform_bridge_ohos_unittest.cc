@@ -555,4 +555,66 @@ TEST_F(NotificationPlatformBridgeOhosTest, Display_AndClose_NullProfile) {
                   notification, nullptr);
   bridge->Close(nullptr, notification_key);
 }
+
+// Every other test builds its icon from kRGBA_8888 + kOpaque, so only the
+// first case of GetAlphaTypeFromSkBitmap() is ever taken. This test varies the
+// alpha type to reach the kUnpremul case.
+// NOTE: kBGRA_8888 and kGray_8 cannot be allocated on this device (the
+// allocation aborts), so the remaining colour-type cases stay uncovered.
+TEST_F(NotificationPlatformBridgeOhosTest, Display_IconBitmap_Unpremul) {
+  std::unique_ptr<NotificationPlatformBridge> bridge =
+      NotificationPlatformBridge::Create();
+  ASSERT_TRUE(bridge);
+
+  SkBitmap bitmap;
+  ASSERT_TRUE(bitmap.tryAllocPixels(SkImageInfo::Make(
+      IMAGE_SIZE, IMAGE_SIZE, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType)));
+  ui::ImageModel image_model =
+      ui::ImageModel::FromImage(gfx::Image::CreateFrom1xBitmap(bitmap));
+
+  message_center::Notification notification(
+      message_center::NOTIFICATION_TYPE_CUSTOM, "icon_unpremul", u"title",
+      u"message", image_model, u"arc", GURL(),
+      message_center::NotifierId(message_center::NotifierType::ARC_APPLICATION,
+                                 "ARC_NOTIFICATION"),
+      message_center::RichNotificationData(), nullptr);
+
+  EXPECT_NO_FATAL_FAILURE(bridge->Display(NotificationHandler::Type::TRANSIENT,
+                                          nullptr, notification, nullptr));
+}
+
+// Buttons are copied into the NWeb options struct; no existing test sets any.
+TEST_F(NotificationPlatformBridgeOhosTest, Display_WithButtons) {
+  std::unique_ptr<NotificationPlatformBridge> bridge =
+      NotificationPlatformBridge::Create();
+  ASSERT_TRUE(bridge);
+
+  SkBitmap bitmap;
+  ASSERT_TRUE(bitmap.tryAllocPixels(SkImageInfo::Make(
+      IMAGE_SIZE, IMAGE_SIZE, kRGBA_8888_SkColorType, kOpaque_SkAlphaType)));
+  ui::ImageModel image_model =
+      ui::ImageModel::FromImage(gfx::Image::CreateFrom1xBitmap(bitmap));
+
+  message_center::RichNotificationData optional_fields;
+  optional_fields.buttons.emplace_back(u"first");
+  optional_fields.buttons.emplace_back(u"second");
+
+  message_center::Notification notification(
+      message_center::NOTIFICATION_TYPE_CUSTOM, "display_with_buttons",
+      u"title", u"message", image_model, u"arc", GURL(),
+      message_center::NotifierId(message_center::NotifierType::ARC_APPLICATION,
+                                 "ARC_NOTIFICATION"),
+      optional_fields, nullptr);
+
+  EXPECT_NO_FATAL_FAILURE(bridge->Display(NotificationHandler::Type::TRANSIENT,
+                                          nullptr, notification, nullptr));
+}
+
+// CancelById() returns false when no notification with that id is registered.
+TEST_F(NotificationPlatformBridgeOhosTest, Close_UnknownNotification) {
+  std::unique_ptr<NotificationPlatformBridge> bridge =
+      NotificationPlatformBridge::Create();
+  ASSERT_TRUE(bridge);
+  EXPECT_NO_FATAL_FAILURE(bridge->Close(nullptr, "never_displayed_id"));
+}
 #endif  // BUILDFLAG(ARKWEB_NOTIFICATION)

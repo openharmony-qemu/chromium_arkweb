@@ -13,42 +13,75 @@
  * limitations under the License.
  */
 
-#include "gtest/gtest.h"
-
 #include "chrome/browser/ssl/ohos_https_upgrades_navigation_throttle.h"
-#include "chrome/browser/ssl/https_only_mode_tab_helper.h"
-#include "chrome/browser/ssl/ohos_https_upgrades_helper.h"
-#include "content/public/browser/navigation_throttle.h"
-#include "content/public/browser/navigation_handle.h"
+
 #include "content/public/test/mock_navigation_handle.h"
+#include "content/public/test/mock_navigation_throttle_registry.h"
+#include "gtest/gtest.h"
+#include "url/gurl.h"
 
-class OhosHttpsUpgradesNavigationThrottleTest : public ::testing::Test {};
+class OhosHttpsUpgradesNavigationThrottleTest : public ::testing::Test {
+ protected:
+  // MaybeCreateAndAdd() bails out before touching the WebContents for every
+  // case exercised below, so a handle without a RenderFrameHost is enough.
+  content::MockNavigationHandle handle_;
+};
 
-TEST_F(OhosHttpsUpgradesNavigationThrottleTest, MaybeCreateThrottleForTest) {
-  GURL http_url("ftp://example.com");
-  content::MockNavigationHandle handle(http_url, nullptr);
-  std::unique_ptr<OhosHttpsUpgradesNavigationThrottle> throttle =
-      OhosHttpsUpgradesNavigationThrottle::MaybeCreateThrottleFor(&handle);
+// Non-HTTP(S) schemes are never upgraded.
+TEST_F(OhosHttpsUpgradesNavigationThrottleTest,
+       MaybeCreateAndAdd_NonHttpScheme) {
+  handle_.set_url(GURL("ftp://example.com"));
+  content::MockNavigationThrottleRegistry registry(&handle_);
 
-  EXPECT_EQ(throttle, nullptr);
+  OhosHttpsUpgradesNavigationThrottle::MaybeCreateAndAdd(registry);
+
+  EXPECT_TRUE(registry.throttles().empty());
 }
 
-TEST_F(OhosHttpsUpgradesNavigationThrottleTest, MaybeCreateThrottleForTest2) {
-  GURL http_url("ftp://example.com");
-  content::MockNavigationHandle handle(http_url, nullptr);
-  handle.IsInPrimaryMainFrame();
-  std::unique_ptr<OhosHttpsUpgradesNavigationThrottle> throttle =
-      OhosHttpsUpgradesNavigationThrottle::MaybeCreateThrottleFor(&handle);
+// Only primary main-frame navigations are upgraded.
+TEST_F(OhosHttpsUpgradesNavigationThrottleTest,
+       MaybeCreateAndAdd_NotPrimaryMainFrame) {
+  handle_.set_url(GURL("http://example.com"));
+  handle_.set_is_in_primary_main_frame(false);
+  content::MockNavigationThrottleRegistry registry(&handle_);
 
-  EXPECT_EQ(throttle, nullptr);
+  OhosHttpsUpgradesNavigationThrottle::MaybeCreateAndAdd(registry);
+
+  EXPECT_TRUE(registry.throttles().empty());
 }
 
-TEST_F(OhosHttpsUpgradesNavigationThrottleTest, MaybeCreateThrottleForTest3) {
-  GURL http_url("ftp://example.com");
-  content::MockNavigationHandle handle(http_url, nullptr);
-  handle.IsSameDocument();
-  std::unique_ptr<OhosHttpsUpgradesNavigationThrottle> throttle =
-      OhosHttpsUpgradesNavigationThrottle::MaybeCreateThrottleFor(&handle);
+// Same-document navigations are never upgraded.
+TEST_F(OhosHttpsUpgradesNavigationThrottleTest,
+       MaybeCreateAndAdd_SameDocument) {
+  handle_.set_url(GURL("http://example.com"));
+  handle_.set_is_in_primary_main_frame(true);
+  handle_.set_is_same_document(true);
+  content::MockNavigationThrottleRegistry registry(&handle_);
 
-  EXPECT_EQ(throttle, nullptr);
+  OhosHttpsUpgradesNavigationThrottle::MaybeCreateAndAdd(registry);
+
+  EXPECT_TRUE(registry.throttles().empty());
+}
+
+// Without a WebContents there is no OhosHttpsUpgradesHelper, so the throttle
+// is not added even when the navigation itself is eligible.
+TEST_F(OhosHttpsUpgradesNavigationThrottleTest,
+       MaybeCreateAndAdd_NoWebContents) {
+  handle_.set_url(GURL("https://example.com"));
+  handle_.set_is_in_primary_main_frame(true);
+  handle_.set_is_same_document(false);
+  content::MockNavigationThrottleRegistry registry(&handle_);
+
+  OhosHttpsUpgradesNavigationThrottle::MaybeCreateAndAdd(registry);
+
+  EXPECT_TRUE(registry.throttles().empty());
+}
+
+// The throttle reports a stable name for logging.
+TEST_F(OhosHttpsUpgradesNavigationThrottleTest, GetNameForLogging) {
+  content::MockNavigationThrottleRegistry registry(&handle_);
+  OhosHttpsUpgradesNavigationThrottle throttle(registry);
+
+  EXPECT_STREQ(throttle.GetNameForLogging(),
+               "OhosHttpsUpgradesNavigationThrottle");
 }
