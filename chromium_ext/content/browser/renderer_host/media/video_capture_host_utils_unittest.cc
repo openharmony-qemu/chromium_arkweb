@@ -14,6 +14,7 @@
  */
 
 #include "arkweb/build/features/features.h"
+#include "base/threading/thread.h"
 #include "base/unguessable_token.h"
 #include "content/public/test/browser_task_environment.h"
 #include "testing/gmock/include/gmock/gmock.h"
@@ -130,4 +131,65 @@ TEST_F(VideoCaptureHostUtilsTest,
 // it requires a real VideoCaptureHost object with an empty controllers_ map.
 // VideoCaptureHost cannot be instantiated in a unit test without the full
 // content browser infrastructure (media service, render process host, etc.).
+
+TEST_F(VideoCaptureHostUtilsTest,
+       OnCameraCaptureStarted_ControllerNotFound_ReturnsEarly) {
+  // The delegate-based VideoCaptureHost constructor never dereferences
+  // |media_stream_manager| and is safe to construct with null pointers.
+  // The object is intentionally leaked: its destructor has an IO-thread
+  // DCHECK and the fixture main thread is the UI thread.
+  VideoCaptureHost* host = new VideoCaptureHost(nullptr, nullptr);
+  VideoCaptureHostUtils utils(host);
+  VideoCaptureControllerID controller_id = base::UnguessableToken::Create();
+  // controllers_ is an empty map, so the lookup misses and the function
+  // returns early after LOG(INFO).
+  ASSERT_NO_FATAL_FAILURE(utils.OnCameraCaptureStarted(controller_id));
+  task_environment_.RunUntilIdle();
+}
 #endif  // BUILDFLAG(ARKWEB_WEBRTC)
+
+// ---------------------------------------------------------------------------
+// Screen capture reporting (requires ARKWEB_RENDER_PROCESS_MODE)
+// ---------------------------------------------------------------------------
+
+#if BUILDFLAG(ARKWEB_RENDER_PROCESS_MODE)
+TEST_F(VideoCaptureHostUtilsTest,
+       ReportStartScreenCaptureBind_UnknownChildId_NoHost) {
+  // On the UI thread; RenderProcessHost::FromID(-1) returns null, so the
+  // function logs nothing and returns without touching ResSched.
+  ASSERT_NO_FATAL_FAILURE(
+      VideoCaptureHostUtils::ReportStartScreenCaptureBind(-1));
+  task_environment_.RunUntilIdle();
+}
+
+TEST_F(VideoCaptureHostUtilsTest,
+       ReportStopScreenCaptureBind_UnknownChildId_NoHost) {
+  ASSERT_NO_FATAL_FAILURE(
+      VideoCaptureHostUtils::ReportStopScreenCaptureBind(-1));
+  task_environment_.RunUntilIdle();
+}
+
+TEST_F(VideoCaptureHostUtilsTest,
+       ReportStartStopScreenCapture_UseRenderFrameHostIdChildId) {
+  VideoCaptureHostUtils utils(nullptr);
+  utils.SetRenderFrameHostId(GlobalRenderFrameHostId(42, 99));
+  // Both wrappers forward render_frame_host_id_.child_id (42); no matching
+  // RenderProcessHost exists, so both paths return without reporting.
+  ASSERT_NO_FATAL_FAILURE(utils.ReportStartScreenCapture());
+  ASSERT_NO_FATAL_FAILURE(utils.ReportStopScreenCapture());
+  task_environment_.RunUntilIdle();
+}
+
+TEST_F(VideoCaptureHostUtilsTest,
+       ReportStartScreenCaptureBind_OffUiThreadPostsToUi) {
+  // Off-UI thread takes the GetUIThreadTaskRunner({})->PostTask branch.
+  base::Thread off_ui_thread("OffUiThread");
+  ASSERT_TRUE(off_ui_thread.Start());
+  off_ui_thread.task_runner()->PostTask(
+      FROM_HERE, base::BindOnce([]() {
+        VideoCaptureHostUtils::ReportStartScreenCaptureBind(-1);
+      }));
+  off_ui_thread.Stop();
+  task_environment_.RunUntilIdle();
+}
+#endif  // BUILDFLAG(ARKWEB_RENDER_PROCESS_MODE)
