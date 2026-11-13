@@ -96,6 +96,7 @@ bool is_single_screen_ = false;
 
 #if BUILDFLAG(ARKWEB_PIP)
   void SetPipActive(bool active);
+  void SetTransformHint(uint32_t rotation);
 #endif
 
 #if BUILDFLAG(ARKWEB_DFX_DUMP)

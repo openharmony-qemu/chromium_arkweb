@@ -800,6 +800,7 @@ void GetLastJavaScriptProxyCallingFrameInfo(
   void AbortDistill() override {}
 #endif // ARKWEB_READER_MODE
   void EnableHttpsUpgrades(bool enable) override {}
+  void SetTransformHint(uint32_t rotation) override {}
   int32_t GetLastCommittedEntryPageTransition() override { return 0; }
 #if BUILDFLAG(ARKWEB_DFX_DUMP)
   void SetAsyncStackId(uint64_t stackId) override {}

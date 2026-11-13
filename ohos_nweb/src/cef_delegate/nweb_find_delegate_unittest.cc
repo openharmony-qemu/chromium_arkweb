@@ -895,6 +895,7 @@ class MockCefBrowserHost : public ArkWebBrowserHostExt {
 #if BUILDFLAG(ARKWEB_EXT_HTTPS_UPGRADES)
   void EnableHttpsUpgrades(bool enable) override {}
 #endif  // BUILDFLAG(ARKWEB_EXT_HTTPS_UPGRADES)
+  void SetTransformHint(uint32_t rotation) override {}
 #if BUILDFLAG(ARKWEB_EXT_RECEIVE_RESPONSE)
   int32_t GetLastCommittedEntryPageTransition() override { return 0; }
 #endif  // BUILDFLAG(ARKWEB_EXT_RECEIVE_RESPONSE)
