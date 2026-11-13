@@ -105,7 +105,7 @@ bool JITFort::IsSupported()
 {
     static bool isSupported = []() -> bool {
         long version = PrctlWrapper(JITFORT_PRCTL_OPTION, JITFORT_QUERY_VERSION);
-        JITFORT_LOG(INFO, "[jitfort]: JitFort os version is %ld", version);
+        JITFORT_LOG(INFO, "[jitfort]: JitFort os version is %{public}ld", version);
         if (version >= 2) {
             JITFORT_LOG(INFO, "[jitfort]: JitFort is supported in current os");
             return true;
@@ -115,16 +115,6 @@ bool JITFort::IsSupported()
         }
     }();
     return isSupported;
-}
-
-// Tracks whether Init() has fully completed (cloud control enabled + /dev/xpm
-// ioctl succeeded + copgtable created). SetJITMemoryWritable/Executable must
-// not issue prctl SWITCH_IN/OUT unless this is true — switching on a process
-// that never created a copgtable is undefined behavior.
-static bool& IsInitialized()
-{
-    static bool initialized = false;
-    return initialized;
 }
 
 void JITFort::Init()
@@ -139,18 +129,17 @@ void JITFort::Init()
     JITFort::EnableJitfort();
     long ret = PrctlWrapper(JITFORT_PRCTL_OPTION, JITFORT_CREATE_COPGTABLE);
     if (ret != 0) {
-        JITFORT_LOG(FATAL, "[jitfort]: InitJitfort create copytable faild, return value is %ld", ret);
+        JITFORT_LOG(FATAL, "[jitfort]: InitJitfort create copytable faild, return value is %{public}ld", ret);
         return;
     }
-    IsInitialized() = true;
 }
 
 void JITFort::SetJITMemoryWritable()
 {
-    if (!IsInitialized()) return;
+    if (!IsSupported()) return;
     long ret = PrctlWrapper(JITFORT_PRCTL_OPTION, JITFORT_SWITCH_IN);
 	if (ret != 0) {
-        JITFORT_LOG(DEBUG, "[jitfort]: Writable prctl in failed, return value is %ld", ret);
+        JITFORT_LOG(DEBUG, "[jitfort]: Writable prctl in failed, return value is %{public}ld", ret);
 	} else {
         JITFORT_LOG(DEBUG, "[jitfort]: Writable success");
     }
@@ -158,10 +147,10 @@ void JITFort::SetJITMemoryWritable()
 
 void JITFort::SetJITMemoryExecutable()
 {
-    if (!IsInitialized()) return;
+    if (!IsSupported()) return;
     long ret = PrctlWrapper(JITFORT_PRCTL_OPTION, JITFORT_SWITCH_OUT);
 	if (ret != 0) {
-        JITFORT_LOG(DEBUG, "[jitfort]: Executable prctl out failed, return value is %ld", ret);
+        JITFORT_LOG(DEBUG, "[jitfort]: Executable prctl out failed, return value is %{public}ld", ret);
 	} else {
         JITFORT_LOG(DEBUG, "[jitfort]: Executable prctl out success");
     }
