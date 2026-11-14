@@ -30,7 +30,8 @@ std::atomic<bool> reported_from_browser{false};
 
 void ReportRenderFreeze(int32_t pid, const std::string& processName, const std::string& freezeMsg, int32_t uid) {
   std::shared_ptr<AppfreezeMonitorImpl> instance = AppfreezeMonitorImpl::GetInstance();
-  if (instance && !instance->IsReported() && !instance->IsReportedFromBrowser()) {
+  if (instance && instance->HasRemote() && !instance->IsReportedFromBrowser() &&
+      instance->TryMarkReported()) {
     instance->GetRemoteAndSend(pid, processName, freezeMsg, uid);
   }
 
@@ -73,8 +74,9 @@ std::shared_ptr<AppfreezeMonitorImpl> AppfreezeMonitorImpl::GetInstance() {
 
 void AppfreezeMonitorImpl::GetRemoteAndSend(int32_t pid, const std::string& processName, const std::string& freezeMsg,
                                             int32_t uid) {
-  if (remote_.is_bound()) {
-    remote_->ReportRenderFreeze(pid, processName, freezeMsg, uid);
-    reported_.store(true, std::memory_order_release);
+  if (!remote_.is_bound()) {
+    LOG(ERROR) << "FreezeReporter remote is not bound, drop report";
+    return;
   }
+  remote_->ReportRenderFreeze(pid, processName, freezeMsg, uid);
 }
