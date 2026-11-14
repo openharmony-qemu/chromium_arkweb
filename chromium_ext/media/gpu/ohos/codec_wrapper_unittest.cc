@@ -153,9 +153,12 @@ class CodecWrapperTest : public testing::Test {
     surface_bundle_.reset();
   }
 
+  // The bridge rejects a null presentation_time, so the helper passes a
+  // local TimeDelta.
   std::unique_ptr<CodecOutputBuffer> DequeueCodecOutputBuffer() {
+    base::TimeDelta presentation_time;
     std::unique_ptr<CodecOutputBuffer> codec_buffer;
-    wrapper_->DequeueOutputBuffer(nullptr, nullptr, &codec_buffer);
+    wrapper_->DequeueOutputBuffer(&presentation_time, nullptr, &codec_buffer);
     return codec_buffer;
   }
 
@@ -184,6 +187,13 @@ class CodecWrapperTest : public testing::Test {
   // mock getter methods) and copies data via memcpy_s, so the OhosBuffer
   // must have a valid addr and sufficient bufferSize.
   void PushInputBuffer(uint32_t index = 0) {
+    PushInputBufferTo(signal_, index);
+  }
+
+  // Push an input buffer onto an arbitrary signal's inputQueue_.
+  void PushInputBufferTo(
+      const std::shared_ptr<NiceMock<MockDecoderBridgeSignal>>& signal,
+      uint32_t index = 0) {
     if (input_buffer_storage_.empty()) {
       input_buffer_storage_.resize(4096, 0);
     }
@@ -192,7 +202,7 @@ class CodecWrapperTest : public testing::Test {
     buf.inputBuffer.addr = input_buffer_storage_.data();
     buf.inputBuffer.bufferSize =
         static_cast<uint32_t>(input_buffer_storage_.size());
-    signal_->inputQueue_.push(buf);
+    signal->inputQueue_.push(buf);
   }
 
   // Push an output buffer onto signal_->outputQueue_ so the bridge can
@@ -200,11 +210,67 @@ class CodecWrapperTest : public testing::Test {
   void PushOutputBuffer(uint32_t index = 0,
                         BufferFlag flag = BufferFlag::CODEC_BUFFER_FLAG_NONE,
                         int64_t timestamp_us = 1000) {
+    PushOutputBufferTo(signal_, index, flag, timestamp_us);
+  }
+
+  // Push an output buffer onto an arbitrary signal's outputQueue_.
+  void PushOutputBufferTo(
+      const std::shared_ptr<NiceMock<MockDecoderBridgeSignal>>& signal,
+      uint32_t index = 0,
+      BufferFlag flag = BufferFlag::CODEC_BUFFER_FLAG_NONE,
+      int64_t timestamp_us = 1000) {
     VideoBridgeDecoderOutputBuffer buf;
     buf.outputBufferIndex = index;
     buf.outputBufferFlag = flag;
     buf.outputBufferInfo.presentationTimeUs = timestamp_us;
-    signal_->outputQueue_.push(buf);
+    signal->outputQueue_.push(buf);
+  }
+
+  // Builds a second independent CodecWrapper with its own bridge/mock
+  // adapter/signal, so tests can exercise alternate constructor arguments
+  // (release task runner / release callback) without touching wrapper_.
+  struct ExtraWrapper {
+    std::unique_ptr<CodecWrapper> wrapper;
+    NiceMock<MockMediaCodecDecoderAdapter>* adapter = nullptr;
+    std::shared_ptr<NiceMock<MockDecoderBridgeSignal>> signal;
+  };
+
+  ExtraWrapper MakeWrapper(
+      scoped_refptr<base::SequencedTaskRunner> release_task_runner,
+      CodecWrapper::OutputReleasedCB output_buffer_release_cb) {
+    ExtraWrapper harness;
+    auto adapter = std::make_unique<NiceMock<MockMediaCodecDecoderAdapter>>();
+    harness.adapter = adapter.get();
+    harness.signal = std::make_shared<NiceMock<MockDecoderBridgeSignal>>();
+    VideoBridgeCodecConfig config;
+    config.codec = media::VideoCodec::kH264;
+    config.on_buffers_available_cb = base::DoNothing();
+    auto bridge = MediaCodecDecoderBridgeImpl::CreateVideoDecoder(config);
+    bridge->videoDecoder_ = std::move(adapter);
+    bridge->signal_ = harness.signal;
+    DecoderFormat format;
+    format.width = 640;
+    format.height = 480;
+    format.frameRate = 30.0;
+    bridge->ConfigureBridgeDecoder(
+        format, base::SequencedTaskRunner::GetCurrentDefault());
+    bridge->isRunning_ = true;
+    CodecSurfacePair codec_surface_pair = {
+        std::move(bridge), base::MakeRefCounted<CodecSurfaceBundle>()};
+    harness.wrapper = std::make_unique<CodecWrapper>(
+        std::move(codec_surface_pair), output_buffer_release_cb,
+        release_task_runner);
+    return harness;
+  }
+
+  // Dequeue a CodecOutputBuffer from an arbitrary wrapper. The bridge
+  // rejects a null presentation_time, so the helper passes a local TimeDelta.
+  std::unique_ptr<CodecOutputBuffer> DequeueCodecOutputBufferFrom(
+      CodecWrapper* wrapper) {
+    base::TimeDelta presentation_time;
+    std::unique_ptr<CodecOutputBuffer> codec_buffer;
+    wrapper->DequeueOutputBuffer(&presentation_time, nullptr, &codec_buffer);
+    return codec_buffer;
   }
 };
 
@@ -743,6 +809,10 @@ TEST_F(CodecWrapperTest, ReleaseCodecOutputBuffer_ReleaseToSurface) {
       .WillByDefault(Return(DecoderAdapterCode::DECODER_OK));
 
   auto codec_buffer = DequeueCodecOutputBuffer();
+  ASSERT_NE(codec_buffer, nullptr);
+  // While the dequeued buffer is alive it is tracked as unreleased.
+  EXPECT_TRUE(wrapper_->HasUnreleasedOutputBuffers());
+  EXPECT_TRUE(codec_buffer->ReleaseToSurface());
   EXPECT_FALSE(wrapper_->HasUnreleasedOutputBuffers());
 }
 
@@ -899,5 +969,351 @@ TEST_F(CodecWrapperTest, ResumeDmaBuffer_NullImpl) {
 }
 #endif  // ARKWEB_TEST
 #endif  // ARKWEB_MEDIA_DMABUF
+
+// ==================== Round-3 uncovered branch tests ====================
+
+// ---------- ReleaseCodecOutputBuffer: post to non-current release runner
+// ----------
+TEST_F(CodecWrapperTest, ReleaseCodecOutputBuffer_PostTaskToReleaseRunner) {
+  base::Thread release_thread("release_thread");
+  ASSERT_TRUE(release_thread.Start());
+  auto harness = MakeWrapper(release_thread.task_runner(),
+                             output_buffer_release_cb_.Get());
+
+  PushInputBufferTo(harness.signal, 0);
+  EXPECT_CALL(*harness.adapter, QueueInputBufferDec(_, _, _, _, _))
+      .WillOnce(Return(DecoderAdapterCode::DECODER_OK));
+  EXPECT_EQ(harness.wrapper->QueueInputBuffer(*fake_decoder_buffer_),
+            CodecWrapper::QueueStatus::kOk);
+
+  PushOutputBufferTo(harness.signal, 0, BufferFlag::CODEC_BUFFER_FLAG_NONE,
+                     1000);
+  {
+    auto codec_buffer = DequeueCodecOutputBufferFrom(harness.wrapper.get());
+    EXPECT_NE(codec_buffer, nullptr);
+    EXPECT_TRUE(harness.wrapper->HasUnreleasedOutputBuffers());
+    // Destructor releases with render=false; the release runs on
+    // release_thread, not on the current sequence.
+  }
+  // The release task has been posted but may not have run yet.
+  release_thread.FlushForTesting();
+  EXPECT_FALSE(harness.wrapper->HasUnreleasedOutputBuffers());
+}
+
+// ---------- ReleaseCodecOutputBuffer: null release task runner ----------
+TEST_F(CodecWrapperTest, ReleaseCodecOutputBuffer_NullReleaseRunner) {
+  auto harness = MakeWrapper(nullptr, output_buffer_release_cb_.Get());
+
+  PushInputBufferTo(harness.signal, 0);
+  EXPECT_CALL(*harness.adapter, QueueInputBufferDec(_, _, _, _, _))
+      .WillOnce(Return(DecoderAdapterCode::DECODER_OK));
+  EXPECT_EQ(harness.wrapper->QueueInputBuffer(*fake_decoder_buffer_),
+            CodecWrapper::QueueStatus::kOk);
+
+  PushOutputBufferTo(harness.signal, 0, BufferFlag::CODEC_BUFFER_FLAG_NONE,
+                     1000);
+  {
+    auto codec_buffer = DequeueCodecOutputBufferFrom(harness.wrapper.get());
+    EXPECT_NE(codec_buffer, nullptr);
+    EXPECT_CALL(output_buffer_release_cb_, Run(true));
+    // Destructor releases inline because release_task_runner_ is null.
+  }
+  task_environment_.RunUntilIdle();
+  EXPECT_FALSE(harness.wrapper->HasUnreleasedOutputBuffers());
+}
+
+// ---------- ReleaseCodecOutputBuffer: null output release callback ----------
+TEST_F(CodecWrapperTest, ReleaseCodecOutputBuffer_NullCallback) {
+  auto harness = MakeWrapper(task_runner_, CodecWrapper::OutputReleasedCB());
+
+  PushInputBufferTo(harness.signal, 0);
+  EXPECT_CALL(*harness.adapter, QueueInputBufferDec(_, _, _, _, _))
+      .WillOnce(Return(DecoderAdapterCode::DECODER_OK));
+  EXPECT_EQ(harness.wrapper->QueueInputBuffer(*fake_decoder_buffer_),
+            CodecWrapper::QueueStatus::kOk);
+
+  PushOutputBufferTo(harness.signal, 0, BufferFlag::CODEC_BUFFER_FLAG_NONE,
+                     1000);
+  {
+    auto codec_buffer = DequeueCodecOutputBufferFrom(harness.wrapper.get());
+    EXPECT_NE(codec_buffer, nullptr);
+    // Destructor releases; output_buffer_release_cb_ is null, must not crash.
+  }
+  task_environment_.RunUntilIdle();
+  EXPECT_FALSE(harness.wrapper->HasUnreleasedOutputBuffers());
+}
+
+// ---------- ReleaseCodecOutputBuffer: codec moved out (null codec_) ----------
+TEST_F(CodecWrapperTest, ReleaseCodecOutputBuffer_AfterTakeCodecSurfacePair) {
+  PushInputBuffer(0);
+  EXPECT_CALL(*adapter_, QueueInputBufferDec(_, _, _, _, _))
+      .WillOnce(Return(DecoderAdapterCode::DECODER_OK));
+  EXPECT_EQ(wrapper_->QueueInputBuffer(*fake_decoder_buffer_),
+            CodecWrapper::QueueStatus::kOk);
+
+  PushOutputBuffer(0, BufferFlag::CODEC_BUFFER_FLAG_NONE, 1000);
+  auto codec_buffer = DequeueCodecOutputBuffer();
+  EXPECT_NE(codec_buffer, nullptr);
+
+  auto pair = wrapper_->TakeCodecSurfacePair();
+  ASSERT_TRUE(pair.first != nullptr);
+
+  // codec_ inside the impl is null now; render=true skips the post path.
+  EXPECT_FALSE(codec_buffer->ReleaseToSurface());
+  EXPECT_FALSE(wrapper_->HasUnreleasedOutputBuffers());
+}
+
+// ---------- ReleaseCodecOutputBuffer: decoder in error state ----------
+TEST_F(CodecWrapperTest, ReleaseCodecOutputBuffer_InErrorState) {
+  PushInputBuffer(0);
+  EXPECT_CALL(*adapter_, QueueInputBufferDec(_, _, _, _, _))
+      .WillOnce(Return(DecoderAdapterCode::DECODER_OK));
+  EXPECT_EQ(wrapper_->QueueInputBuffer(*fake_decoder_buffer_),
+            CodecWrapper::QueueStatus::kOk);
+
+  PushOutputBuffer(0, BufferFlag::CODEC_BUFFER_FLAG_NONE, 1000);
+  auto codec_buffer = DequeueCodecOutputBuffer();
+  EXPECT_NE(codec_buffer, nullptr);
+
+  // Send a normal buffer that fails, moving the wrapper into kError.
+  PushInputBuffer(1);
+  EXPECT_CALL(*adapter_, QueueInputBufferDec(_, _, _, _, _))
+      .WillOnce(Return(DecoderAdapterCode::DECODER_ERROR));
+  EXPECT_EQ(wrapper_->QueueInputBuffer(*fake_decoder_buffer_),
+            CodecWrapper::QueueStatus::kError);
+
+  EXPECT_FALSE(codec_buffer->ReleaseToSurface());
+}
+
+// ---------- DiscardOutputBuffers with an outstanding buffer ----------
+TEST_F(CodecWrapperTest, DiscardOutputBuffers_WithOutstandingBuffer) {
+  PushInputBuffer(0);
+  EXPECT_CALL(*adapter_, QueueInputBufferDec(_, _, _, _, _))
+      .WillOnce(Return(DecoderAdapterCode::DECODER_OK));
+  EXPECT_EQ(wrapper_->QueueInputBuffer(*fake_decoder_buffer_),
+            CodecWrapper::QueueStatus::kOk);
+
+  PushOutputBuffer(0, BufferFlag::CODEC_BUFFER_FLAG_NONE, 1000);
+  auto codec_buffer = DequeueCodecOutputBuffer();
+  EXPECT_NE(codec_buffer, nullptr);
+  EXPECT_TRUE(wrapper_->HasUnreleasedOutputBuffers());
+
+  EXPECT_CALL(*adapter_, ReleaseOutputBufferDec(0, false));
+  wrapper_->DiscardOutputBuffers();
+  EXPECT_FALSE(wrapper_->HasUnreleasedOutputBuffers());
+  // The id was discarded from buffer_ids_, so the release is rejected.
+  EXPECT_FALSE(codec_buffer->ReleaseToSurface());
+}
+
+// ---------- TakeCodecSurfacePair with an outstanding buffer ----------
+TEST_F(CodecWrapperTest, TakeCodecSurfacePair_WithOutstandingBuffer) {
+  PushInputBuffer(0);
+  EXPECT_CALL(*adapter_, QueueInputBufferDec(_, _, _, _, _))
+      .WillOnce(Return(DecoderAdapterCode::DECODER_OK));
+  EXPECT_EQ(wrapper_->QueueInputBuffer(*fake_decoder_buffer_),
+            CodecWrapper::QueueStatus::kOk);
+
+  PushOutputBuffer(0, BufferFlag::CODEC_BUFFER_FLAG_NONE, 1000);
+  auto codec_buffer = DequeueCodecOutputBuffer();
+  EXPECT_NE(codec_buffer, nullptr);
+
+  EXPECT_CALL(*adapter_, ReleaseOutputBufferDec(0, false));
+  auto pair = wrapper_->TakeCodecSurfacePair();
+  ASSERT_TRUE(pair.first != nullptr);
+  EXPECT_FALSE(wrapper_->HasUnreleasedOutputBuffers());
+}
+
+// ---------- DequeueOutputBuffer: elided EOS with null end_of_stream ----------
+TEST_F(CodecWrapperTest, DequeueOutputBuffer_ElidedEos_NullEosArg) {
+  auto eos = DecoderBuffer::CreateEOSBuffer();
+  EXPECT_EQ(wrapper_->QueueInputBuffer(*eos), CodecWrapper::QueueStatus::kOk);
+  EXPECT_TRUE(wrapper_->IsDraining());
+
+  base::TimeDelta presentation_time;
+  std::unique_ptr<CodecOutputBuffer> codec_buffer;
+  auto status =
+      wrapper_->DequeueOutputBuffer(&presentation_time, nullptr, &codec_buffer);
+  EXPECT_EQ(status, CodecWrapper::DequeueStatus::kOk);
+  EXPECT_TRUE(wrapper_->IsDrained());
+}
+
+// ---------- DequeueOutputBuffer: codec EOS with null end_of_stream ----------
+TEST_F(CodecWrapperTest, DequeueOutputBuffer_CodecEos_NullEosArg) {
+  PushInputBuffer(0);
+  EXPECT_CALL(*adapter_, QueueInputBufferDec(_, _, _, _, _))
+      .WillOnce(Return(DecoderAdapterCode::DECODER_OK));
+  EXPECT_EQ(wrapper_->QueueInputBuffer(*fake_decoder_buffer_),
+            CodecWrapper::QueueStatus::kOk);
+
+  PushOutputBuffer(0, BufferFlag::CODEC_BUFFER_FLAG_EOS, 1000);
+  base::TimeDelta presentation_time;
+  std::unique_ptr<CodecOutputBuffer> codec_buffer;
+  auto status =
+      wrapper_->DequeueOutputBuffer(&presentation_time, nullptr, &codec_buffer);
+  EXPECT_EQ(status, CodecWrapper::DequeueStatus::kOk);
+  EXPECT_TRUE(wrapper_->IsDrained());
+}
+
+// ---------- QueueInputBuffer: EOS queued while already draining ----------
+TEST_F(CodecWrapperTest, QueueInputBuffer_EosTwice_FromDrainingState) {
+  auto eos1 = DecoderBuffer::CreateEOSBuffer();
+  EXPECT_EQ(wrapper_->QueueInputBuffer(*eos1), CodecWrapper::QueueStatus::kOk);
+  EXPECT_TRUE(wrapper_->IsDraining());
+
+  // Second EOS goes through the real QueueInputBufferEOS bridge path.
+  PushInputBuffer(0);
+  EXPECT_CALL(*adapter_, QueueInputBufferDec(0, 0, 0, 0,
+                                             BufferFlag::CODEC_BUFFER_FLAG_EOS))
+      .WillOnce(Return(DecoderAdapterCode::DECODER_OK));
+  auto eos2 = DecoderBuffer::CreateEOSBuffer();
+  EXPECT_EQ(wrapper_->QueueInputBuffer(*eos2), CodecWrapper::QueueStatus::kOk);
+  EXPECT_TRUE(wrapper_->IsDraining());
+}
+
+#if BUILDFLAG(ARKWEB_VIDEO_ASSISTANT)
+// ---------- PreciseSeek: buffer id not found ----------
+TEST_F(CodecWrapperTest, PreciseSeek_BufferIdNotFound) {
+  // No buffer has been dequeued, so the map is empty.
+  EXPECT_FALSE(wrapper_->impl_->PreciseSeek(999));
+}
+
+// ---------- ReleaseCodecOutputBuffer: precise seek hit keeps render ----------
+TEST_F(CodecWrapperTest, ReleaseCodecOutputBuffer_PreciseSeekHit) {
+  PushInputBuffer(0);
+  EXPECT_CALL(*adapter_, QueueInputBufferDec(_, _, _, _, _))
+      .WillOnce(Return(DecoderAdapterCode::DECODER_OK));
+  EXPECT_EQ(wrapper_->QueueInputBuffer(*fake_decoder_buffer_),
+            CodecWrapper::QueueStatus::kOk);
+
+  PushOutputBuffer(0, BufferFlag::CODEC_BUFFER_FLAG_NONE, 1000);
+  auto codec_buffer = DequeueCodecOutputBuffer();
+  EXPECT_NE(codec_buffer, nullptr);
+
+  // Buffer timestamp (1000us) is past the target (500us): render with
+  // render=true is passed down to the codec.
+  wrapper_->SetPreciseSeekTarget(500);
+  EXPECT_CALL(*adapter_, ReleaseOutputBufferDec(0, true));
+  EXPECT_TRUE(codec_buffer->ReleaseToSurface());
+  EXPECT_FALSE(wrapper_->HasUnreleasedOutputBuffers());
+}
+
+// ---------- ReleaseCodecOutputBuffer: precise seek miss drops render
+// ----------
+TEST_F(CodecWrapperTest, ReleaseCodecOutputBuffer_PreciseSeekMiss) {
+  PushInputBuffer(0);
+  EXPECT_CALL(*adapter_, QueueInputBufferDec(_, _, _, _, _))
+      .WillOnce(Return(DecoderAdapterCode::DECODER_OK));
+  EXPECT_EQ(wrapper_->QueueInputBuffer(*fake_decoder_buffer_),
+            CodecWrapper::QueueStatus::kOk);
+
+  PushOutputBuffer(0, BufferFlag::CODEC_BUFFER_FLAG_NONE, 1000);
+  auto codec_buffer = DequeueCodecOutputBuffer();
+  EXPECT_NE(codec_buffer, nullptr);
+
+  // Buffer timestamp (1000us) is before the target (2000us): PreciseSeek
+  // returns false and the buffer is released without rendering.
+  wrapper_->SetPreciseSeekTarget(2000);
+  EXPECT_CALL(*adapter_, ReleaseOutputBufferDec(0, false));
+  EXPECT_TRUE(codec_buffer->ReleaseToSurface());
+  EXPECT_FALSE(wrapper_->HasUnreleasedOutputBuffers());
+}
+
+// ---------- OnBufferRendered: not pending is a no-op ----------
+TEST_F(CodecWrapperTest, OnBufferRendered_NotPending) {
+  PushInputBuffer(0);
+  EXPECT_CALL(*adapter_, QueueInputBufferDec(_, _, _, _, _))
+      .WillOnce(Return(DecoderAdapterCode::DECODER_OK));
+  EXPECT_EQ(wrapper_->QueueInputBuffer(*fake_decoder_buffer_),
+            CodecWrapper::QueueStatus::kOk);
+
+  PushOutputBuffer(0, BufferFlag::CODEC_BUFFER_FLAG_NONE, 1000);
+  auto codec_buffer = DequeueCodecOutputBuffer();
+  EXPECT_NE(codec_buffer, nullptr);
+
+  ASSERT_NO_FATAL_FAILURE(codec_buffer->OnBufferRendered());
+  EXPECT_FALSE(wrapper_->impl_->is_surface_pending_);
+}
+
+// ---------- OnBufferRendered: pending + rendered triggers surface switch ----
+TEST_F(CodecWrapperTest, OnBufferRendered_PendingAndRendered) {
+  // Queue a pending surface with id -1; bridge SetVideoSurface(-1) matches
+  // its current video_surface_id_ (-1) and returns OK without touching the
+  // native window tracker.
+  wrapper_->SetVideoSurface(-1, true);
+  EXPECT_TRUE(wrapper_->impl_->is_surface_pending_);
+
+  wrapper_->impl_->did_last_outputbuffer_rendered_ = true;
+  wrapper_->impl_->OnBufferRendered();
+  EXPECT_FALSE(wrapper_->impl_->is_surface_pending_);
+  EXPECT_EQ(wrapper_->impl_->pending_surface_id_, -1);
+}
+
+// ---------- OnBufferRendered: pending but not yet rendered ----------
+TEST_F(CodecWrapperTest, OnBufferRendered_PendingNotRendered) {
+  wrapper_->SetVideoSurface(-1, true);
+  EXPECT_TRUE(wrapper_->impl_->is_surface_pending_);
+
+  wrapper_->impl_->OnBufferRendered();
+  // Still pending because the last output buffer has not rendered yet.
+  EXPECT_TRUE(wrapper_->impl_->is_surface_pending_);
+}
+
+// ---------- OnBufferRendered after codec moved out ----------
+TEST_F(CodecWrapperTest, OnBufferRendered_PendingAfterTakeCodecSurfacePair) {
+  wrapper_->SetVideoSurface(-1, true);
+  auto pair = wrapper_->TakeCodecSurfacePair();
+  ASSERT_TRUE(pair.first != nullptr);
+
+  wrapper_->impl_->did_last_outputbuffer_rendered_ = true;
+  // codec_ is null inside the impl; PendingSetVideoSurface must be skipped.
+  ASSERT_NO_FATAL_FAILURE(wrapper_->impl_->OnBufferRendered());
+}
+
+// ---------- SetVideoSurface: codec moved out ----------
+TEST_F(CodecWrapperTest, SetVideoSurface_AfterTakeCodecSurfacePair) {
+  auto pair = wrapper_->TakeCodecSurfacePair();
+  ASSERT_TRUE(pair.first != nullptr);
+
+  ASSERT_NO_FATAL_FAILURE(wrapper_->SetVideoSurface(5, false));
+  EXPECT_FALSE(wrapper_->impl_->is_surface_pending_);
+}
+
+// ---------- CodecOutputBuffer::OnBufferRendered with null codec (test ctor) --
+TEST_F(CodecWrapperTest, CodecOutputBuffer_OnBufferRendered_NullCodec) {
+  auto buffer = CodecOutputBuffer::CreateForTesting(
+      gfx::Size(640, 480), false, gfx::ColorSpace::CreateSRGB());
+  ASSERT_NO_FATAL_FAILURE(buffer->OnBufferRendered());
+}
+
+// ---------- ReleaseToSurface after precise seek already resolved ----------
+TEST_F(CodecWrapperTest, ReleaseCodecOutputBuffer_PreciseSeekTargetReset) {
+  PushInputBuffer(0);
+  EXPECT_CALL(*adapter_, QueueInputBufferDec(_, _, _, _, _))
+      .WillOnce(Return(DecoderAdapterCode::DECODER_OK));
+  EXPECT_EQ(wrapper_->QueueInputBuffer(*fake_decoder_buffer_),
+            CodecWrapper::QueueStatus::kOk);
+
+  PushOutputBuffer(0, BufferFlag::CODEC_BUFFER_FLAG_NONE, 1000);
+  auto codec_buffer = DequeueCodecOutputBuffer();
+  EXPECT_NE(codec_buffer, nullptr);
+
+  // After a hit the target resets to -1, so the next render path skips
+  // PreciseSeek entirely.
+  wrapper_->SetPreciseSeekTarget(500);
+  EXPECT_CALL(*adapter_, ReleaseOutputBufferDec(0, true));
+  EXPECT_TRUE(codec_buffer->ReleaseToSurface());
+
+  PushInputBuffer(0);
+  EXPECT_CALL(*adapter_, QueueInputBufferDec(_, _, _, _, _))
+      .WillOnce(Return(DecoderAdapterCode::DECODER_OK));
+  EXPECT_EQ(wrapper_->QueueInputBuffer(*fake_decoder_buffer_),
+            CodecWrapper::QueueStatus::kOk);
+  PushOutputBuffer(1, BufferFlag::CODEC_BUFFER_FLAG_NONE, 2000);
+  auto codec_buffer2 = DequeueCodecOutputBuffer();
+  EXPECT_NE(codec_buffer2, nullptr);
+  EXPECT_CALL(*adapter_, ReleaseOutputBufferDec(1, true));
+  EXPECT_TRUE(codec_buffer2->ReleaseToSurface());
+}
+#endif  // ARKWEB_VIDEO_ASSISTANT
 
 }  // namespace media

@@ -93,6 +93,12 @@ class MockPlayerAdapter : public PlayerAdapter {
               SetMediaSourceHeader,
               (const std::string& url, const HeaderType& header),
               (override));
+  MOCK_METHOD(int32_t,
+              SetMediaSourceHeaderForHls,
+              (const std::string& url,
+               const HeaderType& header,
+               std::shared_ptr<OHOS::NWeb::MediaSourceDataHandler> handler),
+              (override));
 };
 
 class MockSurfaceBufferAdapter : public SurfaceBufferAdapter {
@@ -121,6 +127,21 @@ class MockIConsumerSurfaceAdapter : public IConsumerSurfaceAdapter {
               (const std::string& key, const std::string& val),
               (override));
   MOCK_METHOD(int32_t, SetQueueSize, (uint32_t queueSize), (override));
+};
+
+// Client mock that also exercises the HLS-proxy virtuals from
+// OHOSMediaPlayerBridge::Client.
+class MockClientHls : public MockClient {
+ public:
+  MOCK_METHOD(scoped_refptr<network::SharedURLLoaderFactory>,
+              GetURLLoaderFactory,
+              (),
+              (override));
+  MOCK_METHOD(media::DevToolsNetworkEventSink*,
+              GetDevToolsNetworkEventSink,
+              (),
+              (override));
+  MOCK_METHOD(void, OnProxyDownloadTaintChanged, (bool tainted), (override));
 };
 
 class MockMediaResourceGetter : public OHOSMediaResourceGetter {
@@ -420,28 +441,32 @@ TEST_F(OHOSMediaPlayerBridgeTests, SetPlayerSurface_002) {
             std::string::npos);
 }
 
+// SetPlayerSurface became async (surface-id fetch via GpuProcessHost). With
+// the default invalid native_window_id_ (-1) it fails fast with the
+// "native_window id is invalid" log; SetVideoSurfaceNew/PrepareAsync in
+// OnSurfaceIdForSurface are never reached.
 TEST_F(OHOSMediaPlayerBridgeTests, SetPlayerSurface_003) {
-  bridge->native_window_origin_ = reinterpret_cast<void*>(0x1234);
   auto mock_player_adapter = std::make_unique<MockPlayerAdapter>();
-  EXPECT_CALL(*mock_player_adapter, PrepareAsync()).WillOnce(Return(1));
-  EXPECT_CALL(*mock_player_adapter, SetVideoSurfaceNew(_)).WillOnce(Return(1));
+  EXPECT_CALL(*mock_player_adapter, PrepareAsync()).Times(0);
+  EXPECT_CALL(*mock_player_adapter, SetVideoSurfaceNew(_)).Times(0);
   bridge->player_ = std::move(mock_player_adapter);
   testing::internal::CaptureStderr();
   bridge->SetPlayerSurface();
   std::string log_output = testing::internal::GetCapturedStderr();
-  ASSERT_NE(log_output.find("Prepare error::ret="), std::string::npos);
+  ASSERT_NE(log_output.find("native_window id is invalid"), std::string::npos);
 }
 
+// SetPlayerSurface: player_ null -> early return before the async
+// surface-id fetch (the GpuProcessHost::Get() branch cannot be reached
+// safely in the UT process, it hard-crashes without browser scaffolding).
 TEST_F(OHOSMediaPlayerBridgeTests, SetPlayerSurface_004) {
-  bridge->native_window_origin_ = reinterpret_cast<void*>(0x1234);
-  auto mock_player_adapter = std::make_unique<MockPlayerAdapter>();
-  EXPECT_CALL(*mock_player_adapter, PrepareAsync()).WillOnce(Return(0));
-  EXPECT_CALL(*mock_player_adapter, SetVideoSurfaceNew(_)).WillOnce(Return(0));
-  bridge->player_ = std::move(mock_player_adapter);
+  bridge->player_ = nullptr;
+  bridge->SetNativeWindowSurface(5);
   testing::internal::CaptureStderr();
   bridge->SetPlayerSurface();
   std::string log_output = testing::internal::GetCapturedStderr();
-  ASSERT_EQ(log_output.find("Prepare error::ret="), std::string::npos);
+  ASSERT_NE(log_output.find("SetPlayerSurface player is null"),
+            std::string::npos);
 }
 
 TEST_F(OHOSMediaPlayerBridgeTests, StartInternal_001) {
@@ -1557,18 +1582,17 @@ TEST_F(OHOSMediaPlayerBridgeTests, Prepare_005) {
 }
 
 TEST_F(OHOSMediaPlayerBridgeTests, SetPlayerSurface_005) {
-  // player_ present, native_window_origin_ null -> "GetNativeWindow is null"
-  // early return (line 229). SetVideoSurfaceNew/PrepareAsync are not reached.
+  // Direct call to the async continuation (set up is not possible in UT
+  // without a live GPU surface): a non-numeric surface id is rejected with
+  // the "invalid surface_id_string" log before any native window work.
   auto mock = std::make_unique<MockPlayerAdapter>();
   EXPECT_CALL(*mock, SetVideoSurfaceNew(_)).Times(0);
   EXPECT_CALL(*mock, PrepareAsync()).Times(0);
   bridge->player_ = std::move(mock);
-  bridge->native_window_origin_ = nullptr;
   testing::internal::CaptureStderr();
-  bridge->SetPlayerSurface();
+  bridge->OnSurfaceIdForSurface("not-a-number");
   std::string log_output = testing::internal::GetCapturedStderr();
-  ASSERT_NE(log_output.find("OHOSMediaPlayerBridge GetNativeWindow is null"),
-            std::string::npos);
+  ASSERT_NE(log_output.find("invalid surface_id_string"), std::string::npos);
 }
 
 // --- Group F: OnSeekBack (lines 439-467) ---
@@ -1885,3 +1909,181 @@ TEST_F(OHOSMediaPlayerBridgeTests, GetMediaTime_not_prepared) {
   base::TimeDelta result = bridge->GetMediaTime();
   EXPECT_EQ(result, base::Milliseconds(3000));
 }
+
+// ---- Phase 3 — HLS proxy download & surface continuation branches ----
+
+// Initialize: blob URL is rejected before any player is created. A real
+// GURL is used because assigning a MockGURL to the GURL member slices the
+// mock overrides away.
+TEST_F(OHOSMediaPlayerBridgeTests, Initialize_BlobScheme) {
+  bridge->url_ = GURL("blob:https://example.org/demo");
+  EXPECT_EQ(bridge->Initialize(), -1);
+  task_environment_.RunUntilIdle();
+  EXPECT_FALSE(bridge->player_);
+}
+
+// SetMediaProxyEnabled stores the flag; should not affect anything else.
+TEST_F(OHOSMediaPlayerBridgeTests, SetMediaProxyEnabled_SetsFlag) {
+  EXPECT_FALSE(bridge->media_proxy_enabled_);
+  bridge->SetMediaProxyEnabled(true);
+  EXPECT_TRUE(bridge->media_proxy_enabled_);
+  bridge->SetMediaProxyEnabled(false);
+  EXPECT_FALSE(bridge->media_proxy_enabled_);
+}
+
+// ShouldUseProxyDownload: all three combinations of the && at L114.
+TEST_F(OHOSMediaPlayerBridgeTests, ShouldUseProxyDownload_001) {
+  bridge->SetNativeWindowSurface(5);
+  EXPECT_FALSE(bridge->ShouldUseProxyDownload());
+}
+
+TEST_F(OHOSMediaPlayerBridgeTests, ShouldUseProxyDownload_002) {
+  bridge->SetMediaProxyEnabled(true);
+  EXPECT_EQ(bridge->native_window_id_, -1);
+  EXPECT_FALSE(bridge->ShouldUseProxyDownload());
+}
+
+TEST_F(OHOSMediaPlayerBridgeTests, ShouldUseProxyDownload_003) {
+  bridge->SetMediaProxyEnabled(true);
+  bridge->SetNativeWindowSurface(5);
+  EXPECT_TRUE(bridge->ShouldUseProxyDownload());
+}
+
+// NotifyProxyTaintChanged: both client branches of L128-134.
+TEST_F(OHOSMediaPlayerBridgeTests, NotifyProxyTaintChanged_WithClient) {
+  auto client = std::make_unique<MockClientHls>();
+  EXPECT_CALL(*client, OnProxyDownloadTaintChanged(true)).Times(1);
+  EXPECT_CALL(*client, OnProxyDownloadTaintChanged(false)).Times(1);
+  bridge->client_ = client.get();
+  bridge->NotifyProxyTaintChanged(true);
+  bridge->NotifyProxyTaintChanged(false);
+}
+
+TEST_F(OHOSMediaPlayerBridgeTests, NotifyProxyTaintChanged_NullClient) {
+  bridge->client_ = nullptr;
+  bridge->NotifyProxyTaintChanged(true);  // no crash, warning path
+  SUCCEED();
+}
+
+// CreateProxyDownloadManager: with and without a client (L117-126).
+TEST_F(OHOSMediaPlayerBridgeTests, CreateProxyDownloadManager_WithClient) {
+  bridge->task_runner_ = base::SingleThreadTaskRunner::GetCurrentDefault();
+  auto client = std::make_unique<MockClientHls>();
+  EXPECT_CALL(*client, GetURLLoaderFactory())
+      .WillOnce(Return(scoped_refptr<network::SharedURLLoaderFactory>()));
+  EXPECT_CALL(*client, GetDevToolsNetworkEventSink()).WillOnce(Return(nullptr));
+  bridge->client_ = client.get();
+  bridge->CreateProxyDownloadManager();
+  EXPECT_NE(bridge->download_manager_, nullptr);
+}
+
+TEST_F(OHOSMediaPlayerBridgeTests, CreateProxyDownloadManager_NullClient) {
+  bridge->task_runner_ = base::SingleThreadTaskRunner::GetCurrentDefault();
+  bridge->client_ = nullptr;
+  bridge->CreateProxyDownloadManager();
+  EXPECT_NE(bridge->download_manager_, nullptr);
+}
+
+// OnCookiesRetrieved deferred-prepare: proxy path taken (native_window_id_
+// valid + proxy enabled) but both SetMediaSourceHeaderForHls and SetSource
+// fail -> "SetPlayerSourceHeader error" early return, download manager created.
+TEST_F(OHOSMediaPlayerBridgeTests, OnCookiesRetrieved_ProxyPath_AllFail) {
+  std::string cookies = "test";
+  auto mock_resource_getter_ = new MockMediaResourceGetter();
+  EXPECT_CALL(*mock_resource_getter_, GetAuthCredentials(_, _)).Times(1);
+  auto client = std::make_unique<MockClientHls>();
+  EXPECT_CALL(*client, GetMediaResourceGetter())
+      .WillRepeatedly(Return(mock_resource_getter_));
+  EXPECT_CALL(*client, GetURLLoaderFactory())
+      .WillOnce(Return(scoped_refptr<network::SharedURLLoaderFactory>()));
+  bridge->client_ = client.get();
+  bridge->task_runner_ = base::SingleThreadTaskRunner::GetCurrentDefault();
+  bridge->should_prepare_on_retrieved_cookies_ = true;
+  bridge->SetMediaProxyEnabled(true);
+  bridge->SetNativeWindowSurface(5);
+  auto mock = std::make_unique<MockPlayerAdapter>();
+  EXPECT_CALL(*mock, SetMediaSourceHeaderForHls(_, _, _)).WillOnce(Return(1));
+  // GURL::spec() adds a trailing slash: "http://example.com/". The matcher
+  // must match it, otherwise gmock's default return value 0 would make the
+  // bridge fall through to SetPlayerSurface -> GpuProcessHost::Get() which
+  // hard-crashes in the UT process.
+  EXPECT_CALL(*mock, SetSource(StrEq("http://example.com/")))
+      .WillOnce(Return(1));
+  bridge->player_ = std::move(mock);
+  testing::internal::CaptureStderr();
+  bridge->OnCookiesRetrieved(cookies);
+  std::string log_output = testing::internal::GetCapturedStderr();
+  ASSERT_NE(log_output.find("SetPlayerSourceHeader error:ret="),
+            std::string::npos);
+  EXPECT_NE(bridge->download_manager_, nullptr);
+  delete mock_resource_getter_;
+  mock_resource_getter_ = nullptr;
+}
+
+// NOTE: the proxy-path success branches (SetMediaSourceHeaderForHls OK or the
+// SetSource fallback OK) always fall through to SetPlayerSurface(), whose
+// GpuProcessHost::Get() call hard-crashes in the UT process (no browser
+// scaffolding). These branches are therefore not coverable here; see the UT
+// report for details.
+
+// Prepare: proxy path (non-file URL, proxy enabled, window id set) creates the
+// download manager and calls SetMediaSourceHeaderForHls on the real adapter.
+TEST_F(OHOSMediaPlayerBridgeTests, Prepare_ProxyDownloadPath) {
+  bridge->player_ = nullptr;
+  bridge->task_runner_ = base::SingleThreadTaskRunner::GetCurrentDefault();
+  MockGURL url;
+  bridge->url_ = url;
+  EXPECT_CALL(url, SchemeIsBlob()).WillRepeatedly(Return(false));
+  EXPECT_CALL(url, SchemeIsFile()).WillRepeatedly(Return(false));
+  bridge->pending_retrieve_cookies_ = false;
+  bridge->SetMediaProxyEnabled(true);
+  bridge->SetNativeWindowSurface(5);
+  bridge->Prepare();
+  task_environment_.RunUntilIdle();
+  EXPECT_TRUE(bridge->player_);
+  EXPECT_NE(bridge->download_manager_, nullptr);
+  EXPECT_FALSE(bridge->should_prepare_on_retrieved_cookies_);
+}
+
+// OnSurfaceIdForSurface: player_ null -> early return (L316-319).
+TEST_F(OHOSMediaPlayerBridgeTests, OnSurfaceIdForSurface_PlayerNull) {
+  bridge->player_ = nullptr;
+  testing::internal::CaptureStderr();
+  bridge->OnSurfaceIdForSurface("12345");
+  std::string log_output = testing::internal::GetCapturedStderr();
+  ASSERT_NE(log_output.find("OnSurfaceIdForSurface: player is null"),
+            std::string::npos);
+}
+
+// OnSurfaceIdForSurface: surface id string is not a number -> parse failure
+// (L324-327).
+TEST_F(OHOSMediaPlayerBridgeTests, OnSurfaceIdForSurface_InvalidString) {
+  auto mock = std::make_unique<MockPlayerAdapter>();
+  EXPECT_CALL(*mock, SetVideoSurfaceNew(_)).Times(0);
+  EXPECT_CALL(*mock, PrepareAsync()).Times(0);
+  bridge->player_ = std::move(mock);
+  testing::internal::CaptureStderr();
+  bridge->OnSurfaceIdForSurface("not-a-number");
+  std::string log_output = testing::internal::GetCapturedStderr();
+  ASSERT_NE(log_output.find("invalid surface_id_string"), std::string::npos);
+}
+
+// OnSurfaceIdForSurface: numeric but bogus surface id -> native window
+// creation fails in the unit-test environment (L330-335).
+TEST_F(OHOSMediaPlayerBridgeTests, OnSurfaceIdForSurface_CreateWindowFails) {
+  auto mock = std::make_unique<MockPlayerAdapter>();
+  EXPECT_CALL(*mock, SetVideoSurfaceNew(_)).Times(0);
+  EXPECT_CALL(*mock, PrepareAsync()).Times(0);
+  bridge->player_ = std::move(mock);
+  testing::internal::CaptureStderr();
+  bridge->OnSurfaceIdForSurface("999999999");
+  std::string log_output = testing::internal::GetCapturedStderr();
+  ASSERT_NE(log_output.find("CreateNativeWindowFromSurfaceId failed"),
+            std::string::npos);
+}
+
+// NOTE: SetPlayerSurface's GpuProcessHost::Get() branch (valid window id,
+// valid player) cannot be exercised in the UT process: with no browser
+// scaffolding the call hard-crashes before any log is emitted. Covered
+// branches here: player null (SetPlayerSurface_004) and invalid window id
+// (SetPlayerSurface_003).

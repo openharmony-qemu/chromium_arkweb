@@ -1353,6 +1353,7 @@ TEST_F(OHOSMediaDrmBridgeTest, SetOHOSMediaCryptoAndLicenseReadyCB004) {
 TEST_F(OHOSMediaDrmBridgeTest, OnMediaLicenseReady001) {
   ASSERT_FALSE(is_run_);
   bool success = true;
+  media_drm_bridge_->ohos_media_key_session_ = reinterpret_cast<void*>(0x1234);
   media_drm_bridge_->media_crypto_and_license_ready_cb_ = base::BindOnce(
       &OHOSMediaDrmBridgeTest::OnMediaCryptoReady, weak_factory_.GetSafeRef());
   media_drm_bridge_->OnMediaLicenseReady(success);
@@ -1592,5 +1593,279 @@ TEST_F(OHOSMediaDrmBridgeTest, CreateSessionAndGenerateRequest008) {
   media_drm_bridge_->CreateSessionAndGenerateRequest(
       session_type, init_data_type, init_data, std::move(mock_promise));
   media_drm_bridge_.reset();
+}
+
+// ---- Phase 2 — additional branch coverage ----
+
+// Full mock of the DrmAdapter interface so adapter-return-value branches can
+// be driven deterministically (the real adapter created by OhosAdapterHelper
+// is a black box in the unit-test environment).
+class MockDrmAdapter : public OHOS::NWeb::DrmAdapter {
+ public:
+  MOCK_METHOD(bool, IsSupported, (const std::string& name), (override));
+  MOCK_METHOD(bool,
+              IsSupported2,
+              (const std::string& name, const std::string& mimeType),
+              (override));
+  MOCK_METHOD(bool,
+              IsSupported3,
+              (const std::string& name,
+               const std::string& mimeType,
+               int32_t level),
+              (override));
+  MOCK_METHOD(std::vector<uint8_t>,
+              GetUUID,
+              (const std::string& name),
+              (override));
+  MOCK_METHOD(void, StorageProvisionedResult, (bool result), (override));
+  MOCK_METHOD(void,
+              StorageSaveInfoResult,
+              (bool result, int32_t type),
+              (override));
+  MOCK_METHOD(void,
+              StorageLoadInfoResult,
+              (const std::string& sessionId,
+               const std::vector<uint8_t>& keySetId,
+               const std::string& mimeType,
+               uint32_t keyType),
+              (override));
+  MOCK_METHOD(void,
+              StorageClearInfoResult,
+              (bool result, int32_t type),
+              (override));
+  MOCK_METHOD(int32_t, ReleaseMediaKeySystem, (), (override));
+  MOCK_METHOD(int32_t, ReleaseMediaKeySession, (), (override));
+  MOCK_METHOD(int32_t,
+              CreateKeySystem,
+              (const std::string& name,
+               const std::string& origin,
+               int32_t securityLevel),
+              (override));
+  MOCK_METHOD(int32_t,
+              SetConfigurationString,
+              (const std::string& configName, const std::string& value),
+              (override));
+  MOCK_METHOD(int32_t,
+              GetConfigurationString,
+              (const std::string& configName, char* value, int32_t valueLen),
+              (override));
+  MOCK_METHOD(int32_t,
+              SetConfigurationByteArray,
+              (const std::string& configName,
+               const uint8_t* value,
+               int32_t valueLen),
+              (override));
+  MOCK_METHOD(int32_t,
+              GetConfigurationByteArray,
+              (const std::string& configName,
+               uint8_t* value,
+               int32_t* valueLen),
+              (override));
+  MOCK_METHOD(int32_t,
+              GetMaxContentProtectionLevel,
+              (int32_t & level),
+              (override));
+  MOCK_METHOD(int32_t,
+              ProcessKeySystemResponse,
+              (const std::string& response, bool isResponseReceived),
+              (override));
+  MOCK_METHOD(int32_t,
+              GetCertificateStatus,
+              (int32_t & certStatus),
+              (override));
+  MOCK_METHOD(int32_t,
+              RegistDrmCallback,
+              (std::shared_ptr<OHOS::NWeb::DrmCallbackAdapter> callbackAdapter),
+              (override));
+  MOCK_METHOD(int32_t,
+              UpdateSession,
+              (uint32_t promiseId,
+               const std::string& sessionId,
+               std::vector<uint8_t> response),
+              (override));
+  MOCK_METHOD(int32_t,
+              CloseSession,
+              (uint32_t promiseId, const std::string& sessionId),
+              (override));
+  MOCK_METHOD(int32_t,
+              RemoveSession,
+              (uint32_t promiseId, const std::string& sessionId),
+              (override));
+  MOCK_METHOD(int32_t,
+              LoadSession,
+              (uint32_t promiseId, const std::string& sessionId),
+              (override));
+  MOCK_METHOD(int32_t, ClearMediaKeys, (), (override));
+  MOCK_METHOD(int32_t, GetSecurityLevel, (), (override));
+  MOCK_METHOD(int32_t,
+              RequireSecureDecoderModule,
+              (const std::string& mimeType, bool& status),
+              (override));
+  MOCK_METHOD(int32_t,
+              GenerateMediaKeyRequest,
+              (const std::string& sessionId,
+               int32_t type,
+               int32_t initDataLen,
+               const std::vector<uint8_t>& initData,
+               const std::string& mimeType,
+               uint32_t promiseId),
+              (override));
+};
+
+// GetMessageType: MEDIA_KEY_REQUEST_TYPE_NONE (4) and _UPDATE (5) both hit the
+// default arm and map to LICENSE_REQUEST.
+TEST_F(OHOSMediaDrmBridgeTest, OnSessionMessage005) {
+  std::string sessionId = "sessionId";
+  int32_t type = 4;
+  std::vector<uint8_t> message = {0x01};
+  media_drm_bridge_->session_message_cb_ = base::BindRepeating(
+      [](const std::string& session_id, CdmMessageType message_type,
+         const std::vector<uint8_t>& message) {});
+  ASSERT_NO_FATAL_FAILURE(
+      media_drm_bridge_->OnSessionMessage(sessionId, type, message));
+  media_drm_bridge_.reset();
+}
+
+TEST_F(OHOSMediaDrmBridgeTest, OnSessionMessage006) {
+  std::string sessionId = "sessionId";
+  int32_t type = 5;
+  std::vector<uint8_t> message = {0x01};
+  media_drm_bridge_->session_message_cb_ = base::BindRepeating(
+      [](const std::string& session_id, CdmMessageType message_type,
+         const std::vector<uint8_t>& message) {});
+  ASSERT_NO_FATAL_FAILURE(
+      media_drm_bridge_->OnSessionMessage(sessionId, type, message));
+  media_drm_bridge_.reset();
+}
+
+// OnSessionKeysChange: status > KEY_STATUS_USABLE_IN_FUTURE is skipped
+// (invalid key status continue branch).
+TEST_F(OHOSMediaDrmBridgeTest, OnSessionKeysChange005) {
+  std::string session_id = "session_id";
+  std::vector<std::string> keyIdArray = {"00", "11"};
+  std::vector<uint32_t> statusArray = {6, 42};
+  size_t reported_keys = 1;  // sentinel
+  size_t* keys_out = &reported_keys;
+  media_drm_bridge_->session_keys_change_cb_ = base::BindRepeating(
+      [](size_t* keys_out, const std::string& session_id,
+         bool has_additional_usable_key,
+         CdmKeysInfo keys_info) { *keys_out = keys_info.size(); },
+      keys_out);
+  auto* runner = static_cast<base::TestSimpleTaskRunner*>(
+      media_drm_bridge_->task_runner_.get());
+  ASSERT_NO_FATAL_FAILURE(media_drm_bridge_->OnSessionKeysChange(
+      session_id, keyIdArray, statusArray, false, false));
+  runner->RunPendingTasks();
+  EXPECT_EQ(reported_keys, 0u);
+}
+
+// SetServerCertificate: adapter returns success -> promise resolves.
+TEST_F(OHOSMediaDrmBridgeTest, SetServerCertificate_MockResolve) {
+  auto mock_adapter = std::make_unique<testing::NiceMock<MockDrmAdapter>>();
+  EXPECT_CALL(*mock_adapter,
+              SetConfigurationByteArray(testing::_, testing::_, testing::_))
+      .WillOnce(testing::Return(0));
+  testing::NiceMock<MockDrmAdapter>* adapter_ptr = mock_adapter.get();
+  media_drm_bridge_->ohos_drm_adapter_ = std::move(mock_adapter);
+  std::unique_ptr<MockSimpleCdmPromise> mock_promise =
+      std::make_unique<MockSimpleCdmPromise>();
+  EXPECT_CALL(*mock_promise, resolve()).Times(1);
+  std::vector<uint8_t> certificate = {0x00, 0x01, 0x02, 0x03};
+  media_drm_bridge_->SetServerCertificate(certificate, std::move(mock_promise));
+  ASSERT_NE(adapter_ptr, nullptr);
+  media_drm_bridge_.reset();
+}
+
+// GetSecurityLevel: adapter reports an in-range level (L1) -> mapped.
+TEST_F(OHOSMediaDrmBridgeTest, GetSecurityLevel_MockLevel1) {
+  auto mock_adapter = std::make_unique<testing::NiceMock<MockDrmAdapter>>();
+  EXPECT_CALL(*mock_adapter, GetSecurityLevel()).WillOnce(testing::Return(1));
+  media_drm_bridge_->ohos_drm_adapter_ = std::move(mock_adapter);
+  EXPECT_EQ(media_drm_bridge_->GetSecurityLevel(),
+            OHOSMediaDrmBridge::SecurityLevel::SECURITY_LEVEL_1);
+  media_drm_bridge_.reset();
+}
+
+// GetSecurityLevel: adapter reports an out-of-range level -> DEFAULT kept.
+TEST_F(OHOSMediaDrmBridgeTest, GetSecurityLevel_MockOutOfRange) {
+  auto mock_adapter = std::make_unique<testing::NiceMock<MockDrmAdapter>>();
+  EXPECT_CALL(*mock_adapter, GetSecurityLevel()).WillOnce(testing::Return(99));
+  media_drm_bridge_->ohos_drm_adapter_ = std::move(mock_adapter);
+  EXPECT_EQ(media_drm_bridge_->GetSecurityLevel(),
+            OHOSMediaDrmBridge::SecurityLevel::SECURITY_LEVEL_DEFAULT);
+  media_drm_bridge_.reset();
+}
+
+#if BUILDFLAG(ARKWEB_ENABLE_WISEPLAY)
+// IsSecureCodecRequired: Wiseplay UUID + adapter security level L1 -> true;
+// also covers the Wiseplay arm of the uuid equality chain.
+TEST_F(OHOSMediaDrmBridgeTest, IsSecureCodecRequired_Wiseplay) {
+  auto mock_adapter = std::make_unique<testing::NiceMock<MockDrmAdapter>>();
+  EXPECT_CALL(*mock_adapter, GetSecurityLevel())
+      .WillRepeatedly(testing::Return(1));
+  media_drm_bridge_->ohos_drm_adapter_ = std::move(mock_adapter);
+  media_drm_bridge_->scheme_uuid_ =
+      std::vector<uint8_t>(std::begin(kWiseplayUuid), std::end(kWiseplayUuid));
+  EXPECT_TRUE(media_drm_bridge_->IsSecureCodecRequired());
+  media_drm_bridge_.reset();
+}
+#endif
+
+// IsSecureCodecRequired: non-Widevine/non-Wiseplay UUID -> final false.
+TEST_F(OHOSMediaDrmBridgeTest, IsSecureCodecRequired_UnknownUuid) {
+  media_drm_bridge_->scheme_uuid_ = {0x10, 0x31};
+  EXPECT_FALSE(media_drm_bridge_->IsSecureCodecRequired());
+}
+
+// CreateSessionAndGenerateRequest: unsupported session type hits the
+// ConvertCdmSessionType default arm (warning + ONLINE) and no adapter call.
+TEST_F(OHOSMediaDrmBridgeTest, CreateSessionAndGenerateRequest_UnknownSession) {
+  media::EmeInitDataType init_data_type = media::EmeInitDataType::WEBM;
+  std::vector<uint8_t> init_data = {0x00, 0x01, 0x02, 0x03};
+  CdmSessionType session_type = static_cast<CdmSessionType>(42);
+  std::unique_ptr<MockNewSessionCdmPromise> mock_promise =
+      std::make_unique<MockNewSessionCdmPromise>();
+  SetMediaDrmBridgeClient(nullptr);
+  media_drm_bridge_->ohos_drm_adapter_ = nullptr;
+  media_drm_bridge_->CreateSessionAndGenerateRequest(
+      session_type, init_data_type, init_data, std::move(mock_promise));
+  ASSERT_EQ(media_drm_bridge_->ohos_drm_adapter_, nullptr);
+  media_drm_bridge_.reset();
+}
+
+// OnStorageLoadInfoResult: key_type outside the MediaDrmKeyType enum hits the
+// ConvertMediaDrmKeyType default arm (warning + ONLINE) — driven through a
+// mock adapter so no real DRM stack is touched.
+TEST_F(OHOSMediaDrmBridgeTest, OnStorageLoadInfoResult_DefaultKeyType) {
+  auto mock_adapter = std::make_unique<testing::NiceMock<MockDrmAdapter>>();
+  EXPECT_CALL(*mock_adapter, StorageLoadInfoResult(testing::_, testing::_,
+                                                   testing::_, testing::_))
+      .Times(1);
+  media_drm_bridge_->ohos_drm_adapter_ = std::move(mock_adapter);
+  std::vector<uint8_t> ket_set_id = {1};
+  ASSERT_NO_FATAL_FAILURE(media_drm_bridge_->OnStorageLoadInfoResult(
+      "session_id", ket_set_id, "mime_type", 42));
+  media_drm_bridge_.reset();
+}
+
+// OnSessionKeysChange: has_additional_usable_key true also posts
+// OnHasAdditionalUsableKey; both keys converted (USABLE / USABLE_IN_FUTURE).
+TEST_F(OHOSMediaDrmBridgeTest, OnSessionKeysChange006) {
+  std::string session_id = "session_id";
+  std::vector<std::string> keyIdArray = {"de", "ad"};
+  std::vector<uint32_t> statusArray = {0, 5};
+  size_t reported_keys = 0;
+  size_t* keys_out = &reported_keys;
+  media_drm_bridge_->session_keys_change_cb_ = base::BindRepeating(
+      [](size_t* keys_out, const std::string& session_id,
+         bool has_additional_usable_key,
+         CdmKeysInfo keys_info) { *keys_out = keys_info.size(); },
+      keys_out);
+  auto* runner = static_cast<base::TestSimpleTaskRunner*>(
+      media_drm_bridge_->task_runner_.get());
+  ASSERT_NO_FATAL_FAILURE(media_drm_bridge_->OnSessionKeysChange(
+      session_id, keyIdArray, statusArray, true, false));
+  runner->RunPendingTasks();
+  EXPECT_EQ(reported_keys, 2u);
 }
 }  // namespace media
