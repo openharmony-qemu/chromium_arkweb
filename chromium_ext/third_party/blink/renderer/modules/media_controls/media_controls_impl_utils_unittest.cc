@@ -502,4 +502,132 @@ TEST_F(MediaControlsImplUtilsTest, OnExitedFullscreen_RespectsShouldShowTitle) {
   EXPECT_FALSE(mediaControlsImplUtils_.media_controls_impl_->classList().contains(AtomicString("fullscreen")));
 }
 
+TEST_F(MediaControlsImplUtilsTest, OnEnteredFullscreen_CachesShouldShowTitle_RemovedToken) {
+  MediaControlsImplUtils mediaControlsImplUtils_ = MediaControlsImplUtils(media_controls_.Get(), GetMediaElement());
+  GetMediaElement().ControlsListInternal()->Add(keywords::kNofullscreentitle);
+  GetMediaElement().ControlsListInternal()->Remove(keywords::kNofullscreentitle);
+  mediaControlsImplUtils_.media_controls_impl_->entered_fullscreen_panel_ =
+      MakeGarbageCollected<MediaControlEnteredFullscreenPanelElement>(*mediaControlsImplUtils_.media_controls_impl_);
+  mediaControlsImplUtils_.media_controls_impl_->entered_fullscreen_title_display_ =
+      MakeGarbageCollected<MediaControlEnteredFullscreenTitleDisplayElement>(*media_controls_);
+  mediaControlsImplUtils_.OnEnteredFullscreenSetIswanted();
+  EXPECT_TRUE(mediaControlsImplUtils_.should_show_title_);
+}
+
+TEST_F(MediaControlsImplUtilsTest, PopulatePanelExtWithScrubbingPanel) {
+  MediaControlsImplUtils mediaControlsImplUtils_ = MediaControlsImplUtils(media_controls_.Get(), GetMediaElement());
+  mediaControlsImplUtils_.media_controls_impl_->scrubbing_panel_ =
+      MakeGarbageCollected<MediaControlScrubbingPanelElement>(*mediaControlsImplUtils_.media_controls_impl_);
+  mediaControlsImplUtils_.PopulatePanelExt();
+  EXPECT_TRUE(mediaControlsImplUtils_.media_controls_impl_->panel_->hasChildren());
+}
+
+TEST_F(MediaControlsImplUtilsTest, ShouldShowPlaybackSpeedButton_MediaStream) {
+  // ShouldShowPlaybackSpeedButton is not declared in headers (external linkage
+  // only); declare it locally like the ShouldShowPlaybackSpeedButton test above.
+  bool ShouldShowPlaybackSpeedButton(HTMLMediaElement& media_element);
+  // MediaStream load type: hidden regardless of other conditions.
+  MediaStreamComponentVector dummy_components;
+  auto* media_stream_descriptor = MakeGarbageCollected<MediaStreamDescriptor>(dummy_components, dummy_components);
+  GetMediaElement().src_object_stream_descriptor_ = media_stream_descriptor;
+  bool ret = ShouldShowPlaybackSpeedButton(GetMediaElement());
+  EXPECT_FALSE(ret);
+}
+
+TEST_F(MediaControlsImplUtilsTest, ShouldShowPlaybackSpeedButton_ControlsListUserWantsVisible) {
+  // ShouldShowPlaybackSpeedButton is not declared in headers (external linkage
+  // only); declare it locally like the ShouldShowPlaybackSpeedButton test above.
+  bool ShouldShowPlaybackSpeedButton(HTMLMediaElement& media_element);
+  // controlsList noplaybackrate but UserWantsControlsVisible -> still shown.
+  // user_wants_controls_visible_ is layout-computed in production; set it
+  // directly via the public setter to make the state deterministic in UT.
+  GetMediaElement().SetUserWantsControlsVisible(true);
+  GetMediaElement().ControlsListInternal()->Add(keywords::kNoplaybackrate);
+  bool ret = ShouldShowPlaybackSpeedButton(GetMediaElement());
+  EXPECT_TRUE(ret);
+}
+
+TEST_F(MediaControlsImplUtilsTest, UpdateCSSClassFromStateEnablePlaybackSpeedButton_AlreadyDisabled) {
+  MediaControlsImplUtils mediaControlsImplUtils_ = MediaControlsImplUtils(media_controls_.Get(), GetMediaElement());
+  GetMediaElement().GetDocument().GetSettings()->SetCustomMediaPlayerEnabled(true);
+  media_controls_->playback_speed_button_->setAttribute(html_names::kDisabledAttr, AtomicString(""));
+  // Already disabled: the enable path must not run (returns false).
+  bool ret = mediaControlsImplUtils_.UpdateCSSClassFromStateEnablePlaybackSpeedButton();
+  EXPECT_FALSE(ret);
+}
+
+TEST_F(MediaControlsImplUtilsTest, UpdateCSSClassFromStateDisablePlaybackSpeedButton_NotDisabled) {
+  MediaControlsImplUtils mediaControlsImplUtils_ = MediaControlsImplUtils(media_controls_.Get(), GetMediaElement());
+  GetMediaElement().GetDocument().GetSettings()->SetCustomMediaPlayerEnabled(true);
+  // Not disabled yet: disable path returns false (nothing to remove).
+  bool ret = mediaControlsImplUtils_.UpdateCSSClassFromStateDisablePlaybackSpeedButton();
+  EXPECT_FALSE(ret);
+}
+
+TEST_F(MediaControlsImplUtilsTest, GetSizingClassHM_NullImpl) {
+  MediaControlsImplUtils mediaControlsImplUtils_ = MediaControlsImplUtils(media_controls_.Get(), GetMediaElement());
+  mediaControlsImplUtils_.media_controls_impl_ = nullptr;
+  EXPECT_EQ(mediaControlsImplUtils_.GetSizingClassHM(), MediaControlsSizingClass::kLarge);
+}
+
+TEST_F(MediaControlsImplUtilsTest, MakeTransparentImmediately_Nominal) {
+  MediaControlsImplUtils mediaControlsImplUtils_ = MediaControlsImplUtils(media_controls_.Get(), GetMediaElement());
+  GetMediaElement().GetDocument().GetSettings()->SetCustomMediaPlayerEnabled(true);
+  mediaControlsImplUtils_.MakeTransparentImmediately();
+  EXPECT_FALSE(media_controls_->panel_->IsWanted());
+}
+
+TEST_F(MediaControlsImplUtilsTest, OnDurationChangeExt_CustomPlayerTogglesButton) {
+  MediaControlsImplUtils mediaControlsImplUtils_ = MediaControlsImplUtils(media_controls_.Get(), GetMediaElement());
+  GetMediaElement().GetDocument().GetSettings()->SetCustomMediaPlayerEnabled(false);
+  media_controls_->playback_speed_button_->SetIsWanted(false);
+  mediaControlsImplUtils_.OnDurationChangeExt();
+  EXPECT_FALSE(media_controls_->playback_speed_button_->IsWanted());
+}
+
+TEST_F(MediaControlsImplUtilsTest, OnEnteredFullscreenSetIswanted_NoTitlePanel) {
+  MediaControlsImplUtils mediaControlsImplUtils_ = MediaControlsImplUtils(media_controls_.Get(), GetMediaElement());
+  mediaControlsImplUtils_.media_controls_impl_->entered_fullscreen_panel_ = nullptr;
+  mediaControlsImplUtils_.OnEnteredFullscreenSetIswanted();
+  EXPECT_TRUE(mediaControlsImplUtils_.should_show_title_);
+}
+
+TEST_F(MediaControlsImplUtilsTest, OnExitedFullscreenSetIswanted_NullPanelResetsTitle) {
+  MediaControlsImplUtils mediaControlsImplUtils_ = MediaControlsImplUtils(media_controls_.Get(), GetMediaElement());
+  mediaControlsImplUtils_.media_controls_impl_->entered_fullscreen_panel_ = nullptr;
+  mediaControlsImplUtils_.OnExitedFullscreenSetIswanted();
+  EXPECT_TRUE(mediaControlsImplUtils_.should_show_title_);
+}
+
+TEST_F(MediaControlsImplUtilsTest, BeginScrubbingStopTimer_ResetsPendingFlagOnly) {
+  MediaControlsImplUtils mediaControlsImplUtils_ = MediaControlsImplUtils(media_controls_.Get(), GetMediaElement());
+  mediaControlsImplUtils_.media_controls_impl_->is_begin_scrubbing = false;
+  mediaControlsImplUtils_.BeginScrubbingStopTimer();
+  EXPECT_TRUE(media_controls_->is_begin_scrubbing);
+  EXPECT_FALSE(media_controls_->scrubbing_timer_.IsActive());
+}
+
+TEST_F(MediaControlsImplUtilsTest, UpdateSizingCSSClassExt_LargeExclusive) {
+  MediaControlsImplUtils mediaControlsImplUtils_ = MediaControlsImplUtils(media_controls_.Get(), GetMediaElement());
+  mediaControlsImplUtils_.media_controls_impl_->size_.set_width(960);
+  mediaControlsImplUtils_.UpdateSizingCSSClassExt();
+  EXPECT_TRUE(mediaControlsImplUtils_.media_controls_impl_->classList().contains(AtomicString("sizing-large")));
+  EXPECT_FALSE(mediaControlsImplUtils_.media_controls_impl_->classList().contains(AtomicString("sizing-small")));
+  EXPECT_FALSE(mediaControlsImplUtils_.media_controls_impl_->classList().contains(AtomicString("sizing-medium")));
+}
+
+TEST_F(MediaControlsImplUtilsTest, Trace_ExtSmoke) {
+  MediaControlsImplUtils mediaControlsImplUtils_ = MediaControlsImplUtils(media_controls_.Get(), GetMediaElement());
+  mediaControlsImplUtils_.media_controls_impl_->entered_fullscreen_panel_ =
+      MakeGarbageCollected<MediaControlEnteredFullscreenPanelElement>(*mediaControlsImplUtils_.media_controls_impl_);
+  mediaControlsImplUtils_.media_controls_impl_->entered_fullscreen_title_display_ =
+      MakeGarbageCollected<MediaControlEnteredFullscreenTitleDisplayElement>(*media_controls_);
+  mediaControlsImplUtils_.media_controls_impl_->scrubbing_panel_ =
+      MakeGarbageCollected<MediaControlScrubbingPanelElement>(*mediaControlsImplUtils_.media_controls_impl_);
+  // Trace must be callable without crash on a live tree (garbage collector
+  // visits the members).
+  ThreadState::Current()->CollectAllGarbageForTesting();
+  SUCCEED();
+}
+
 }  // namespace blink
