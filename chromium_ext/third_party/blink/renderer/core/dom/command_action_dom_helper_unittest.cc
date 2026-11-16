@@ -1697,6 +1697,175 @@ TEST_F(CommandActionDOMHelperTest,
   EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
 }
 
+TEST_F(CommandActionDOMHelperTest,
+       ExecuteFocus_ContentEditableSuppressRestoresAttribute) {
+  // The element declares contenteditable itself, so the original attribute
+  // value must be restored after focus.
+  SetBodyContent("<div id='editor' contenteditable='true'>hello</div>");
+  auto* const el = GetDocument().getElementById(AtomicString("editor"));
+  ASSERT_NE(nullptr, el);
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteFocus(
+      &GetDocument(), "//div[@id='editor']", true);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+  EXPECT_EQ(GetDocument().FocusedElement(), el);
+  EXPECT_TRUE(el->hasAttribute(html_names::kContenteditableAttr));
+  EXPECT_EQ(el->getAttribute(html_names::kContenteditableAttr), "true");
+  EXPECT_FALSE(el->hasAttribute(html_names::kTabindexAttr));
+}
+
+TEST_F(CommandActionDOMHelperTest,
+       ExecuteFocus_ContentEditableSuppressInheritedAttribute) {
+  // The element inherits editability from its parent and has no
+  // contenteditable attribute of its own, so the temporary attribute must be
+  // removed afterwards.
+  SetBodyContent(
+      "<div contenteditable='true'><span id='editor'>hello</span></div>");
+  auto* const el = GetDocument().getElementById(AtomicString("editor"));
+  ASSERT_NE(nullptr, el);
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteFocus(
+      &GetDocument(), "//span[@id='editor']", true);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+  EXPECT_FALSE(el->hasAttribute(html_names::kContenteditableAttr));
+  EXPECT_FALSE(el->hasAttribute(html_names::kTabindexAttr));
+}
+
+TEST_F(CommandActionDOMHelperTest, ExecuteFocus_AnchorNoSuppressClicks) {
+  SetBodyContent("<a id='link' href='#target'>link</a>");
+  auto* const link = GetDocument().getElementById(AtomicString("link"));
+  ASSERT_NE(nullptr, link);
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteFocus(
+      &GetDocument(), "//a[@id='link']", false);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+}
+
+TEST_F(CommandActionDOMHelperTest, ExecuteFocus_TabindexNoSuppressClicks) {
+  SetBodyContent("<div id='box' tabindex='0'>box</div>");
+  auto* const box = GetDocument().getElementById(AtomicString("box"));
+  ASSERT_NE(nullptr, box);
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteFocus(
+      &GetDocument(), "//div[@id='box']", false);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+  EXPECT_EQ(GetDocument().FocusedElement(), box);
+}
+
+TEST_F(CommandActionDOMHelperTest,
+       ExecuteInputSetCursor_ContentEditableOffsetBeyondText) {
+  SetBodyContent("<div id='editor' contenteditable='true'>abc</div>");
+  auto* const el = GetDocument().getElementById(AtomicString("editor"));
+  ASSERT_NE(nullptr, el);
+  GetDocument().SetFocusedElement(el, FocusParams(SelectionBehaviorOnFocus::kNone,
+                                                  mojom::blink::FocusType::kNone,
+                                                  nullptr));
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteInputSetCursor(
+      &GetDocument(), 100);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+}
+
+TEST_F(CommandActionDOMHelperTest,
+       ExecuteInputSetCursor_ContentEditableSkipsCommentNode) {
+  SetBodyContent(
+      "<div id='editor' contenteditable='true'>ab<!--c-->cd</div>");
+  auto* const el = GetDocument().getElementById(AtomicString("editor"));
+  ASSERT_NE(nullptr, el);
+  GetDocument().SetFocusedElement(el, FocusParams(SelectionBehaviorOnFocus::kNone,
+                                                  mojom::blink::FocusType::kNone,
+                                                  nullptr));
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteInputSetCursor(
+      &GetDocument(), 100);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+}
+
+TEST_F(CommandActionDOMHelperTest, ExecuteFocus_InputSuppressNotReadonly) {
+  SetBodyContent("<input id='field' value='hello'>");
+  auto* const input = GetDocument().getElementById(AtomicString("field"));
+  ASSERT_NE(nullptr, input);
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteFocus(
+      &GetDocument(), "//input[@id='field']", true);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+  EXPECT_EQ(GetDocument().FocusedElement(), input);
+  EXPECT_FALSE(input->hasAttribute(html_names::kReadonlyAttr));
+}
+
+TEST_F(CommandActionDOMHelperTest, ExecuteFocus_InputSuppressReadonly) {
+  SetBodyContent("<input id='field' value='hello' readonly>");
+  auto* const input = GetDocument().getElementById(AtomicString("field"));
+  ASSERT_NE(nullptr, input);
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteFocus(
+      &GetDocument(), "//input[@id='field']", true);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+  EXPECT_EQ(GetDocument().FocusedElement(), input);
+  EXPECT_TRUE(input->hasAttribute(html_names::kReadonlyAttr));
+}
+
+TEST_F(CommandActionDOMHelperTest, ExecuteFocus_TextareaSuppressNotReadonly) {
+  SetBodyContent("<textarea id='field'>hello</textarea>");
+  auto* const textarea = GetDocument().getElementById(AtomicString("field"));
+  ASSERT_NE(nullptr, textarea);
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteFocus(
+      &GetDocument(), "//textarea[@id='field']", true);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+  EXPECT_EQ(GetDocument().FocusedElement(), textarea);
+  EXPECT_FALSE(textarea->hasAttribute(html_names::kReadonlyAttr));
+}
+
+TEST_F(CommandActionDOMHelperTest,
+       ExecuteFocus_ContentEditableSuppressWithExistingTabindex) {
+  // The element already has a tabindex, so the original value must be
+  // restored instead of removed.
+  SetBodyContent(
+      "<div id='editor' contenteditable='true' tabindex='3'>hello</div>");
+  auto* const el = GetDocument().getElementById(AtomicString("editor"));
+  ASSERT_NE(nullptr, el);
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteFocus(
+      &GetDocument(), "//div[@id='editor']", true);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+  EXPECT_EQ(GetDocument().FocusedElement(), el);
+  EXPECT_EQ(el->getAttribute(html_names::kTabindexAttr), "3");
+}
+
+TEST_F(CommandActionDOMHelperTest, ExecuteFocus_SelectNoSuppressClicks) {
+  SetBodyContent("<select id='sel'><option>a</option></select>");
+  auto* const select = GetDocument().getElementById(AtomicString("sel"));
+  ASSERT_NE(nullptr, select);
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteFocus(
+      &GetDocument(), "//select[@id='sel']", false);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+  EXPECT_EQ(GetDocument().FocusedElement(), select);
+}
+
+TEST_F(CommandActionDOMHelperTest, ExecuteFocus_InputNoSuppressFocuses) {
+  SetBodyContent("<input id='field' value='hello'>");
+  auto* const input = GetDocument().getElementById(AtomicString("field"));
+  ASSERT_NE(nullptr, input);
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteFocus(
+      &GetDocument(), "//input[@id='field']", false);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+  EXPECT_EQ(GetDocument().FocusedElement(), input);
+}
+
+TEST_F(CommandActionDOMHelperTest, ExecuteFocus_ContentEditablePlaintextOnly) {
+  SetBodyContent("<div id='editor' contenteditable='plaintext-only'>hello</div>");
+  auto* const el = GetDocument().getElementById(AtomicString("editor"));
+  ASSERT_NE(nullptr, el);
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteFocus(
+      &GetDocument(), "//div[@id='editor']", false);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+  EXPECT_EQ(GetDocument().FocusedElement(), el);
+}
+
 }  // namespace blink
 
 #endif  // BUILDFLAG(ARKWEB_INPUT_EVENTS)

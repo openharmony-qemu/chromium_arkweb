@@ -246,6 +246,31 @@ TEST_F(SelectionControllerForIncludeTest,
 
   EXPECT_TRUE(result);
 }
+
+// The hit-test node is disconnected after layout update: the
+// !inner_node->isConnected() branch returns false.
+TEST_F(SelectionControllerForIncludeTest,
+       ShowSelectionByLastLongPressHitTestResult_DisconnectedNode) {
+  SetHtmlInnerHTML(
+      R"HTML(<body><div id='selectable'>This is a sample text.</div></body>)HTML");
+  Node* node = GetDocument().getElementById(AtomicString("selectable"));
+  ASSERT_NE(node, nullptr);
+  GetDocument().UpdateStyleAndLayout(DocumentUpdateReason::kTest);
+  ASSERT_NE(node->GetLayoutObject(), nullptr);
+
+  HitTestResult hit_test_result;
+  hit_test_result.SetInnerNode(node);
+  SetLongPress(hit_test_result);
+
+  node->remove();
+  EXPECT_FALSE(node->isConnected());
+
+  bool result = GetFrame()
+                    .GetEventHandler()
+                    .GetSelectionController()
+                    .ShowSelectionByLastLongPressHitTestResult();
+  EXPECT_FALSE(result);
+}
 #endif
 
 TEST_F(SelectionControllerForIncludeTest, SelectClosestWordFromLiveLinkTest_1stIf) {

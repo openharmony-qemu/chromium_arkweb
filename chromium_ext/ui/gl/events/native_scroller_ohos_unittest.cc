@@ -138,6 +138,14 @@ TEST(NativeScrollerOhosTest, ConvertNativeScrollerDeviceSource) {
             NativeScrollerOhos::GestureDevice::kScrollbar);
 }
 
+// Branch coverage: default case (unknown device source falls back to
+// kUninitialized).
+TEST(NativeScrollerOhosTest, ConvertNativeScrollerDeviceSourceUnknown) {
+  EXPECT_EQ(ConvertNativeScrollerDeviceSource(
+                static_cast<blink::WebGestureDevice>(0xFF)),
+            NativeScrollerOhos::GestureDevice::kUninitialized);
+}
+
 TEST(NativeScrollerOhosTest, FlingTouchpadDevice) {
   auto scroller = std::make_unique<NativeScrollerOhos>();
   gfx::Vector2dF velocity(0, 5000);

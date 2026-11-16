@@ -317,4 +317,16 @@ TEST_F(FrameSelectionTest, GetSelectionMarkMaxLengthOverflowAfterSet) {
   EXPECT_TRUE(ext->GetSelectionMarkMaxLengthOverflow());
 }
 
+// ScrollRectToVisualIfClosestEdge: detached frame has no view, so the guard at
+// line 57 returns early.
+TEST_F(FrameSelectionTest, ScrollRectToVisualIfClosestEdgeDetachedFrame) {
+  SetBodyContent("<div id=sample>0123456789</div>");
+  UpdateAllLifecyclePhasesForTest();
+  GetFrame().Detach(FrameDetachType::kRemove);
+  ASSERT_EQ(nullptr, GetFrame().View());
+
+  Selection().AsFrameSelectionExt()->ScrollRectToVisualIfClosestEdge(
+      gfx::Point(5, 5));
+}
+
 }  // namespace blink
