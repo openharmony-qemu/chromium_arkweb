@@ -26,7 +26,7 @@ void PermissionsUpdater::SetOptionalPermissionState(
   } else {
     ExtensionPrefs::Get(browser_context_)
         ->AddRuntimeUserBlockedPermissions(extension.id(), permissions);
-    RevokeOptionalPermissions(extension, permissions, REMOVE_HARD,
+    RevokeOptionalPermissions(extension, permissions, RemoveType::kHard,
                               std::move(completion_callback));
   }
 }
