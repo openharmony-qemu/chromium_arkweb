@@ -21,6 +21,8 @@
 #include "third_party/blink/renderer/core/dom/events/event.h"
 #include "third_party/blink/renderer/core/events/mouse_event.h"
 #include "third_party/blink/renderer/core/events/touch_event.h"
+#include "third_party/blink/renderer/core/input/touch.h"
+#include "third_party/blink/renderer/core/input/touch_list.h"
 #include "third_party/blink/renderer/core/html/html_element.h"
 #include "third_party/blink/renderer/core/html/media/html_media_element.h"
 #include "third_party/blink/renderer/core/html/media/html_video_element.h"
@@ -437,6 +439,221 @@ TEST_F(RemotingButtonEventListenerTest, PlayPauseButtonUpdatesPlayingState) {
   EXPECT_NO_FATAL_FAILURE(listener_->Invoke(nullptr, click_event));
 
   EXPECT_NE(interstitial_->GetPlayingState(), initial_state);
+}
+
+TEST_F(RemotingButtonEventListenerTest, FullscreenToggleButton) {
+  // The standalone |interstitial_| is not attached and the video element's
+  // remoting_interstitial_ is still null; EnterFullscreen() forwards
+  // GetMediaRemotingInterstitial() (a deref of that member) into
+  // Fullscreen::RequestFullscreen, which would crash on the null element.
+  // Trigger the production lazy-creation path first so the interstitial is
+  // attached to the video's UA shadow root, and click through that instance.
+  video_element_->MediaRemotingStarted(WebString("TestDevice"));
+  auto* attached_interstitial = &video_element_->GetMediaRemotingInterstitial();
+  ASSERT_TRUE(attached_interstitial);
+
+  listener_ = MakeGarbageCollected<RemotingButtonEventListener>(
+      WeakMember<MediaRemotingInterstitial>(attached_interstitial),
+      RemotingButtonType::kFullscreenToggle);
+
+  Event* click_event = Event::Create(event_type_names::kClick);
+  EXPECT_NO_FATAL_FAILURE(listener_->Invoke(nullptr, click_event));
+}
+
+// HandleClick is private in RemotingButtonEventListener; the null-guard log
+// path is reached through the public Invoke() with a null interstitial.
+TEST_F(RemotingButtonEventListenerTest, HandleClickWithNullInterstitial) {
+  listener_ = MakeGarbageCollected<RemotingButtonEventListener>(
+      WeakMember<MediaRemotingInterstitial>(),
+      RemotingButtonType::kStopCasting);
+
+  Event* click_event = Event::Create(event_type_names::kClick);
+  testing::internal::CaptureStderr();
+  listener_->Invoke(nullptr, click_event);
+  std::string output = testing::internal::GetCapturedStderr();
+  EXPECT_NE(output.find("is nullptr"), std::string::npos);
+}
+
+// Real Touch-based dragging: covers HandleTouchStart/Move/End with actual
+// Touch/T objects, active touch id tracking, and percentage clamping.
+TEST_F(ProgressBarEventListenerFullCoverageTest, RealTouchDragSequence) {
+  auto* touch_event = TouchEvent::Create();
+  touch_event->SetType(event_type_names::kTouchstart);
+  TouchList* target_touches = TouchList::Create();
+  Touch* touch = Touch::Create(&GetFrame(), progress_bar_.Get(), 7,
+                               gfx::PointF(50, 50), gfx::PointF(50, 50),
+                               gfx::SizeF(10, 10), 0.0f, 1.0f);
+  target_touches->Append(touch);
+  touch_event->SetTargetTouches(target_touches);
+  EXPECT_NO_FATAL_FAILURE(listener_->Invoke(nullptr, touch_event));
+
+  // Drag move with a matching active touch id.
+  auto* move_event = TouchEvent::Create();
+  move_event->SetType(event_type_names::kTouchmove);
+  TouchList* move_touches = TouchList::Create();
+  Touch* move_touch = Touch::Create(&GetFrame(), progress_bar_.Get(), 7,
+                                    gfx::PointF(120, 50), gfx::PointF(120, 50),
+                                    gfx::SizeF(10, 10), 0.0f, 1.0f);
+  move_touches->Append(move_touch);
+  move_event->SetTargetTouches(move_touches);
+  EXPECT_NO_FATAL_FAILURE(listener_->Invoke(nullptr, move_event));
+
+  // Drag end with the same identifier in changedTouches.
+  auto* end_event = TouchEvent::Create();
+  end_event->SetType(event_type_names::kTouchend);
+  TouchList* end_touches = TouchList::Create();
+  Touch* end_touch = Touch::Create(&GetFrame(), progress_bar_.Get(), 7,
+                                   gfx::PointF(180, 50), gfx::PointF(180, 50),
+                                   gfx::SizeF(10, 10), 0.0f, 1.0f);
+  end_touches->Append(end_touch);
+  end_event->SetChangedTouches(end_touches);
+  EXPECT_NO_FATAL_FAILURE(listener_->Invoke(nullptr, end_event));
+}
+
+// Touch move carrying only a different identifier: active touch not found.
+TEST_F(ProgressBarEventListenerFullCoverageTest, TouchMoveWithUnmatchedTouchId) {
+  auto* touch_event = TouchEvent::Create();
+  touch_event->SetType(event_type_names::kTouchstart);
+  TouchList* start_touches = TouchList::Create();
+  start_touches->Append(Touch::Create(&GetFrame(), progress_bar_.Get(), 7,
+                                      gfx::PointF(50, 50), gfx::PointF(50, 50),
+                                      gfx::SizeF(10, 10), 0.0f, 1.0f));
+  touch_event->SetTargetTouches(start_touches);
+  EXPECT_NO_FATAL_FAILURE(listener_->Invoke(nullptr, touch_event));
+
+  auto* move_event = TouchEvent::Create();
+  move_event->SetType(event_type_names::kTouchmove);
+  TouchList* move_touches = TouchList::Create();
+  move_touches->Append(Touch::Create(&GetFrame(), progress_bar_.Get(), 99,
+                                     gfx::PointF(120, 50), gfx::PointF(120, 50),
+                                     gfx::SizeF(10, 10), 0.0f, 1.0f));
+  move_event->SetTargetTouches(move_touches);
+  testing::internal::CaptureStderr();
+  EXPECT_NO_FATAL_FAILURE(listener_->Invoke(nullptr, move_event));
+  std::string output = testing::internal::GetCapturedStderr();
+  EXPECT_NE(output.find("Unable to find the touch point"), std::string::npos);
+
+  // Clean up the ongoing touch drag.
+  listener_->Invoke(nullptr, CreateEmptyTouchEvent(event_type_names::kTouchcancel));
+}
+
+// Touch end with no matching identifier falls back to drag_start_x_.
+TEST_F(ProgressBarEventListenerFullCoverageTest, TouchEndWithUnmatchedTouchId) {
+  auto* touch_event = TouchEvent::Create();
+  touch_event->SetType(event_type_names::kTouchstart);
+  TouchList* start_touches = TouchList::Create();
+  start_touches->Append(Touch::Create(&GetFrame(), progress_bar_.Get(), 7,
+                                      gfx::PointF(50, 50), gfx::PointF(50, 50),
+                                      gfx::SizeF(10, 10), 0.0f, 1.0f));
+  touch_event->SetTargetTouches(start_touches);
+  EXPECT_NO_FATAL_FAILURE(listener_->Invoke(nullptr, touch_event));
+
+  auto* end_event = TouchEvent::Create();
+  end_event->SetType(event_type_names::kTouchend);
+  TouchList* end_touches = TouchList::Create();
+  end_touches->Append(Touch::Create(&GetFrame(), progress_bar_.Get(), 99,
+                                    gfx::PointF(180, 50), gfx::PointF(180, 50),
+                                    gfx::SizeF(10, 10), 0.0f, 1.0f));
+  end_event->SetChangedTouches(end_touches);
+  EXPECT_NO_FATAL_FAILURE(listener_->Invoke(nullptr, end_event));
+}
+
+// GetActiveTouch falls back to changedTouches when targetTouches is empty.
+TEST_F(ProgressBarEventListenerFullCoverageTest, TouchStartFallsBackToChangedTouches) {
+  auto* touch_event = TouchEvent::Create();
+  touch_event->SetType(event_type_names::kTouchstart);
+  touch_event->SetTargetTouches(TouchList::Create());
+  TouchList* changed_touches = TouchList::Create();
+  changed_touches->Append(Touch::Create(&GetFrame(), progress_bar_.Get(), 3,
+                                        gfx::PointF(60, 50), gfx::PointF(60, 50),
+                                        gfx::SizeF(10, 10), 0.0f, 1.0f));
+  touch_event->SetChangedTouches(changed_touches);
+  EXPECT_NO_FATAL_FAILURE(listener_->Invoke(nullptr, touch_event));
+
+  listener_->Invoke(nullptr, CreateEmptyTouchEvent(event_type_names::kTouchcancel));
+}
+
+// Touch cancel during an active drag triggers OnProgressDragCancel path.
+TEST_F(ProgressBarEventListenerFullCoverageTest, RealTouchDragCancelDuringDrag) {
+  auto* touch_event = TouchEvent::Create();
+  touch_event->SetType(event_type_names::kTouchstart);
+  TouchList* start_touches = TouchList::Create();
+  start_touches->Append(Touch::Create(&GetFrame(), progress_bar_.Get(), 5,
+                                      gfx::PointF(50, 50), gfx::PointF(50, 50),
+                                      gfx::SizeF(10, 10), 0.0f, 1.0f));
+  touch_event->SetTargetTouches(start_touches);
+  EXPECT_NO_FATAL_FAILURE(listener_->Invoke(nullptr, touch_event));
+
+  testing::internal::CaptureStderr();
+  listener_->Invoke(nullptr, CreateEmptyTouchEvent(event_type_names::kTouchcancel));
+  std::string output = testing::internal::GetCapturedStderr();
+  EXPECT_NE(output.find("Touch and drag canceled."), std::string::npos);
+
+  // The first cancel flipped is_touch_dragging_, so a second cancel must be a
+  // no-op: the drag state was already reset and the cancel log must not repeat.
+  testing::internal::CaptureStderr();
+  listener_->Invoke(nullptr, CreateEmptyTouchEvent(event_type_names::kTouchcancel));
+  output = testing::internal::GetCapturedStderr();
+  EXPECT_EQ(output.find("Touch and drag canceled."), std::string::npos);
+}
+
+// Mouse leave while touch-dragging is ignored: drag must stay active.
+TEST_F(ProgressBarEventListenerFullCoverageTest, MouseLeaveIgnoredWhileTouchDragging) {
+  auto* touch_event = TouchEvent::Create();
+  touch_event->SetType(event_type_names::kTouchstart);
+  TouchList* start_touches = TouchList::Create();
+  start_touches->Append(Touch::Create(&GetFrame(), progress_bar_.Get(), 5,
+                                      gfx::PointF(50, 50), gfx::PointF(50, 50),
+                                      gfx::SizeF(10, 10), 0.0f, 1.0f));
+  touch_event->SetTargetTouches(start_touches);
+  EXPECT_NO_FATAL_FAILURE(listener_->Invoke(nullptr, touch_event));
+
+  EXPECT_NO_FATAL_FAILURE(
+      listener_->Invoke(nullptr, CreateMouseEvent(event_type_names::kMouseleave, 90.0f, 0)));
+
+  // End the pending touch drag to leave a clean state.
+  listener_->Invoke(nullptr, CreateEmptyTouchEvent(event_type_names::kTouchcancel));
+}
+
+TEST_F(ProgressBarEventListenerFullCoverageTest, RealTouchDragWithZeroWidthBar) {
+  GetDocument().body()->SetInnerHTMLWithoutTrustedTypes(
+      "<div id='zero_width_touch' style='width:0px; height:10px;'></div>");
+  UpdateAllLifecyclePhasesForTest();
+  auto* zero_width_bar = GetDocument().getElementById(AtomicString("zero_width_touch"));
+
+  auto zero_width_listener = MakeGarbageCollected<ProgressBarEventListener>(
+      WeakMember<MediaRemotingInterstitial>(interstitial_), zero_width_bar);
+
+  auto* touch_event = TouchEvent::Create();
+  touch_event->SetType(event_type_names::kTouchstart);
+  TouchList* start_touches = TouchList::Create();
+  start_touches->Append(Touch::Create(&GetFrame(), zero_width_bar, 5,
+                                      gfx::PointF(50, 50), gfx::PointF(50, 50),
+                                      gfx::SizeF(10, 10), 0.0f, 1.0f));
+  touch_event->SetTargetTouches(start_touches);
+  testing::internal::CaptureStderr();
+  EXPECT_NO_FATAL_FAILURE(zero_width_listener->Invoke(nullptr, touch_event));
+  std::string output = testing::internal::GetCapturedStderr();
+  EXPECT_NE(output.find("Invalid progress bar width"), std::string::npos);
+
+  // Move and end also hit the invalid-width fallback (drag_start_percentage_).
+  auto* move_event = TouchEvent::Create();
+  move_event->SetType(event_type_names::kTouchmove);
+  TouchList* move_touches = TouchList::Create();
+  move_touches->Append(Touch::Create(&GetFrame(), zero_width_bar, 5,
+                                     gfx::PointF(120, 50), gfx::PointF(120, 50),
+                                     gfx::SizeF(10, 10), 0.0f, 1.0f));
+  move_event->SetTargetTouches(move_touches);
+  EXPECT_NO_FATAL_FAILURE(zero_width_listener->Invoke(nullptr, move_event));
+
+  auto* end_event = TouchEvent::Create();
+  end_event->SetType(event_type_names::kTouchend);
+  TouchList* end_touches = TouchList::Create();
+  end_touches->Append(Touch::Create(&GetFrame(), zero_width_bar, 5,
+                                    gfx::PointF(180, 50), gfx::PointF(180, 50),
+                                    gfx::SizeF(10, 10), 0.0f, 1.0f));
+  end_event->SetChangedTouches(end_touches);
+  EXPECT_NO_FATAL_FAILURE(zero_width_listener->Invoke(nullptr, end_event));
 }
 
 }  // namespace blink

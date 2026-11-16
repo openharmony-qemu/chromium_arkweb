@@ -3801,3 +3801,554 @@ TEST_F(MediaAVSessionAdapterImplTest, RegisterCallbackErrorFailTest) {
   bool ret = adapter->RegisterCallback();
   EXPECT_FALSE(ret);
 }
+
+TEST_F(MediaAVSessionAdapterImplTest, RegisterCallbackMediaItemFailTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_RegisterPlaybackStateChangedCallback(testing::_, testing::_, testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_RegisterMediaItemChangedCallback(testing::_, testing::_, testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_INVALID_PARAMETER));
+  bool ret = adapter->RegisterCallback();
+  EXPECT_FALSE(ret);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, RegisterCallbackSeekDoneFailTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_RegisterPlaybackStateChangedCallback(testing::_, testing::_, testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_RegisterMediaItemChangedCallback(testing::_, testing::_, testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_RegisterSeekDoneCallback(testing::_, testing::_, testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_INVALID_PARAMETER));
+  bool ret = adapter->RegisterCallback();
+  EXPECT_FALSE(ret);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, SeekDoneCallbackTest3) {
+  SetAllMockType(true);
+  AVSessionCallback_Result result = MediaAVSessionAdapterImpl::SeekDoneCallback(nullptr,
+                                                                                5000, reinterpret_cast<void*>(0xFFFF));
+  EXPECT_EQ(result, AVSESSION_CALLBACK_RESULT_FAILURE);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, SetPlaybackPositionDescriptionTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  adapter->avSession_ = nullptr;
+  auto position = std::make_shared<MediaAVSessionPositionAdapterMock>();
+  EXPECT_CALL(*position, GetDuration()).WillRepeatedly(testing::Return(10000));
+  EXPECT_CALL(*position, GetElapsedTime()).WillRepeatedly(testing::Return(3000));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVSession_SetPlaybackPosition(testing::_, testing::_)).Times(1);
+  ASSERT_NO_FATAL_FAILURE(adapter->SetPlaybackPosition(position));
+  EXPECT_EQ(adapter->MediaCastDescription_.duration, 10000);
+  EXPECT_EQ(adapter->MediaCastDescription_.startPosition, 3000);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, SetPlaybackPositionOverflowTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  adapter->avSession_ = nullptr;
+  auto position = std::make_shared<MediaAVSessionPositionAdapterMock>();
+  EXPECT_CALL(*position, GetDuration()).WillRepeatedly(testing::Return(INT32_MAX));
+  EXPECT_CALL(*position, GetElapsedTime()).WillRepeatedly(testing::Return(INT32_MAX));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVSession_SetPlaybackPosition(testing::_, testing::_)).Times(1);
+  ASSERT_NO_FATAL_FAILURE(adapter->SetPlaybackPosition(position));
+  EXPECT_EQ(adapter->MediaCastDescription_.duration, 0);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, StartCastControllerPrepareFailTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  adapter->avMediaDescription_ = reinterpret_cast<OH_AVSession_AVMediaDescription*>(0x87654321);
+  adapter->avQueueItem_.itemId = 1;
+  adapter->avQueueItem_.description = adapter->avMediaDescription_;
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetMediaUri(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetStartPosition(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetDuration(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetTitle(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetAssetId(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVCastController_Prepare(testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_INVALID_PARAMETER));
+  bool ret = adapter->StartCast();
+  EXPECT_FALSE(ret);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, StartCastControllerStartFailTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  adapter->avCastController_ = reinterpret_cast<OH_AVCastController*>(0x12345678);
+  adapter->avMediaDescription_ = reinterpret_cast<OH_AVSession_AVMediaDescription*>(0x87654321);
+  adapter->avQueueItem_.itemId = 1;
+  adapter->avQueueItem_.description = adapter->avMediaDescription_;
+  adapter->avsession_callback_index_ = adapter->avsession_callback_wrapper_.AddCallback(adapter);
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetMediaUri(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetStartPosition(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetDuration(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetTitle(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetAssetId(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVCastController_Prepare(testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_RegisterPlaybackStateChangedCallback(testing::_, testing::_, testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_RegisterMediaItemChangedCallback(testing::_, testing::_, testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_RegisterSeekDoneCallback(testing::_, testing::_, testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_RegisterEndOfStreamCallback(testing::_, testing::_, testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_RegisterErrorCallback(testing::_, testing::_, testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVCastController_Start(testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_INVALID_PARAMETER));
+  bool ret = adapter->StartCast();
+  EXPECT_FALSE(ret);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, StartCastGetAssetIdFailTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  adapter->avMediaDescription_ = reinterpret_cast<OH_AVSession_AVMediaDescription*>(0x87654321);
+  adapter->avQueueItem_.itemId = 1;
+  adapter->avQueueItem_.description = adapter->avMediaDescription_;
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetMediaUri(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetStartPosition(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetDuration(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetTitle(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetAssetId(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_ERROR_INVALID_PARAM));
+  bool ret = adapter->StartCast();
+  EXPECT_FALSE(ret);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, StartCastGetDurationFailTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  adapter->avMediaDescription_ = reinterpret_cast<OH_AVSession_AVMediaDescription*>(0x87654321);
+  adapter->avQueueItem_.itemId = 1;
+  adapter->avQueueItem_.description = adapter->avMediaDescription_;
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetMediaUri(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetStartPosition(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetDuration(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_ERROR_INVALID_PARAM));
+  bool ret = adapter->StartCast();
+  EXPECT_FALSE(ret);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, StartCastGetMediaUriFailTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  adapter->avMediaDescription_ = reinterpret_cast<OH_AVSession_AVMediaDescription*>(0x87654321);
+  adapter->avQueueItem_.itemId = 1;
+  adapter->avQueueItem_.description = adapter->avMediaDescription_;
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetMediaUri(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_ERROR_INVALID_PARAM));
+  bool ret = adapter->StartCast();
+  EXPECT_FALSE(ret);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, StartCastGetStartPositionFailTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  adapter->avMediaDescription_ = reinterpret_cast<OH_AVSession_AVMediaDescription*>(0x87654321);
+  adapter->avQueueItem_.itemId = 1;
+  adapter->avQueueItem_.description = adapter->avMediaDescription_;
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetMediaUri(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetStartPosition(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_ERROR_INVALID_PARAM));
+  bool ret = adapter->StartCast();
+  EXPECT_FALSE(ret);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, StartCastGetTitleFailTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  adapter->avMediaDescription_ = reinterpret_cast<OH_AVSession_AVMediaDescription*>(0x87654321);
+  adapter->avQueueItem_.itemId = 1;
+  adapter->avQueueItem_.description = adapter->avMediaDescription_;
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetMediaUri(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetStartPosition(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetDuration(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetTitle(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_ERROR_INVALID_PARAM));
+  bool ret = adapter->StartCast();
+  EXPECT_FALSE(ret);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, StartCastRegisterCallbackFailTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  adapter->avMediaDescription_ = reinterpret_cast<OH_AVSession_AVMediaDescription*>(0x87654321);
+  adapter->avQueueItem_.itemId = 1;
+  adapter->avQueueItem_.description = adapter->avMediaDescription_;
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetMediaUri(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetStartPosition(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetDuration(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetTitle(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetAssetId(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVCastController_Prepare(testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_RegisterPlaybackStateChangedCallback(testing::_, testing::_, testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_INVALID_PARAMETER));
+  bool ret = adapter->StartCast();
+  EXPECT_FALSE(ret);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, StartCastSuccessTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  adapter->avCastController_ = reinterpret_cast<OH_AVCastController*>(0x12345678);
+  adapter->avMediaDescription_ = reinterpret_cast<OH_AVSession_AVMediaDescription*>(0x87654321);
+  adapter->avQueueItem_.itemId = 1;
+  adapter->avQueueItem_.description = adapter->avMediaDescription_;
+  adapter->avsession_callback_index_ = adapter->avsession_callback_wrapper_.AddCallback(adapter);
+
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetMediaUri(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetStartPosition(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetDuration(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetTitle(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_AVMediaDescription_GetAssetId(testing::_, testing::_))
+      .WillOnce(testing::Return(AVQUEUEITEM_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVCastController_Prepare(testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_RegisterPlaybackStateChangedCallback(testing::_, testing::_, testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_RegisterMediaItemChangedCallback(testing::_, testing::_, testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_RegisterSeekDoneCallback(testing::_, testing::_, testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_RegisterEndOfStreamCallback(testing::_, testing::_, testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_RegisterErrorCallback(testing::_, testing::_, testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVCastController_Start(testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_SUCCESS));
+
+  bool ret = adapter->StartCast();
+  EXPECT_TRUE(ret);
+  EXPECT_TRUE(adapter->avCastStarted_);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, UnregisterCallbackEndOfStreamFailTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_UnregisterPlaybackStateChangedCallback(testing::_, testing::_))
+      .WillRepeatedly(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_UnregisterMediaItemChangedCallback(testing::_, testing::_))
+      .WillRepeatedly(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_UnregisterSeekDoneCallback(testing::_, testing::_))
+      .WillRepeatedly(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_UnregisterEndOfStreamCallback(testing::_, testing::_))
+      .WillRepeatedly(testing::Return(AV_SESSION_ERR_INVALID_PARAMETER));
+  bool ret = adapter->UnregisterCallback();
+  EXPECT_FALSE(ret);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, UnregisterCallbackErrorFailTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_UnregisterPlaybackStateChangedCallback(testing::_, testing::_))
+      .WillRepeatedly(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_UnregisterMediaItemChangedCallback(testing::_, testing::_))
+      .WillRepeatedly(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_UnregisterSeekDoneCallback(testing::_, testing::_))
+      .WillRepeatedly(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_UnregisterEndOfStreamCallback(testing::_, testing::_))
+      .WillRepeatedly(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_UnregisterErrorCallback(testing::_, testing::_))
+      .WillRepeatedly(testing::Return(AV_SESSION_ERR_INVALID_PARAMETER));
+  bool ret = adapter->UnregisterCallback();
+  EXPECT_FALSE(ret);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, UnregisterCallbackMediaItemFailTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_UnregisterPlaybackStateChangedCallback(testing::_, testing::_))
+      .WillRepeatedly(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_UnregisterMediaItemChangedCallback(testing::_, testing::_))
+      .WillRepeatedly(testing::Return(AV_SESSION_ERR_INVALID_PARAMETER));
+  bool ret = adapter->UnregisterCallback();
+  EXPECT_FALSE(ret);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, UnregisterCallbackSeekDoneFailTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_UnregisterPlaybackStateChangedCallback(testing::_, testing::_))
+      .WillRepeatedly(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_UnregisterMediaItemChangedCallback(testing::_, testing::_))
+      .WillRepeatedly(testing::Return(AV_SESSION_ERR_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVCastController_UnregisterSeekDoneCallback(testing::_, testing::_))
+      .WillRepeatedly(testing::Return(AV_SESSION_ERR_INVALID_PARAMETER));
+  bool ret = adapter->UnregisterCallback();
+  EXPECT_FALSE(ret);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, UnregisterMediaCastOutputDeviceCallbackFailTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  adapter->avSession_ = reinterpret_cast<OH_AVSession*>(0x12345678);
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(),
+              OH_AVSession_UnregisterOutputDeviceChangeCallback(testing::_, testing::_))
+      .WillOnce(testing::Return(AV_SESSION_ERR_INVALID_PARAMETER));
+  ASSERT_NO_FATAL_FAILURE(adapter->UnregisterMediaCastOutputDeviceCallback());
+  adapter->avSession_ = nullptr;
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, UpdateDurationInt64MaxTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  adapter->builder_ = reinterpret_cast<OH_AVMetadataBuilder*>(0x12345678);
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVMetadataBuilder_SetDuration(testing::_, testing::_))
+      .WillOnce(testing::Return(AVMETADATA_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVMetadataBuilder_SetMediaImageUri(testing::_, testing::_))
+      .WillOnce(testing::Return(AVMETADATA_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVMetadataBuilder_GenerateAVMetadata(testing::_, testing::_))
+      .WillOnce(testing::Return(AVMETADATA_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVMetadata_Destroy(testing::_))
+      .WillRepeatedly(testing::Return(AVMETADATA_SUCCESS));
+
+  auto position = std::make_shared<MediaAVSessionPositionAdapterMock>();
+  EXPECT_CALL(*position, GetDuration()).WillRepeatedly(testing::Return(INT64_MAX));
+  auto ret = adapter->UpdateDuration(position);
+  EXPECT_EQ(ret, true);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, UpdateDurationNoChangeTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  adapter->duration_ = 500;
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVMetadataBuilder_SetDuration(testing::_, testing::_)).Times(0);
+  auto position = std::make_shared<MediaAVSessionPositionAdapterMock>();
+  EXPECT_CALL(*position, GetDuration()).WillRepeatedly(testing::Return(500));
+  auto ret = adapter->UpdateDuration(position);
+  EXPECT_EQ(ret, true);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, UpdateDurationPosterChangeTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  adapter->duration_ = 500;
+  adapter->poster_url_ = "https://example.com/old.jpg";
+  adapter->poster_new_ = "https://example.com/new.jpg";
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVMetadataBuilder_SetDuration(testing::_, testing::_)).Times(0);
+  auto position = std::make_shared<MediaAVSessionPositionAdapterMock>();
+  EXPECT_CALL(*position, GetDuration()).WillRepeatedly(testing::Return(500));
+  auto ret = adapter->UpdateDuration(position);
+  EXPECT_EQ(ret, true);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, UpdateMetaDataImageUrlChangeTest) {
+  SetAllMockType(true);
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVMetadataBuilder_GenerateAVMetadata(testing::_, testing::_))
+      .WillRepeatedly(testing::Return(AVMETADATA_SUCCESS));
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  adapter->builder_ = reinterpret_cast<OH_AVMetadataBuilder*>(0x12345678);
+  auto metadata = std::make_shared<MediaAVSessionMetadataAdapterMock>();
+
+  EXPECT_CALL(*metadata, GetTitle()).WillRepeatedly(testing::Return("title"));
+  EXPECT_CALL(*metadata, GetArtist()).WillRepeatedly(testing::Return("artist"));
+  EXPECT_CALL(*metadata, GetAlbum()).WillRepeatedly(testing::Return("album"));
+  EXPECT_CALL(*metadata, GetImageUrl()).WillRepeatedly(testing::Return("https://example.com/poster.jpg"));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVMetadataBuilder_SetTitle(testing::_, testing::_))
+      .WillOnce(testing::Return(AVMETADATA_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVMetadataBuilder_SetArtist(testing::_, testing::_))
+      .WillOnce(testing::Return(AVMETADATA_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVMetadataBuilder_SetAlbum(testing::_, testing::_))
+      .WillOnce(testing::Return(AVMETADATA_SUCCESS));
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVMetadataBuilder_SetMediaImageUri(testing::_, testing::_))
+      .WillOnce(testing::Return(AVMETADATA_SUCCESS));
+
+  bool result = adapter->UpdateMetaData(metadata);
+  EXPECT_EQ(result, true);
+  EXPECT_FALSE(adapter->url_queue_.empty());
+  EXPECT_EQ(adapter->url_queue_.front(), "https://example.com/poster.jpg");
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, UpdatePlaybackStateBufferingTest) {
+  SetAllMockType(true);
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVMetadataBuilder_GenerateAVMetadata(testing::_, testing::_))
+      .WillRepeatedly(testing::Return(AVMETADATA_SUCCESS));
+  MediaAVSessionPlayState playState = MediaAVSessionPlayState::STATE_BUFFERING;
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  adapter->avSession_ = nullptr;
+  auto ret = adapter->UpdatePlaybackState(playState);
+  auto playBack = adapter->avPlaybackState_;
+  EXPECT_EQ(playBack, PLAYBACK_STATE_BUFFERING);
+  EXPECT_EQ(ret, false);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, UpdateUiPlayPositionStaticSeekTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  int64_t position = 5000;
+  bool is_seek = true;
+  ASSERT_NO_FATAL_FAILURE(MediaAVSessionAdapterImpl::UpdateUiPlayPosition(adapter, position, is_seek));
+  EXPECT_EQ(adapter->lastUiTime_, 5000);
+  EXPECT_FALSE(adapter->is_seeking_);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, UpdateUiPlayPositionStaticSeekZeroTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  int64_t position = 0;
+  bool is_seek = true;
+  ASSERT_NO_FATAL_FAILURE(MediaAVSessionAdapterImpl::UpdateUiPlayPosition(adapter, position, is_seek));
+  EXPECT_EQ(adapter->lastUiTime_, 0);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, UpdateUiPlayPositionStaticZeroNotSeekTest) {
+  SetAllMockType(true);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  adapter->lastUiTime_ = 5000;
+  ASSERT_NO_FATAL_FAILURE(MediaAVSessionAdapterImpl::UpdateUiPlayPosition(adapter, 0, false));
+  EXPECT_EQ(adapter->lastUiTime_, 5000);
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, UpdateUiPlayStateByClientTest3) {
+  SetAllMockType(true);
+  auto callback = std::make_shared<MediaAVSessionCallbackAdapterMock>();
+  EXPECT_CALL(*callback, UpdateUiPlayState(false)).Times(1);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  adapter->callback_index_ = adapter->callback_wrapper_.AddCallback(callback);
+  adapter->playbackState_ = AVSession_PlaybackState::PLAYBACK_STATE_PLAYING;
+  AVSession_PlaybackState state = AVSession_PlaybackState::PLAYBACK_STATE_PAUSED;
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVMetadataBuilder_GenerateAVMetadata(testing::_, testing::_))
+      .WillRepeatedly(testing::Return(AVMETADATA_SUCCESS));
+  ASSERT_NO_FATAL_FAILURE(adapter->UpdateUiPlayStateByClient(state));
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, UpdateUiPlayStateByClientTest4) {
+  SetAllMockType(true);
+  auto callback = std::make_shared<MediaAVSessionCallbackAdapterMock>();
+  EXPECT_CALL(*callback, UpdateUiPlayState(false)).Times(1);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  adapter->callback_index_ = adapter->callback_wrapper_.AddCallback(callback);
+  adapter->playbackState_ = AVSession_PlaybackState::PLAYBACK_STATE_PLAYING;
+  AVSession_PlaybackState state = AVSession_PlaybackState::PLAYBACK_STATE_STOPPED;
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVMetadataBuilder_GenerateAVMetadata(testing::_, testing::_))
+      .WillRepeatedly(testing::Return(AVMETADATA_SUCCESS));
+  ASSERT_NO_FATAL_FAILURE(adapter->UpdateUiPlayStateByClient(state));
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, UpdateUiPlayStateByClientTest5) {
+  SetAllMockType(true);
+  auto callback = std::make_shared<MediaAVSessionCallbackAdapterMock>();
+  EXPECT_CALL(*callback, UpdateUiPlayState(testing::_)).Times(0);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  adapter->callback_index_ = adapter->callback_wrapper_.AddCallback(callback);
+  adapter->playbackState_ = AVSession_PlaybackState::PLAYBACK_STATE_PLAYING;
+  AVSession_PlaybackState state = AVSession_PlaybackState::PLAYBACK_STATE_INITIAL;
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVMetadataBuilder_GenerateAVMetadata(testing::_, testing::_))
+      .WillRepeatedly(testing::Return(AVMETADATA_SUCCESS));
+  ASSERT_NO_FATAL_FAILURE(adapter->UpdateUiPlayStateByClient(state));
+}
+
+TEST_F(MediaAVSessionAdapterImplTest, UpdateUiPlayStateByClientTest6) {
+  SetAllMockType(true);
+  auto callback = std::make_shared<MediaAVSessionCallbackAdapterMock>();
+  EXPECT_CALL(*callback, UpdateUiPlayState(testing::_)).Times(0);
+  auto adapter = std::make_shared<MediaAVSessionAdapterImpl>();
+  adapter->callback_index_ = adapter->callback_wrapper_.AddCallback(callback);
+  adapter->playbackState_ = AVSession_PlaybackState::PLAYBACK_STATE_PLAYING;
+  AVSession_PlaybackState state = AVSession_PlaybackState::PLAYBACK_STATE_PLAYING;
+  EXPECT_CALL(OhosInterfaceMock::GetInstance(), OH_AVMetadataBuilder_GenerateAVMetadata(testing::_, testing::_))
+      .WillRepeatedly(testing::Return(AVMETADATA_SUCCESS));
+  ASSERT_NO_FATAL_FAILURE(adapter->UpdateUiPlayStateByClient(state));
+}
