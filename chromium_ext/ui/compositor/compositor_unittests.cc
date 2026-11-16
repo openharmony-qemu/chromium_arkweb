@@ -29,6 +29,9 @@
 #include "mojo/public/cpp/bindings/associated_remote.h"
 #include "services/viz/privileged/mojom/compositing/display_private.mojom.h"
 #include "ui/compositor/test/test_context_factories.h"
+#include "arkweb/ohos_adapter_ndk/interfaces/ohos_adapter_helper.h"
+#include "arkweb/ohos_adapter_ndk/interfaces/mock/mock_ohos_adapter_helper.h"
+#include "arkweb/ohos_adapter_ndk/interfaces/mock/mock_system_properties_adapter.h"
 #include "arkweb/chromium_ext/ui/compositor/compositor_utils.h"
 #include "arkweb/chromium_ext/components/viz/host/host_frame_sink_manager_utils.h"
 #include "components/viz/host/host_frame_sink_manager.h"
@@ -301,6 +304,91 @@ TEST_F(CompositorTest, SetPipActive)
     g_compositor->Utils()->SetPipActive(false);
     g_compositor->Utils()->SetPipActive(true);
 }
+
+#if BUILDFLAG(IS_ARKWEB) && BUILDFLAG(ARKWEB_TEST) && BUILDFLAG(ARKWEB_PIP)
+namespace {
+class ScopedMockAdapterHelper {
+public:
+    ScopedMockAdapterHelper()
+        : instance_(std::make_unique<OHOS::NWeb::MockOhosAdapterHelper>())
+    {
+        OHOS::NWeb::OhosAdapterHelper::SetInstance(instance_.get());
+    }
+    ~ScopedMockAdapterHelper()
+    {
+        OHOS::NWeb::OhosAdapterHelper::SetInstance(nullptr);
+    }
+    OHOS::NWeb::MockOhosAdapterHelper& instance() { return *instance_; }
+
+private:
+    std::unique_ptr<OHOS::NWeb::MockOhosAdapterHelper> instance_;
+};
+}  // namespace
+
+// SetTransformHint gated by web.ohos.dss.rotation=false: the hint
+// must be dropped (transform hint unchanged) so DSS rotation stays off.
+TEST_F(CompositorTest, SetTransformHint_DssRotationDisabled)
+{
+    ASSERT_NE(g_compositor, nullptr);
+    ScopedMockAdapterHelper scoped_helper;
+    OHOS::NWeb::MockSystemPropertiesAdapter adapter;
+    EXPECT_CALL(scoped_helper.instance(), GetSystemPropertiesInstance())
+        .WillRepeatedly(testing::ReturnRef(adapter));
+    EXPECT_CALL(adapter, GetBoolParameter("web.ohos.dss.rotation", true))
+        .WillRepeatedly(testing::Return(false));
+
+    g_compositor->SetDisplayTransformHint(gfx::OVERLAY_TRANSFORM_NONE);
+    gfx::OverlayTransform before = g_compositor->display_transform_hint();
+
+    g_compositor->Utils()->SetTransformHint(90);
+
+    EXPECT_EQ(g_compositor->display_transform_hint(), before);
+}
+
+// SetTransformHint gated by web.ohos.dss.rotation=true: the rotation
+// hint is forwarded with the OHOS->GPU reverse mapping (90 -> CCW_270).
+TEST_F(CompositorTest, SetTransformHint_DssRotationEnabled)
+{
+    ASSERT_NE(g_compositor, nullptr);
+    ScopedMockAdapterHelper scoped_helper;
+    OHOS::NWeb::MockSystemPropertiesAdapter adapter;
+    EXPECT_CALL(scoped_helper.instance(), GetSystemPropertiesInstance())
+        .WillRepeatedly(testing::ReturnRef(adapter));
+    EXPECT_CALL(adapter, GetBoolParameter("web.ohos.dss.rotation", true))
+        .WillRepeatedly(testing::Return(true));
+
+    g_compositor->SetDisplayTransformHint(gfx::OVERLAY_TRANSFORM_NONE);
+
+    g_compositor->Utils()->SetTransformHint(90);
+
+    EXPECT_EQ(g_compositor->display_transform_hint(),
+              gfx::OVERLAY_TRANSFORM_ROTATE_CLOCKWISE_270);
+}
+
+// All four rotation values map to the reverse (counter) direction on the
+// GPU side; the default arm falls back to OVERLAY_TRANSFORM_NONE.
+TEST_F(CompositorTest, SetTransformHint_RotationMapping)
+{
+    ASSERT_NE(g_compositor, nullptr);
+    ScopedMockAdapterHelper scoped_helper;
+    OHOS::NWeb::MockSystemPropertiesAdapter adapter;
+    EXPECT_CALL(scoped_helper.instance(), GetSystemPropertiesInstance())
+        .WillRepeatedly(testing::ReturnRef(adapter));
+    EXPECT_CALL(adapter, GetBoolParameter("web.ohos.dss.rotation", true))
+        .WillRepeatedly(testing::Return(true));
+
+    g_compositor->Utils()->SetTransformHint(0);
+    EXPECT_EQ(g_compositor->display_transform_hint(), gfx::OVERLAY_TRANSFORM_NONE);
+    g_compositor->Utils()->SetTransformHint(180);
+    EXPECT_EQ(g_compositor->display_transform_hint(),
+              gfx::OVERLAY_TRANSFORM_ROTATE_CLOCKWISE_180);
+    g_compositor->Utils()->SetTransformHint(270);
+    EXPECT_EQ(g_compositor->display_transform_hint(),
+              gfx::OVERLAY_TRANSFORM_ROTATE_CLOCKWISE_90);
+    g_compositor->Utils()->SetTransformHint(45);  // unexpected default arm
+    EXPECT_EQ(g_compositor->display_transform_hint(), gfx::OVERLAY_TRANSFORM_NONE);
+}
+#endif
 
 namespace {
 class NullHostManagerContextFactory : public ContextFactory {
