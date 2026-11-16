@@ -25,6 +25,7 @@
 #include "arkweb/ohos_nweb/src/sysevent/oh_web_performance_timing.h"
 #include "third_party/ohos_ndk/includes/ohos_adapter/ohos_adapter_helper.h"
 #include "third_party/ohos_ndk/includes/ohos_adapter/hisysevent_adapter.h"
+#include "base/functional/bind.h"
 #include "base/logging.h"
 #include "base/strings/utf_string_conversions.h"
 
@@ -365,6 +366,129 @@ TEST_F(EventReportTest, ReportMetricsLogData_EmptyData) {
 TEST_F(EventReportTest, ReportMetricsLogData_LongData) {
     std::string longData(1000, 'a');
     EXPECT_NO_FATAL_FAILURE(ReportMetricsLogData(longData, "https://example.com/ukm"));
+}
+
+// ========== Forwarder-path and remaining-function coverage ==========
+
+// SetHiSysEventForwarder + forwarder-consumed report functions: when a
+// forwarder is set, TryForwardEvent must route events to it instead of the
+// HiSysEvent adapter. Exercises TryForwardEvent's forwarded branch and
+// TryForwardEvent's fallback branch (after the forwarder is cleared).
+TEST_F(EventReportTest, HiSysEventForwarderRoutesEvents) {
+    std::vector<std::string> forwarded_events;
+    SetHiSysEventForwarder(base::BindRepeating(
+        [](std::vector<std::string>* events, const std::string& event_name,
+           base::Value::Dict info) { events->push_back(event_name); },
+        &forwarded_events));
+
+    ReportBlankScreen(3, 2);
+    ASSERT_EQ(forwarded_events.size(), 1u);
+    EXPECT_EQ(forwarded_events[0], "ARKWEB_BLANK_SCREEN_EVENT");
+
+    ReportDuplicateFileUpload("dup");
+    ASSERT_EQ(forwarded_events.size(), 2u);
+    EXPECT_EQ(forwarded_events[1], "DUPLICATE_FILE_UPLOAD");
+
+    ReportVideoEncodeFormat("h264");
+    ASSERT_EQ(forwarded_events.size(), 3u);
+    EXPECT_EQ(forwarded_events[2], "VIDEO_ENCODE_FORMAT");
+
+    ReportFfmpegCodecOperation("audio", "mp3");
+    ASSERT_EQ(forwarded_events.size(), 4u);
+    EXPECT_EQ(forwarded_events[3], "FFMPEG_CODEC_OPERATION");
+
+    // Clear the forwarder: subsequent reports take the adapter Write path.
+    SetHiSysEventForwarder(HiSysEventForwarder());
+    ReportPictureDecode("webp");
+    EXPECT_EQ(forwarded_events.size(), 4u);
+}
+
+// ReportBlankScreen fallback path (no forwarder set at this point): both
+// values must flow through the HiSysEvent adapter without crash.
+TEST_F(EventReportTest, ReportBlankScreen_FallbackPath) {
+    EXPECT_NO_FATAL_FAILURE(ReportBlankScreen(1, 1));
+    EXPECT_NO_FATAL_FAILURE(ReportBlankScreen(0, 0));
+}
+
+TEST_F(EventReportTest, ReportVideoFrameDropStats) {
+    EXPECT_NO_FATAL_FAILURE(ReportVideoFrameDropStats(10, 1000));
+    EXPECT_NO_FATAL_FAILURE(ReportVideoFrameDropStats(0, 0));
+    EXPECT_NO_FATAL_FAILURE(ReportVideoFrameDropStats(500, 9999999ULL));
+}
+
+TEST_F(EventReportTest, ReportSiteIsolationMode) {
+    EXPECT_NO_FATAL_FAILURE(ReportSiteIsolationMode("enabled"));
+    EXPECT_NO_FATAL_FAILURE(ReportSiteIsolationMode("disabled"));
+}
+
+TEST_F(EventReportTest, ReportDrmEncryptedPlayback) {
+    EXPECT_NO_FATAL_FAILURE(
+        ReportDrmEncryptedPlayback("video", "68001200", "DRM_ALG_CENC_AES_CTR"));
+    EXPECT_NO_FATAL_FAILURE(
+        ReportDrmEncryptedPlayback("audio", "68001200", "DRM_ALG_CENC_AES_CBC"));
+    EXPECT_NO_FATAL_FAILURE(ReportDrmEncryptedPlayback("audio", "", ""));
+}
+
+TEST_F(EventReportTest, ReportFfmpegCodecOperation) {
+    EXPECT_NO_FATAL_FAILURE(ReportFfmpegCodecOperation("video", "mp4"));
+    EXPECT_NO_FATAL_FAILURE(ReportFfmpegCodecOperation("audio", "ogg"));
+    EXPECT_NO_FATAL_FAILURE(ReportFfmpegCodecOperation("", ""));
+}
+
+TEST_F(EventReportTest, ReportAudioHardwareDecode) {
+    EXPECT_NO_FATAL_FAILURE(ReportAudioHardwareDecode("audio/mpeg"));
+    EXPECT_NO_FATAL_FAILURE(ReportAudioHardwareDecode(""));
+}
+
+TEST_F(EventReportTest, ReportPictureDecode) {
+    EXPECT_NO_FATAL_FAILURE(ReportPictureDecode("jpeg"));
+    EXPECT_NO_FATAL_FAILURE(ReportPictureDecode("png"));
+    EXPECT_NO_FATAL_FAILURE(ReportPictureDecode(""));
+}
+
+TEST_F(EventReportTest, ReportAvSessionStatus) {
+    EXPECT_NO_FATAL_FAILURE(ReportAvSessionStatus("true"));
+    EXPECT_NO_FATAL_FAILURE(ReportAvSessionStatus("false"));
+}
+
+TEST_F(EventReportTest, ReportRendererMem) {
+    EXPECT_NO_FATAL_FAILURE(ReportRendererMem("render", "1234", "102400", "98000",
+                                              "20971520", "10485760", "52428800",
+                                              "https://example.com"));
+}
+
+TEST_F(EventReportTest, ReportBasicRendererMem) {
+    EXPECT_NO_FATAL_FAILURE(ReportBasicRendererMem("2234", "102400", "98000", "1024",
+                                                   "100", "-800", "20971520",
+                                                   "10485760", "2048", "52428800"));
+}
+
+TEST_F(EventReportTest, ReportBasicBrowserMem) {
+    EXPECT_NO_FATAL_FAILURE(ReportBasicBrowserMem("3234", "102400", "98000", "1024",
+                                                  "100", "-800", "2048"));
+}
+
+TEST_F(EventReportTest, ReportDragBlank) {
+    EXPECT_NO_FATAL_FAILURE(ReportDragBlank(1500));
+    EXPECT_NO_FATAL_FAILURE(ReportDragBlank(0));
+}
+
+TEST_F(EventReportTest, ReportCacheDataSeparateMigrate_AllTrue) {
+    EXPECT_NO_FATAL_FAILURE(ReportCacheDataSeparateMigrate(true, true, true, true));
+}
+
+TEST_F(EventReportTest, ReportCacheDataSeparateMigrate_AllFalse) {
+    EXPECT_NO_FATAL_FAILURE(ReportCacheDataSeparateMigrate(false, false, false, false));
+}
+
+TEST_F(EventReportTest, ReportCacheDataSeparateMigrate_Mixed) {
+    EXPECT_NO_FATAL_FAILURE(ReportCacheDataSeparateMigrate(true, false, false, true));
+}
+
+// ReportUniversalAccessBlocked depends on the live process bundle name, so
+// either branch may run; assert the call completes without crashing.
+TEST_F(EventReportTest, ReportUniversalAccessBlocked) {
+    EXPECT_NO_FATAL_FAILURE({ (void)ReportUniversalAccessBlocked(); });
 }
 
 }//namespace content

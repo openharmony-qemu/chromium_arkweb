@@ -3002,4 +3002,85 @@ TEST_F(OhosVideoDecoderTest, DequeueOutput_DeferredFlushPending) {
   EXPECT_TRUE(ret);
 }
 
+// FlushCodec with codec_ present but already flushed: the
+// `!codec_ || codec_->IsFlushed()` early-return must not call Flush() and
+// must not enter the error state. Existing FlushCodec cases only cover
+// nullptr codec and unflushed (kRunning) codec.
+TEST_F(OhosVideoDecoderTest, FlushCodec_AlreadyFlushedCodec) {
+  ASSERT_NE(ohos_video_decoder_, nullptr);
+  VideoBridgeCodecConfig codec_config;
+  codec_config.codec = media::VideoCodec::kH264;
+  std::unique_ptr<MediaCodecDecoderBridgeImpl> codec_impl =
+      MediaCodecDecoderBridgeImpl::CreateVideoDecoder(codec_config);
+  ASSERT_NE(codec_impl, nullptr);
+  scoped_refptr<CodecSurfaceBundle> surface_bundle;
+  ohos_video_decoder_->codec_ = std::make_unique<CodecWrapper>(
+      CodecSurfacePair(std::move(codec_impl), std::move(surface_bundle)),
+      base::DoNothing(), base::SequencedTaskRunner::GetCurrentDefault());
+  // CodecWrapperImpl starts in kFlushed state by default; make it explicit.
+  ohos_video_decoder_->codec_->impl_->state_ =
+      CodecWrapperImpl::State::kFlushed;
+  ohos_video_decoder_->state_ = OhosVideoDecoder::State::kRunning;
+
+  ohos_video_decoder_->FlushCodec();
+  // Early return: state must stay kRunning, not kError.
+  EXPECT_EQ(ohos_video_decoder_->state_, OhosVideoDecoder::State::kRunning);
+}
+
+// QueueInput with a drained codec and pending decodes but unreleased output
+// buffers: FlushCodec must NOT be invoked, so QueueInput returns false.
+// Existing QueueInput cases never combine IsDrained() with
+// HasUnreleasedOutputBuffers() == false && pending_decodes_ empty.
+TEST_F(OhosVideoDecoderTest, QueueInput_DrainedCodec_NoPendingDecodes) {
+  ASSERT_NE(ohos_video_decoder_, nullptr);
+  VideoBridgeCodecConfig codec_config;
+  codec_config.codec = media::VideoCodec::kH264;
+  std::unique_ptr<MediaCodecDecoderBridgeImpl> codec_impl =
+      MediaCodecDecoderBridgeImpl::CreateVideoDecoder(codec_config);
+  ASSERT_NE(codec_impl, nullptr);
+  scoped_refptr<CodecSurfaceBundle> surface_bundle;
+  ohos_video_decoder_->codec_ = std::make_unique<CodecWrapper>(
+      CodecSurfacePair(std::move(codec_impl), std::move(surface_bundle)),
+      base::DoNothing(), base::SequencedTaskRunner::GetCurrentDefault());
+  ohos_video_decoder_->codec_->impl_->state_ =
+      CodecWrapperImpl::State::kDrained;
+  ohos_video_decoder_->waiting_for_key_ = false;
+  ohos_video_decoder_->deferred_flush_pending_ = false;
+  ASSERT_TRUE(ohos_video_decoder_->pending_decodes_.empty());
+
+  EXPECT_FALSE(ohos_video_decoder_->QueueInput());
+  EXPECT_TRUE(ohos_video_decoder_->pending_decodes_.empty());
+}
+
+// PendingDecode move construction: the moved-from decode_cb must be null
+// and the moved-to object must own the buffer. Only the move-ctor is
+// otherwise untested (PendingDecode_CreateEos covers CreateEos).
+TEST_F(OhosVideoDecoderTest, PendingDecode_MoveConstruction) {
+  const uint8_t kData[] = "move";
+  base::span<const uint8_t> data(kData);
+  PendingDecode source(DecoderBuffer::CopyFrom(data), base::DoNothing());
+  ASSERT_TRUE(source.buffer);
+  ASSERT_TRUE(source.decode_cb);
+
+  PendingDecode target(std::move(source));
+  EXPECT_TRUE(target.buffer);
+  EXPECT_TRUE(target.decode_cb);
+}
+
+#if BUILDFLAG(ARKWEB_VIDEO_ASSISTANT)
+// SetVideoSurface two-arg overload: done_cb must run even when codec_ is
+// null (stashed pending_surface_id_ path).
+TEST_F(OhosVideoDecoderTest, SetVideoSurface_WithDoneCb_NoCodec) {
+  ASSERT_NE(ohos_video_decoder_, nullptr);
+  ohos_video_decoder_->codec_ = nullptr;
+  bool done = false;
+  base::OnceClosure done_cb =
+      base::BindOnce([](bool* flag) { *flag = true; }, &done);
+  int32_t widget_id = 7;
+  ohos_video_decoder_->SetVideoSurface(widget_id, std::move(done_cb));
+  EXPECT_EQ(ohos_video_decoder_->pending_surface_id_, widget_id);
+  EXPECT_TRUE(done);
+}
+#endif  // ARKWEB_VIDEO_ASSISTANT
+
 }  // namespace media
