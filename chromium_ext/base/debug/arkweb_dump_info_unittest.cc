@@ -24,31 +24,31 @@
 #include "base/no_destructor.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
- 
+
 namespace base {
 namespace debug {
- 
+
 class ArkWebDumpInfoTest : public ::testing::Test {
-protected:
+ protected:
   void SetUp() override {}
   void TearDown() override {}
 };
- 
+
 TEST_F(ArkWebDumpInfoTest, GetInstance) {
   ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
   EXPECT_THAT(arkwebDumpInfo.dump_enable_, ::testing::AnyOf(0, 1));
 }
- 
+
 TEST_F(ArkWebDumpInfoTest, IsDumpEnabled) {
   ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
   EXPECT_THAT(arkwebDumpInfo.dump_enable_, ::testing::AnyOf(0, 1));
 }
- 
+
 TEST_F(ArkWebDumpInfoTest, GetBufferSize) {
   ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
   EXPECT_GE(arkwebDumpInfo.GetBufferSize(), 0);
 }
- 
+
 TEST_F(ArkWebDumpInfoTest, ParseCmdParamAndDump_001) {
   std::string result;
   ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
@@ -56,7 +56,7 @@ TEST_F(ArkWebDumpInfoTest, ParseCmdParamAndDump_001) {
   arkwebDumpInfo.ParseCmdParamAndDump("", result);
   EXPECT_NE(result.size(), 0);
 }
- 
+
 TEST_F(ArkWebDumpInfoTest, ParseCmdParamAndDump_002) {
   std::string result;
   ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
@@ -74,7 +74,7 @@ TEST_F(ArkWebDumpInfoTest, ParseCmdParamAndDump_002) {
   arkwebDumpInfo.ParseCmdParamAndDump("--xxxx", result);
   EXPECT_GE(result.size(), 0);
 }
- 
+
 TEST_F(ArkWebDumpInfoTest, DumpArkWebAllInfo) {
   std::string result;
   ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
@@ -83,7 +83,7 @@ TEST_F(ArkWebDumpInfoTest, DumpArkWebAllInfo) {
   arkwebDumpInfo.DumpArkWebAllInfo(result);
   EXPECT_GE(result.size(), 0);
 }
- 
+
 TEST_F(ArkWebDumpInfoTest, DumpArkWebNWebInfo) {
   std::string result;
   ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
@@ -92,21 +92,21 @@ TEST_F(ArkWebDumpInfoTest, DumpArkWebNWebInfo) {
   arkwebDumpInfo.DumpArkWebNWebInfo(result);
   EXPECT_GE(result.size(), 0);
 }
- 
+
 TEST_F(ArkWebDumpInfoTest, GetCurrentTimeInfo) {
   std::string result;
   ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
   result = arkwebDumpInfo.GetCurrentTimeInfo();
   EXPECT_GE(result.size(), 0);
 }
- 
+
 TEST_F(ArkWebDumpInfoTest, GetProcessAndThreadIdInfo) {
   std::string result;
   ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
   result = arkwebDumpInfo.GetProcessAndThreadIdInfo();
   EXPECT_GE(result.size(), 0);
 }
- 
+
 TEST_F(ArkWebDumpInfoTest, WriteArkWebDumpInfo) {
   std::string info = "test WriteArkWebDumpInfo";
   ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
@@ -120,7 +120,7 @@ TEST_F(ArkWebDumpInfoTest, WriteArkWebDumpInfo) {
   r = arkwebDumpInfo.GetBufferSize();
   EXPECT_EQ(r, t);
 }
- 
+
 TEST_F(ArkWebDumpInfoTest, FormatAndWriteNWebDumpInfo) {
   std::string info = "test FormatAndWriteNWebDumpInfo";
   ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
@@ -130,5 +130,121 @@ TEST_F(ArkWebDumpInfoTest, FormatAndWriteNWebDumpInfo) {
   size_t r = arkwebDumpInfo.GetBufferSize();
   EXPECT_EQ(r, t + 1);
 }
-} // namespace base
-} // namespace debug
+
+TEST_F(ArkWebDumpInfoTest, IsDumpEnabled_ReturnsDumpEnableFlag) {
+  ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
+  arkwebDumpInfo.dump_enable_ = 1;
+  EXPECT_TRUE(arkwebDumpInfo.IsDumpEnabled());
+  arkwebDumpInfo.dump_enable_ = 0;
+  EXPECT_FALSE(arkwebDumpInfo.IsDumpEnabled());
+  arkwebDumpInfo.dump_enable_ = 1;
+}
+
+TEST_F(ArkWebDumpInfoTest, ParseCmdParamAndDump_003_NWebParam) {
+  std::string result;
+  ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
+  arkwebDumpInfo.dump_enable_ = 1;
+  arkwebDumpInfo.buffer_.clear();
+  arkwebDumpInfo.FormatAndWriteNWebDumpInfo("test ParseCmdParamAndDump_003");
+  arkwebDumpInfo.ParseCmdParamAndDump("--NWeb", result);
+  EXPECT_NE(result.find("test ParseCmdParamAndDump_003"), std::string::npos);
+}
+
+TEST_F(ArkWebDumpInfoTest, ParseCmdParamAndDump_004_UnsupportedParam) {
+  std::string result;
+  ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
+  arkwebDumpInfo.dump_enable_ = 1;
+  arkwebDumpInfo.ParseCmdParamAndDump("--invalid", result);
+  EXPECT_NE(result.find("Parameter not supported."), std::string::npos);
+}
+
+TEST_F(ArkWebDumpInfoTest, ParseCmdParamAndDump_005_Disabled) {
+  std::string result;
+  ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
+  arkwebDumpInfo.dump_enable_ = 0;
+  arkwebDumpInfo.ParseCmdParamAndDump("--all", result);
+  EXPECT_EQ(result, "web.debug.dump.on = false");
+  arkwebDumpInfo.dump_enable_ = 1;
+}
+
+TEST_F(ArkWebDumpInfoTest, WriteArkWebDumpInfo_EvictsOldestWhenFull) {
+  ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
+  arkwebDumpInfo.dump_enable_ = 1;
+  arkwebDumpInfo.buffer_.clear();
+  for (size_t i = 0; i < ArkWebDumpInfo::max_capacity_; ++i) {
+    arkwebDumpInfo.WriteArkWebDumpInfo("EvictsOldest-" + std::to_string(i),
+                                       DumpInfoType::DUMP_NWEB_INFO);
+  }
+  EXPECT_EQ(arkwebDumpInfo.GetBufferSize(), ArkWebDumpInfo::max_capacity_);
+  arkwebDumpInfo.WriteArkWebDumpInfo("EvictsOldest-newest",
+                                     DumpInfoType::DUMP_NWEB_INFO);
+  EXPECT_EQ(arkwebDumpInfo.GetBufferSize(), ArkWebDumpInfo::max_capacity_);
+  EXPECT_EQ(arkwebDumpInfo.buffer_.front().second, "EvictsOldest-1");
+  EXPECT_EQ(arkwebDumpInfo.buffer_.back().second, "EvictsOldest-newest");
+}
+
+TEST_F(ArkWebDumpInfoTest, FormatAndWriteNWebDumpInfo_Disabled) {
+  ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
+  arkwebDumpInfo.buffer_.clear();
+  arkwebDumpInfo.dump_enable_ = 0;
+  arkwebDumpInfo.FormatAndWriteNWebDumpInfo("disabled write");
+  EXPECT_EQ(arkwebDumpInfo.GetBufferSize(), 0u);
+  arkwebDumpInfo.dump_enable_ = 1;
+}
+
+TEST_F(ArkWebDumpInfoTest, GetCurrentTimeInfo_Format) {
+  ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
+  std::string result = arkwebDumpInfo.GetCurrentTimeInfo();
+  // Expected format: "YYYY-MM-DD HH:MM:SS".
+  EXPECT_EQ(result.size(), 19u);
+  EXPECT_EQ(result[4], '-');
+  EXPECT_EQ(result[7], '-');
+  EXPECT_EQ(result[10], ' ');
+  EXPECT_EQ(result[13], ':');
+  EXPECT_EQ(result[16], ':');
+}
+
+TEST_F(ArkWebDumpInfoTest, GetProcessAndThreadIdInfo_Format) {
+  ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
+  std::string result = arkwebDumpInfo.GetProcessAndThreadIdInfo();
+  EXPECT_NE(result.find("[P"), std::string::npos);
+  EXPECT_NE(result.find("-T"), std::string::npos);
+  EXPECT_EQ(result.back(), ']');
+}
+
+TEST_F(ArkWebDumpInfoTest, DumpArkWebJSHeap_InvalidFdNeedSnapshot) {
+  ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
+  arkwebDumpInfo.buffer_.clear();
+  arkwebDumpInfo.DumpArkWebJSHeap(-1, 1, true, true, true);
+  EXPECT_EQ(arkwebDumpInfo.GetBufferSize(), 0u);
+}
+
+TEST_F(ArkWebDumpInfoTest, DumpArkWebJSHeap_InvalidFdGcOnly) {
+  ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
+  arkwebDumpInfo.buffer_.clear();
+  arkwebDumpInfo.DumpArkWebJSHeap(-1, 1, false, true, false);
+  EXPECT_EQ(arkwebDumpInfo.GetBufferSize(), 0u);
+}
+
+TEST_F(ArkWebDumpInfoTest, DumpArkWebJSHeap_InvalidFdNoAction) {
+  ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
+  arkwebDumpInfo.buffer_.clear();
+  arkwebDumpInfo.DumpArkWebJSHeap(-1, 1, false, false, false);
+  EXPECT_EQ(arkwebDumpInfo.GetBufferSize(), 0u);
+}
+
+TEST_F(ArkWebDumpInfoTest, DumpArkWebJSHeap_NoNeedSnapshot) {
+  ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
+  arkwebDumpInfo.buffer_.clear();
+  arkwebDumpInfo.DumpArkWebJSHeap(1, 1, false, true, false);
+  EXPECT_EQ(arkwebDumpInfo.GetBufferSize(), 0u);
+}
+
+TEST_F(ArkWebDumpInfoTest, DumpArkWebJSHeap_NoSnapshotCallback) {
+  ArkWebDumpInfo& arkwebDumpInfo = ArkWebDumpInfo::GetInstance();
+  arkwebDumpInfo.buffer_.clear();
+  arkwebDumpInfo.DumpArkWebJSHeap(1, 1, true, false, false);
+  EXPECT_EQ(arkwebDumpInfo.GetBufferSize(), 0u);
+}
+}  // namespace debug
+}  // namespace base

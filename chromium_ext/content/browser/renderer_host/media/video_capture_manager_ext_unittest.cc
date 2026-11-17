@@ -61,18 +61,49 @@ TEST_F(VideoCaptureManagerTest, TestExtCloseCamera) {
 
 #if BUILDFLAG(ARKWEB_EX_SCREEN_CAPTURE)
 TEST_F(VideoCaptureManagerTest, TestExtStopScreenCapture) {
-  ASSERT_NO_FATAL_FAILURE(vcm_->AsVideoCaptureManagerExt()->StopScreenCapture(""));
-  ASSERT_NO_FATAL_FAILURE(vcm_->AsVideoCaptureManagerExt()->StopScreenCapture("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"));
+  ASSERT_NO_FATAL_FAILURE(
+      vcm_->AsVideoCaptureManagerExt()->StopScreenCapture(""));
+  ASSERT_NO_FATAL_FAILURE(vcm_->AsVideoCaptureManagerExt()->StopScreenCapture(
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"));
   // Wait to check callbacks before removing the listener.
   base::RunLoop().RunUntilIdle();
   vcm_->UnregisterListener(listener_.get());
 }
 
 TEST_F(VideoCaptureManagerTest, TestExtOnScreenCaptureOpened) {
-  ASSERT_NO_FATAL_FAILURE(vcm_->AsVideoCaptureManagerExt()->OnScreenCaptureOpened(""));
+  ASSERT_NO_FATAL_FAILURE(
+      vcm_->AsVideoCaptureManagerExt()->OnScreenCaptureOpened(""));
   vcm_->UnregisterListener(listener_.get());
-  ASSERT_NO_FATAL_FAILURE(vcm_->AsVideoCaptureManagerExt()->OnScreenCaptureOpened(""));
+  ASSERT_NO_FATAL_FAILURE(
+      vcm_->AsVideoCaptureManagerExt()->OnScreenCaptureOpened(""));
   // Wait to check callbacks before removing the listener.
+  base::RunLoop().RunUntilIdle();
+  vcm_->UnregisterListener(listener_.get());
+}
+
+TEST_F(VideoCaptureManagerTest, TestExtScreenCaptureOpened) {
+  // ScreenCaptureOpened posts OnScreenCaptureOpened to the current task
+  // runner; with no listener registered this must be a harmless no-op.
+  ASSERT_NO_FATAL_FAILURE(
+      vcm_->AsVideoCaptureManagerExt()->ScreenCaptureOpened("session-1"));
+  // Wait to check callbacks before removing the listener.
+  base::RunLoop().RunUntilIdle();
+  vcm_->UnregisterListener(listener_.get());
+}
+
+TEST_F(VideoCaptureManagerTest, TestExtPickerShowAndSessionReuseFlags) {
+  ASSERT_NO_FATAL_FAILURE(
+      vcm_->AsVideoCaptureManagerExt()->SetScreenCapturePickerShow());
+  EXPECT_TRUE(vcm_->is_picker_show_);
+
+  ASSERT_NO_FATAL_FAILURE(
+      vcm_->AsVideoCaptureManagerExt()->DisableSessionReuse());
+  EXPECT_FALSE(vcm_->is_session_reuse_);
+
+  // Restore defaults so later tests are not affected.
+  vcm_->is_picker_show_ = false;
+  vcm_->is_session_reuse_ = true;
+
   base::RunLoop().RunUntilIdle();
   vcm_->UnregisterListener(listener_.get());
 }
