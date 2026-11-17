@@ -61,6 +61,11 @@ struct binder_calling_user_info {
 #define BINDER_GET_SENDER_INFO	_IOWR('b', 32, struct binder_sender_info)
 // ACCESS_TOKENID_GET_TOKENID operates on /dev/access_token_id (not /dev/binder).
 #define ACCESS_TOKENID_GET_TOKENID _IOR('A', 1, unsigned long long)
+// ACCESS_TOKENID_GET_APPUID: queries the app uid from /dev/access_token_id.
+// Issued by musl getappuid() (third_party/musl/src/unistd/userid.c, nr 32 =
+// HM_GET_APPUID), whose failure path falls back to getuid(), so an EPERM here
+// degrades gracefully.
+#define ACCESS_TOKENID_GET_APPUID _IOR('A', 32, uint32_t)
 #define BINDER_GET_CALLING_USER_INFO _IOWR('b', 170, struct binder_calling_user_info)
 
 using sandbox::bpf_dsl::AllOf;
@@ -329,7 +334,8 @@ constexpr unsigned int QOS_CTRL_IPC_MAGIC = 0xCC;
                     BINDER_GET_CALLING_USER_INFO,
                     BINDER_THREAD_EXIT, BINDER_VERSION, BINDER_ENABLE_ONEWAY_SPAM_DETECTION,
                     BINDER_FEATURE_SET, BINDER_GET_SENDER_INFO, QOS_CTRL_BASIC_OPERATION, TIOCGWINSZ,
-                    ACCESS_TOKENID_GET_TOKENID, BINDER_GET_ACCESS_TOKEN},
+                    ACCESS_TOKENID_GET_TOKENID, ACCESS_TOKENID_GET_APPUID,
+                    BINDER_GET_ACCESS_TOKEN},
                     Error(EPERM))
             .Default(RestrictIoctl());
 #else
