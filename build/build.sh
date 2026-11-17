@@ -15,6 +15,17 @@
 # use ./build.sh -nosym to build content_shell without symbol.
 # 禁用set -e 以确保编译出错时脚本不会停止
 # set -e
+arkweb_incremental=1
+for arg in "$@"; do
+  if [ "$arg" = "-no-incremental" ]; then
+    arkweb_incremental=0
+  fi
+done
+if [ "$arkweb_incremental" -eq 1 ] && [ "${ARKWEB_INCREMENTAL_ENTERED:-}" != "$PWD" ]; then
+  exec python3 "$(dirname "$(readlink -f "$0")")/incremental_workspace.py" \
+    --root "$PWD" prepare --entry build.sh -- "$@"
+fi
+original_build_arguments=("$@")
 basedir=$(dirname "$0")
 CUR_DIR=$PWD
 ROOT_DIR="${CUR_DIR%/src*}""/src"
@@ -146,6 +157,8 @@ ${TEXT_BOLD}OPTIONS${TEXT_NORMAL}:
   -use-blink-gc     Enable blink_gc_plugin check.
   -coverage         Enable use_clang_coverage.
   -G <gn_args>      Additional gn args.
+  -no-incremental   Disable incremental build reuse and run the original
+                    full build flow.
 
 ${TEXT_BOLD}PRODUCT${TEXT_NORMAL}:
   rk3568 rk3568_64 musl_64 x86_64
@@ -258,6 +271,9 @@ while [ "$1" != "" ]; do
     "-m")
       shift
       build_modules="$1"
+      ;;
+    "-no-incremental")
+      # Handled before argument parsing; accepted here so the option is valid.
       ;;
     "-h")
       usage
@@ -458,7 +474,11 @@ fi
 
 # Extract ohos-sdk.
 if [ -f "src/ohos_sdk/.install" ]; then
-  bash "src/ohos_sdk/.install"
+  if [ "$arkweb_incremental" -eq 1 ]; then
+    python3 "${ROOT_DIR}/arkweb/build/prepare_sdk.py" "$ROOT_DIR" --entry build.sh
+  else
+    bash "src/ohos_sdk/.install"
+  fi
   if [ $? -ne 0 ]; then
     echo "ERROR: Failed to install ohos-sdk, abort!"
     exit 1
@@ -485,7 +505,7 @@ if [ ${with_nweb_ex} -eq 1 ]; then
   config_override=build/config/default.json
   config_to_gn_args=""
 
-  if [ -f "${ROOT_DIR}"/"${build_dir}""${BUILD_CONFIG_NAME}" ]; then
+  if [ "$arkweb_incremental" -eq 0 ] && [ -f "${ROOT_DIR}"/"${build_dir}""${BUILD_CONFIG_NAME}" ]; then
     rm "${ROOT_DIR}"/"${build_dir}""${BUILD_CONFIG_NAME}"
   fi
   # Generate build_config.gn
@@ -501,8 +521,9 @@ if [ ${with_nweb_ex} -eq 1 ]; then
     echo -e "Failed to execute build/config_to_gn.py, see errors above."
     exit 1
   fi
-  rm -rf ./src/third_party/ohos_nweb_hap/hvigor ./src/third_party/ohos_nweb_hap/signature
-  cp -r ./src/third_party/ohos_nweb_hap/dependencies/musl/* ./src/third_party/ohos_nweb_hap/
+  python3 "${ROOT_DIR}/arkweb/build/sync_hap_dependencies.py" \
+    "${ROOT_DIR}/third_party/ohos_nweb_hap/dependencies/musl" \
+    "${ROOT_DIR}/third_party/ohos_nweb_hap"
   buildargs="${buildargs}
     ohos_nweb_ex_config_name=\"//${build_dir}${BUILD_CONFIG_NAME}\"
     arkweb_ext_dir=\"//arkweb/ohos_nweb_ex\"
@@ -520,7 +541,7 @@ else
   config_override=build/config/ohos.json
   config_to_gn_args=""
 
-  if [ -f "${ROOT_DIR}"/"${build_dir}""${BUILD_CONFIG_NAME}" ]; then
+  if [ "$arkweb_incremental" -eq 0 ] && [ -f "${ROOT_DIR}"/"${build_dir}""${BUILD_CONFIG_NAME}" ]; then
     rm "${ROOT_DIR}"/"${build_dir}""${BUILD_CONFIG_NAME}"
   fi
   # Generate build_config.gn
@@ -536,8 +557,9 @@ else
     echo -e "Failed to execute build/config_to_gn.py, see errors above."
     exit 1
   fi
-  rm -rf ./src/third_party/ohos_nweb_hap/hvigor ./src/third_party/ohos_nweb_hap/signature
-  cp -r ./src/third_party/ohos_nweb_hap/dependencies/rk/* ./src/third_party/ohos_nweb_hap/
+  python3 "${ROOT_DIR}/arkweb/build/sync_hap_dependencies.py" \
+    "${ROOT_DIR}/third_party/ohos_nweb_hap/dependencies/rk" \
+    "${ROOT_DIR}/third_party/ohos_nweb_hap"
   buildargs="${buildargs}
     ohos_nweb_ex_config_name=\"\"
     arkweb_ext_dir=\"\"
@@ -567,23 +589,35 @@ time_start_for_build=$(date +%s)
 time_start_for_gn=$time_start_for_build
 
 if [ $buildgn = 1 ]; then
+  if [ "$arkweb_incremental" -eq 1 ] && [ -f "${ROOT_DIR}/${build_dir}arkweb_prebuild.gni" ]; then
+    buildargs="${buildargs} arkweb_enable_prebuild=true"
+  fi
   echo "generating args list:"
   echo "$buildargs $buildarg_cpu $buildarg_musl $build_sysroot $build_product_name $GN_ARGS $debug_args symbol_level=$SYMBOL_LEVEL $additional_gn_args"
 
-  third_party/depot_tools/gn gen $build_dir --export-compile-commands --args="$buildargs $buildarg_cpu $buildarg_musl $build_sysroot $build_product_name $GN_ARGS $debug_args symbol_level=$SYMBOL_LEVEL $additional_gn_args"
+  if [ "$arkweb_incremental" -eq 1 ]; then
+    python3 arkweb/build/incremental_gn.py "$build_dir" "$buildargs $buildarg_cpu $buildarg_musl $build_sysroot $build_product_name $GN_ARGS $debug_args symbol_level=$SYMBOL_LEVEL $additional_gn_args"
+  else
+    third_party/depot_tools/gn gen $build_dir --export-compile-commands --args="$buildargs $buildarg_cpu $buildarg_musl $build_sysroot $build_product_name $GN_ARGS $debug_args symbol_level=$SYMBOL_LEVEL $additional_gn_args"
+  fi
   if [ "${build_target}" = "ohos_nweb_hap" ]; then
     echo "extract build_metadata file and generate arkweb_prebuild.gni"
-    python3 ${ROOT_DIR}/arkweb/build/collect_prebuild_targets.py --search-root ${ROOT_DIR}/${build_dir} --output ${ROOT_DIR}/${build_dir}arkweb_prebuild.gni --threads 10
-    buildargs="${buildargs}
-      arkweb_enable_prebuild=true"
+    python3 ${ROOT_DIR}/arkweb/build/collect_prebuild_targets.py --search-root "${ROOT_DIR}/${build_dir}" --output ${ROOT_DIR}/${build_dir}arkweb_prebuild.gni --threads 10
+    if [[ "$buildargs" != *"arkweb_enable_prebuild=true"* ]]; then
+      buildargs="${buildargs} arkweb_enable_prebuild=true"
+    fi
     echo "generating args list:"
     echo "$buildargs $buildarg_cpu $buildarg_musl $build_sysroot $build_product_name $GN_ARGS symbol_level=$SYMBOL_LEVEL $additional_gn_args"
-    third_party/depot_tools/gn gen $build_dir --export-compile-commands --args="$buildargs $buildarg_cpu $buildarg_musl $build_sysroot $build_product_name $GN_ARGS $debug_args symbol_level=$SYMBOL_LEVEL $additional_gn_args"
-    # 删除build.ninja中的generator规则，避免ninja无限循环重新生成
-    # 原因：GN每次gen都会重写args.gn，ninja检测到变化就会触发generator规则重新运行GN
-    # 解决方案：删除build.ninja中的generator标记和gn规则，彻底禁用自动重新生成
-    sed -i '/^rule gn$/,/^build build.ninja: phony build.ninja.stamp$/d' ${ROOT_DIR}/${build_dir}build.ninja
-    sed -i '/generator = 1/d' ${ROOT_DIR}/${build_dir}build.ninja
+    if [ "$arkweb_incremental" -eq 1 ]; then
+      python3 arkweb/build/incremental_gn.py "$build_dir" "$buildargs $buildarg_cpu $buildarg_musl $build_sysroot $build_product_name $GN_ARGS $debug_args symbol_level=$SYMBOL_LEVEL $additional_gn_args"
+    else
+      third_party/depot_tools/gn gen $build_dir --export-compile-commands --args="$buildargs $buildarg_cpu $buildarg_musl $build_sysroot $build_product_name $GN_ARGS $debug_args symbol_level=$SYMBOL_LEVEL $additional_gn_args"
+      # 删除build.ninja中的generator规则，避免ninja无限循环重新生成
+      # 原因：GN每次gen都会重写args.gn，ninja检测到变化就会触发generator规则重新运行GN
+      # 解决方案：删除build.ninja中的generator标记和gn规则，彻底禁用自动重新生成
+      sed -i '/^rule gn$/,/^build build.ninja: phony build.ninja.stamp$/d' ${ROOT_DIR}/${build_dir}build.ninja
+      sed -i '/generator = 1/d' ${ROOT_DIR}/${build_dir}build.ninja
+    fi
   fi
 fi
 time_end_for_gn=$(date +%s)
@@ -614,7 +648,11 @@ if [ ${precise_build_ut} -eq 1 ]; then
     arkweb_test=true
     use_clang_coverage=false
     arkweb_precise_build_ut=false"
-    third_party/depot_tools/gn gen $build_dir --export-compile-commands --args="$buildargs $buildarg_cpu $buildarg_musl $build_sysroot $build_product_name $GN_ARGS $debug_args symbol_level=$SYMBOL_LEVEL $additional_gn_args"
+    if [ "$arkweb_incremental" -eq 1 ]; then
+      python3 arkweb/build/incremental_gn.py "$build_dir" "$buildargs $buildarg_cpu $buildarg_musl $build_sysroot $build_product_name $GN_ARGS $debug_args symbol_level=$SYMBOL_LEVEL $additional_gn_args"
+    else
+      third_party/depot_tools/gn gen $build_dir --export-compile-commands --args="$buildargs $buildarg_cpu $buildarg_musl $build_sysroot $build_product_name $GN_ARGS $debug_args symbol_level=$SYMBOL_LEVEL $additional_gn_args"
+    fi
     build_target="${BUILD_TARGET_BROWSER_ENGINE_CORE_UNITTESTS}"
   else
     build_target="${precise_build_result}"
@@ -706,3 +744,7 @@ done < <(jq -c '. | to_entries[]' "$json_file")
 
 python3 $ROOT_DIR/arkweb/build/ninja2trace.py --ninja-log $ROOT_DIR/$build_dir/.ninja_log --trace-file $ROOT_DIR/$build_dir/build.trace --ninja-start-time "0" --duration-file $ROOT_DIR/$build_dir/sorted_action_duration.txt
 echo "Build completed. For more build information, see: $log_file"
+if [ "$arkweb_incremental" -eq 1 ]; then
+  python3 "${ROOT_DIR}/arkweb/build/incremental_workspace.py" --root "$CUR_DIR" \
+    finish --entry build.sh -- "${original_build_arguments[@]}"
+fi

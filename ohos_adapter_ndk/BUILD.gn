@@ -1,18 +1,21 @@
 _auto_gni_path = "$target_gen_dir/adapter_ndk_config.gni"
 _script = "//arkweb/ohos_adapter_ndk/ndk_tools/gen_ndk.py"
+_api_input = "//arkweb/ohos_adapter_ndk/ndk_tools/adapter_ndk_api.json"
 _args = [
-  "--input", rebase_path("//arkweb/ohos_adapter_ndk/ndk_tools/adapter_ndk_api.json", root_build_dir),
+  "--input", rebase_path(_api_input, root_build_dir),
   "--output", rebase_path(target_gen_dir, root_build_dir),
   "--absolute", target_gen_dir,
   "--version", "15",
 ]
 
-exec_script(_script,  _args)
+exec_script(_script, _args, "", [ _api_input ])
 
 import(_auto_gni_path)
 
 action("adapter_ndk_gen") {
   script = _script
+  args = _args
+  inputs = [ _api_input ]
   outputs = stub_sources + wrapper_sources
 }
 

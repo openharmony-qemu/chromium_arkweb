@@ -3,6 +3,7 @@ import subprocess
 import re
 import sys
 import argparse
+from pathlib import Path
 
 
 class ApiParse:
@@ -30,6 +31,9 @@ class ApiParse:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=f"check ndk adapter template.\n")
     parser.add_argument("-i", "--input", type=str, help="api json file", default="")
+    parser.add_argument("--stamp", help="Write the success marker after checking symbols")
     args = parser.parse_args()
     parse_result = ApiParse(args.input)
     parse_result.check()
+    if args.stamp:
+        Path(args.stamp).touch()

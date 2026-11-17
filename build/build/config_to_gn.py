@@ -37,7 +37,6 @@ class BuildConfigException(Exception):
 
 def generateGnConfig(itemEnable, itemDisable, gnOutputDest, targetName):
   global gtemplate
-  gnOutputFile = open(gnOutputDest, 'w')
 
   strItemGn = ''
   listItemDefineMain = []
@@ -65,8 +64,7 @@ def generateGnConfig(itemEnable, itemDisable, gnOutputDest, targetName):
   contentMain = gtemplate%(strItemGn, json.dumps(listItemDefineMain), json.dumps(listItemDefineBlink), json.dumps(listItemDefineOther), json.dumps(listBuildDefines))
   print(glineSep + "final build_config:\n" + contentMain + glineSep)
 
-  gnOutputFile.write(contentMain)
-  gnOutputFile.close()
+  WriteIfChange(gnOutputDest, contentMain)
   pass
 
 def hasVariables(item):
@@ -89,7 +87,7 @@ def WriteIfChange(outFile, contentMain):
     oldContent = outputFile.read()
     outputFile.close()
 
-  if hashlib.md5(contentMain.strip()).hexdigest() != hashlib.md5(oldContent.strip()).hexdigest():
+  if contentMain != oldContent:
     print("regenerate " + outFile + "\n")
     outputFile = open(outFile, 'w')
     outputFile.write(contentMain)

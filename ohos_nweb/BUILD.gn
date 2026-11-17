@@ -753,6 +753,7 @@ action("check_ndk_symbol") {
 
   args = [
       "--input", rebase_path(inputs[0], root_build_dir),
+      "--stamp", rebase_path(outputs[0], root_build_dir),
   ]
 
   deps = [ "//cef:libarkweb_engine" ]
