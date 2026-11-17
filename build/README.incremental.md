@@ -85,11 +85,21 @@ environment match. Native Ninja generator rules remain enabled. Real source,
 configuration, SDK and version changes still cause the required work.
 
 There are two logical Ninja stages and three actual calls: buildflags, mojom,
-and the HAP target. All three matter when measuring a no-change build. A
-single-target request still builds that target and does not replace a full HAP
-snapshot. Both entries seal a snapshot after `w` and `p`; the `build.sh` entry
-also seals after `p` because that target produces the HAP through the same
-action.
+and the HAP target. All three matter when measuring a no-change build. Both
+entries seal a snapshot after `w` and `p`; the `build.sh` entry also seals
+after `p` because that target produces the HAP through the same action.
+
+Unit-test builds seal the same snapshot. `coreut`, `allut`, `smokeut`,
+`preciseut`, `testtools` and the explicit
+`arkweb/build/unittests:*` targets all cover the `arkweb_test_targets` group,
+so a HAP build and a unit-test build share one input set: a workspace warmed by
+either command can reuse the other, and a single unit-test target still
+reuses the transferred timestamps. The seal records the union of the HAP and
+unit-test inputs, because neither target set contains the other; a graph that
+predates the unit-test group falls back to sealing only the targets it defines.
+Because `arkweb_test=true` changes the GN arguments, alternating HAP and
+unit-test builds in one output directory regenerate the graph and rebuild; use
+`-o <dir>` to keep a dedicated unit-test output directory.
 
 ## Regression tests
 
