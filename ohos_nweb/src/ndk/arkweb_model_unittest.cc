@@ -32,6 +32,7 @@
 #include "ohos_nweb/src/capi/arkweb_model.h"
 #include "ohos_nweb/src/ndk/arkweb_native_object.h"
 #include "ohos_nweb/src/ndk/common/mem_hook.h"
+#include "ohos_nweb/src/ndk/scheme_handler/mock_objects.h"
 #include "third_party/bounds_checking_function/include/securec.h"
 
 using ::testing::_;
@@ -81,9 +82,9 @@ void TestArkWebOnJavaScriptProxyCallback(
 }
 
 namespace {
-  constexpr std::string_view kDataString = "Hello";
-  constexpr size_t kDataStringLength = kDataString.size();
-}
+constexpr std::string_view kDataString = "Hello";
+constexpr size_t kDataStringLength = kDataString.size();
+}  // namespace
 
 ArkWeb_JavaScriptValuePtr MockCallback(const char* webTag,
                                        const ArkWeb_JavaScriptBridgeData* data,
@@ -330,8 +331,7 @@ TEST_F(ArkWebModelTest, OH_ArkWeb_Refresh_003) {
 TEST_F(ArkWebModelTest, OH_ArkWeb_OnControllerAttached_001) {
   OH_ArkWeb_OnControllerAttached("webTag", nullptr, nullptr);
   const char* web_tag = nullptr;
-  OH_ArkWeb_OnControllerAttached(
-      web_tag, [](const char*, void*) {}, nullptr);
+  OH_ArkWeb_OnControllerAttached(web_tag, [](const char*, void*) {}, nullptr);
   EXPECT_EQ(OHOS::NWeb::ArkWebNativeObject::GetWebInstanceByWebTag(web_tag),
             nullptr);
 }
@@ -344,8 +344,7 @@ TEST_F(ArkWebModelTest, OH_ArkWeb_OnControllerAttached_002) {
   web_obj->BindWebTagToWebInstance(1, "webTag");
   auto web_obj_ptr =
       OHOS::NWeb::ArkWebNativeObject::GetWebInstanceByWebTag("webTag");
-  OH_ArkWeb_OnControllerAttached(
-      "webTag", [](const char*, void*) {}, nullptr);
+  OH_ArkWeb_OnControllerAttached("webTag", [](const char*, void*) {}, nullptr);
   EXPECT_NE(web_obj_ptr, nullptr);
   web_obj->SetDestroyCallback([]() {});
   web_obj->FireDestroyCallback();
@@ -354,8 +353,7 @@ TEST_F(ArkWebModelTest, OH_ArkWeb_OnControllerAttached_002) {
 TEST_F(ArkWebModelTest, OH_ArkWeb_OnPageBegin_001) {
   OH_ArkWeb_OnPageBegin("webTag", nullptr, nullptr);
   const char* web_tag = nullptr;
-  OH_ArkWeb_OnPageBegin(
-      web_tag, [](const char*, void*) {}, nullptr);
+  OH_ArkWeb_OnPageBegin(web_tag, [](const char*, void*) {}, nullptr);
   EXPECT_EQ(OHOS::NWeb::ArkWebNativeObject::GetWebInstanceByWebTag(web_tag),
             nullptr);
 }
@@ -368,8 +366,7 @@ TEST_F(ArkWebModelTest, OH_ArkWeb_OnPageBegin_002) {
   web_obj->BindWebTagToWebInstance(1, "webTag");
   auto web_obj_ptr =
       OHOS::NWeb::ArkWebNativeObject::GetWebInstanceByWebTag("webTag");
-  OH_ArkWeb_OnPageBegin(
-      "webTag", [](const char*, void*) {}, nullptr);
+  OH_ArkWeb_OnPageBegin("webTag", [](const char*, void*) {}, nullptr);
   EXPECT_NE(web_obj_ptr, nullptr);
   web_obj->SetDestroyCallback([]() {});
   web_obj->FireDestroyCallback();
@@ -378,8 +375,7 @@ TEST_F(ArkWebModelTest, OH_ArkWeb_OnPageBegin_002) {
 TEST_F(ArkWebModelTest, OH_ArkWeb_OnPageEnd_001) {
   OH_ArkWeb_OnPageEnd("webTag", nullptr, nullptr);
   const char* web_tag = nullptr;
-  OH_ArkWeb_OnPageEnd(
-      web_tag, [](const char*, void*) {}, nullptr);
+  OH_ArkWeb_OnPageEnd(web_tag, [](const char*, void*) {}, nullptr);
   EXPECT_EQ(OHOS::NWeb::ArkWebNativeObject::GetWebInstanceByWebTag(web_tag),
             nullptr);
 }
@@ -392,8 +388,7 @@ TEST_F(ArkWebModelTest, OH_ArkWeb_OnPageEnd_002) {
   web_obj->BindWebTagToWebInstance(1, "webTag");
   auto web_obj_ptr =
       OHOS::NWeb::ArkWebNativeObject::GetWebInstanceByWebTag("webTag");
-  OH_ArkWeb_OnPageEnd(
-      "webTag", [](const char*, void*) {}, nullptr);
+  OH_ArkWeb_OnPageEnd("webTag", [](const char*, void*) {}, nullptr);
   EXPECT_NE(OHOS::NWeb::ArkWebNativeObject::GetWebInstanceByWebTag("webTag"),
             nullptr);
   web_obj->SetDestroyCallback([]() {});
@@ -756,6 +751,67 @@ TEST_F(ArkWebModelTest, OH_ArkWeb_DestroyWebMessagePorts_002) {
   ArkWeb_WebMessagePortPtr* ports = nullptr;
   OH_ArkWeb_DestroyWebMessagePorts(&ports, size);
   EXPECT_EQ(ports, nullptr);
+}
+
+// The existing test gives every port both a webTag and a portHandle, so the
+// "field is null" side of each guard never runs. This test mixes all three
+// shapes in one array: a fully populated port, a port with no webTag, and a
+// null entry.
+TEST_F(ArkWebModelTest, OH_ArkWeb_DestroyWebMessagePorts_MixedPorts) {
+  size_t size = 3;
+  ArkWeb_WebMessagePortPtr* ports = reinterpret_cast<ArkWeb_WebMessagePortPtr*>(
+      OHOS::NWeb::malloc_wrapper(size * sizeof(ArkWeb_WebMessagePortPtr)));
+
+  // Fully populated.
+  ports[0] =
+      reinterpret_cast<ArkWeb_WebMessagePortPtr>(OHOS::NWeb::memalign_wrapper(
+          alignof(ArkWeb_WebMessagePort), sizeof(ArkWeb_WebMessagePort)));
+  new (ports[0]) ArkWeb_WebMessagePort();
+  ports[0]->webTag = static_cast<char*>(OHOS::NWeb::malloc_wrapper(10));
+  ports[0]->portHandle = static_cast<char*>(OHOS::NWeb::malloc_wrapper(10));
+
+  // No webTag, but a portHandle.
+  ports[1] =
+      reinterpret_cast<ArkWeb_WebMessagePortPtr>(OHOS::NWeb::memalign_wrapper(
+          alignof(ArkWeb_WebMessagePort), sizeof(ArkWeb_WebMessagePort)));
+  new (ports[1]) ArkWeb_WebMessagePort();
+  ports[1]->webTag = nullptr;
+  ports[1]->portHandle = static_cast<char*>(OHOS::NWeb::malloc_wrapper(10));
+
+  // Null entry: every field access must be guarded.
+  ports[2] = nullptr;
+
+  OH_ArkWeb_DestroyWebMessagePorts(&ports, size);
+  EXPECT_EQ(ports, nullptr);
+}
+
+// Covers the remaining "field is null" sides that MixedPorts does not reach:
+// a port without a portHandle, and the array pointer itself being null while
+// the caller still passes a non-null slot.
+TEST_F(ArkWebModelTest, OH_ArkWeb_DestroyWebMessagePorts_NoPortHandle) {
+  size_t size = 1;
+  ArkWeb_WebMessagePortPtr* ports = reinterpret_cast<ArkWeb_WebMessagePortPtr*>(
+      OHOS::NWeb::malloc_wrapper(sizeof(ArkWeb_WebMessagePortPtr)));
+  ports[0] =
+      reinterpret_cast<ArkWeb_WebMessagePortPtr>(OHOS::NWeb::memalign_wrapper(
+          alignof(ArkWeb_WebMessagePort), sizeof(ArkWeb_WebMessagePort)));
+  new (ports[0]) ArkWeb_WebMessagePort();
+  ports[0]->webTag = static_cast<char*>(OHOS::NWeb::malloc_wrapper(10));
+  ports[0]->portHandle = nullptr;
+  OH_ArkWeb_DestroyWebMessagePorts(&ports, size);
+  EXPECT_EQ(ports, nullptr);
+}
+
+TEST_F(ArkWebModelTest, OH_ArkWeb_DestroyWebMessagePorts_NullArray) {
+  size_t size = 1;
+  ArkWeb_WebMessagePortPtr* ports = nullptr;
+  OH_ArkWeb_DestroyWebMessagePorts(&ports, size);
+  EXPECT_EQ(ports, nullptr);
+}
+
+TEST_F(ArkWebModelTest, OH_ArkWeb_DestroyWebMessagePorts_NullPortArg) {
+  // The `!port` side of the entry guard: the out-parameter itself is null.
+  OH_ArkWeb_DestroyWebMessagePorts(nullptr, 1);
 }
 
 TEST_F(ArkWebModelTest, OH_ArkWeb_DestroyWebMessagePorts_003) {
@@ -2662,4 +2718,167 @@ TEST_F(ArkWebModelTest, OH_WebMessage_Close_NullWebTag) {
   ArkWeb_WebMessagePort port;
   port.portHandle = const_cast<char*>("handle");
   EXPECT_NO_FATAL_FAILURE(OH_WebMessage_Close(&port, nullptr));
+}
+
+// OH_WebMessage_DestroyWebMessage frees `data` only when it is non-null; the
+// existing cases cover a null message pointer and a message with data, but not
+// a message whose data was never set.
+TEST_F(ArkWebModelTest, OH_WebMessage_DestroyWebMessage_NoData) {
+  auto message = reinterpret_cast<ArkWeb_WebMessage*>(
+      OHOS::NWeb::malloc_wrapper(sizeof(ArkWeb_WebMessage)));
+  (void)memset_s(message, sizeof(ArkWeb_WebMessage), 0,
+                 sizeof(ArkWeb_WebMessage));
+  message->data = nullptr;
+  OH_WebMessage_DestroyWebMessage(&message);
+  EXPECT_EQ(message, nullptr);
+}
+
+// Every existing LoadData case passes an empty or null baseUrl, so the
+// "baseUrl present" side of the empty() && empty() check never runs.
+TEST_F(ArkWebModelTest, OH_NativeArkWeb_LoadData_WithBaseUrl) {
+  auto web_obj = std::make_shared<OHOS::NWeb::ArkWebNativeObject>("webTag_bu");
+  std::shared_ptr<OHOS::NWeb::NWebImpl> nweb_impl =
+      std::make_shared<OHOS::NWeb::NWebImpl>(1);
+  nweb_impl->AddNWebToMap(1, nweb_impl);
+  web_obj->BindWebTagToWebInstance(1, "webTag_bu");
+  auto web_obj_ptr =
+      OHOS::NWeb::ArkWebNativeObject::GetWebInstanceByWebTag("webTag_bu");
+  ASSERT_NE(web_obj_ptr, nullptr);
+  web_obj_ptr->SetWebWeakPtr(nweb_impl);
+  EXPECT_EQ(OH_NativeArkWeb_LoadData("webTag_bu", "data", "text/html", "UTF-8",
+                                     "http://example.com/base", ""),
+            ArkWeb_ErrorCode::ARKWEB_SUCCESS);
+  web_obj->SetDestroyCallback([]() {});
+  web_obj->FireDestroyCallback();
+}
+
+// A port entry without a portHandle must be skipped instead of dereferenced.
+TEST_F(ArkWebModelTest, OH_ArkWeb_PostWebMessage_NullPortHandle) {
+  auto web_obj = std::make_shared<OHOS::NWeb::ArkWebNativeObject>("webTag_ph");
+  std::shared_ptr<OHOS::NWeb::NWebImpl> nweb_impl =
+      std::make_shared<OHOS::NWeb::NWebImpl>(1);
+  nweb_impl->AddNWebToMap(1, nweb_impl);
+  web_obj->BindWebTagToWebInstance(1, "webTag_ph");
+  auto web_obj_ptr =
+      OHOS::NWeb::ArkWebNativeObject::GetWebInstanceByWebTag("webTag_ph");
+  ASSERT_NE(web_obj_ptr, nullptr);
+  web_obj_ptr->SetWebWeakPtr(nweb_impl);
+  ArkWeb_WebMessagePortPtr ports[2];
+  ports[0] = new ArkWeb_WebMessagePort();
+  ports[0]->portHandle = nullptr;
+  ports[1] = nullptr;
+  EXPECT_EQ(OH_ArkWeb_PostWebMessage("webTag_ph", "name", ports, 2, "url"),
+            ArkWeb_ErrorCode::ARKWEB_SUCCESS);
+  delete ports[0];
+  web_obj->SetDestroyCallback([]() {});
+  web_obj->FireDestroyCallback();
+}
+
+// strcpy_s failure in OH_CookieManager_FetchCookieSync frees the buffer and
+// reports an unknown error.
+TEST_F(ArkWebModelTest, OH_CookieManager_FetchCookieSync_StrcpyFail) {
+  auto cookie_manager =
+      std::static_pointer_cast<OHOS::NWeb::NWebCookieManagerImpl>(
+          OHOS::NWeb::NWebEngine::GetInstance()->GetCookieManager());
+  auto saved_delegate = cookie_manager->delegate_;
+  cookie_manager->delegate_ =
+      std::make_shared<MockNWebCookieManagerDelegateValidCookie>();
+  StrcpyMock::strcpyMock = true;
+  EXPECT_CALL(StrcpyMock::GetInstance(),
+              strcpy_s(testing::_, testing::_, testing::_))
+      .WillRepeatedly(testing::Return(EINVAL));
+  char* cookie_value = nullptr;
+  EXPECT_EQ(OH_CookieManager_FetchCookieSync("http://example.com", false, false,
+                                             &cookie_value),
+            ARKWEB_ERROR_UNKNOWN);
+  EXPECT_EQ(cookie_value, nullptr);
+  StrcpyMock::strcpyMock = false;
+  cookie_manager->delegate_ = saved_delegate;
+}
+
+// Same failure path for the 5-argument variant.
+TEST_F(ArkWebModelTest, OH_ArkWebCookieManager_FetchCookieSync_StrcpyFail) {
+  auto cookie_manager =
+      std::static_pointer_cast<OHOS::NWeb::NWebCookieManagerImpl>(
+          OHOS::NWeb::NWebEngine::GetInstance()->GetCookieManager());
+  auto saved_delegate = cookie_manager->delegate_;
+  cookie_manager->delegate_ =
+      std::make_shared<MockNWebCookieManagerDelegateValidCookie>();
+  StrcpyMock::strcpyMock = true;
+  EXPECT_CALL(StrcpyMock::GetInstance(),
+              strcpy_s(testing::_, testing::_, testing::_))
+      .WillRepeatedly(testing::Return(EINVAL));
+  char* cookie_value = nullptr;
+  EXPECT_EQ(OH_ArkWebCookieManager_FetchCookieSync("http://example.com", false,
+                                                   false, false, &cookie_value),
+            ARKWEB_ERROR_UNKNOWN);
+  EXPECT_EQ(cookie_value, nullptr);
+  StrcpyMock::strcpyMock = false;
+  cookie_manager->delegate_ = saved_delegate;
+}
+
+// The async path funnels the delegate result through
+// NWebNDKFetchCookieCallbackImpl::OnReceiveValue; a strcpy_s failure there must
+// report ARKWEB_ERROR_UNKNOWN and free the buffer.
+static ArkWeb_ErrorCode g_async_error = ARKWEB_SUCCESS;
+static void RecordAsyncResult(ArkWeb_ErrorCode errorCode, char* cookieValue) {
+  g_async_error = errorCode;
+  if (cookieValue != nullptr) {
+    free(cookieValue);
+  }
+}
+
+TEST_F(ArkWebModelTest, OH_ArkWebCookieManager_FetchCookieAsync_StrcpyFail) {
+  auto cookie_manager =
+      std::static_pointer_cast<OHOS::NWeb::NWebCookieManagerImpl>(
+          OHOS::NWeb::NWebEngine::GetInstance()->GetCookieManager());
+  auto saved_delegate = cookie_manager->delegate_;
+  cookie_manager->delegate_ =
+      std::make_shared<MockNWebCookieManagerDelegateValidCookie>();
+  StrcpyMock::strcpyMock = true;
+  EXPECT_CALL(StrcpyMock::GetInstance(),
+              strcpy_s(testing::_, testing::_, testing::_))
+      .WillRepeatedly(testing::Return(EINVAL));
+  g_async_error = ARKWEB_SUCCESS;
+  OH_ArkWebCookieManager_FetchCookieAsync("http://example.com", false, false,
+                                          false, RecordAsyncResult);
+  EXPECT_EQ(g_async_error, ARKWEB_ERROR_UNKNOWN);
+  StrcpyMock::strcpyMock = false;
+  cookie_manager->delegate_ = saved_delegate;
+}
+
+// A null url is normalised to an empty string before being handed to the
+// delegate; every other async case passes a real url.
+TEST_F(ArkWebModelTest, OH_ArkWebCookieManager_FetchCookieAsync_NullUrl) {
+  auto cookie_manager =
+      std::static_pointer_cast<OHOS::NWeb::NWebCookieManagerImpl>(
+          OHOS::NWeb::NWebEngine::GetInstance()->GetCookieManager());
+  auto saved_delegate = cookie_manager->delegate_;
+  cookie_manager->delegate_ =
+      std::make_shared<MockNWebCookieManagerDelegateValidCookie>();
+  g_async_error = ARKWEB_ERROR_UNKNOWN;
+  OH_ArkWebCookieManager_FetchCookieAsync(nullptr, false, false, false,
+                                          RecordAsyncResult);
+  EXPECT_EQ(g_async_error, ARKWEB_SUCCESS);
+  cookie_manager->delegate_ = saved_delegate;
+}
+
+// The "port is null but webTag is valid" side of the Close entry guard.
+TEST_F(ArkWebModelTest, OH_WebMessage_Close_NullPort) {
+  EXPECT_NO_FATAL_FAILURE(OH_WebMessage_Close(nullptr, "validTag"));
+}
+
+// The 5-argument variant has its own null out-parameter guard; the existing
+// coverage only exercised the 4-argument one.
+TEST_F(ArkWebModelTest, OH_ArkWebCookieManager_FetchCookieSync_NullOutParam) {
+  auto cookie_manager =
+      std::static_pointer_cast<OHOS::NWeb::NWebCookieManagerImpl>(
+          OHOS::NWeb::NWebEngine::GetInstance()->GetCookieManager());
+  auto saved_delegate = cookie_manager->delegate_;
+  cookie_manager->delegate_ =
+      std::make_shared<MockNWebCookieManagerDelegateValidCookie>();
+  EXPECT_EQ(OH_ArkWebCookieManager_FetchCookieSync("http://example.com", false,
+                                                   false, false, nullptr),
+            ARKWEB_INVALID_PARAM);
+  cookie_manager->delegate_ = saved_delegate;
 }
