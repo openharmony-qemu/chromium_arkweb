@@ -201,4 +201,67 @@ TEST_F(DragImageExtTest, filterNonPrintableMixed) {
   String printable = DragImageExt::filterNonPrintable(input);
   EXPECT_EQ(6, printable.length());
 }
+
+// CreateClippedByVisualViewport: image with valid PaintImage, covering the
+// path past line 72 (paint_image valid) to line 82-93. The mock returns a
+// non-empty PaintImage when no_paint_img_=true and image_ is set.
+TEST_F(DragImageExtTest, CreateClippedByVisualViewportValidPaintImage) {
+  const gfx::Rect clip_rect = {0, 0, 50, 50};
+  CreateImage(gfx::Size(100, 100));
+  ASSERT_TRUE(image_);
+  // Set no_paint_img_ so PaintImageForCurrentFrame returns a valid PaintImage.
+  image_->no_paint_img_ = true;
+
+  RespectImageOrientationEnum should_respect_image_orientation =
+      RespectImageOrientationEnum::kDoNotRespectImageOrientation;
+  float device_scale_factor = 1.0;
+  InterpolationQuality interpolation_quality =
+      InterpolationQuality::kInterpolationNone;
+  float opacity = 1.0;
+  gfx::Vector2dF image_scale = {1.0, 1.0};
+
+  // With valid PaintImage, proceeds to ClipResizeAndOrientImage. The mock
+  // image is not a BitmapImage so orientation stays default. The clip/resize
+  // may produce a valid bitmap or fail; either way this covers lines 82-93.
+  std::unique_ptr<DragImage> drag_image =
+      DragImageExt::CreateClippedByVisualViewport(
+          image_.get(), clip_rect, should_respect_image_orientation,
+          device_scale_factor, interpolation_quality, opacity, image_scale);
+  // Result may be null or valid depending on clip; the important thing is
+  // reaching past the early returns at line 61 and 72.
+}
+
+// CreateClippedByVisualViewport: kRespectImageOrientation with a non-Bitmap
+// image (DynamicTo<BitmapImage> returns null), covering line 84 true but
+// line 85 false → orientation stays default.
+TEST_F(DragImageExtTest, CreateClippedByVisualViewportRespectOrientationNonBitmap) {
+  const gfx::Rect clip_rect = {0, 0, 50, 50};
+  CreateImage(gfx::Size(100, 100));
+  ASSERT_TRUE(image_);
+  image_->no_paint_img_ = true;
+
+  RespectImageOrientationEnum should_respect_image_orientation =
+      RespectImageOrientationEnum::kRespectImageOrientation;
+  float device_scale_factor = 1.0;
+  InterpolationQuality interpolation_quality =
+      InterpolationQuality::kInterpolationNone;
+  float opacity = 1.0;
+  gfx::Vector2dF image_scale = {1.0, 1.0};
+
+  // kRespectImageOrientation is true but image is OHOSMockImage (not
+  // BitmapImage), so DynamicTo<BitmapImage> returns null → line 85 false.
+  std::unique_ptr<DragImage> drag_image =
+      DragImageExt::CreateClippedByVisualViewport(
+          image_.get(), clip_rect, should_respect_image_orientation,
+          device_scale_factor, interpolation_quality, opacity, image_scale);
+}
+
+// filterNonPrintable: all printable characters, covering the branch where
+// every character is appended (line 46-47 true for all).
+TEST_F(DragImageExtTest, filterNonPrintableAllPrintable) {
+  const String input = String("HelloWorld123");
+  String printable = DragImageExt::filterNonPrintable(input);
+  EXPECT_EQ(input.length(), printable.length());
+  EXPECT_EQ("HelloWorld123", printable);
+}
 }  // namespace blink

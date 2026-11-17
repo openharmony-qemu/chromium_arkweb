@@ -2500,3 +2500,105 @@ TEST_F(SelectionControllerForIncludeTest,
   // important thing is it does NOT crash when accessing IsPointInSelection.
   EXPECT_FALSE(result_);
 }
+
+// OffsetAdjustWhiteSpace: all-whitespace string with permission=true.
+// Covers the else-if branch (line 417) where str[temp_offset] is whitespace,
+// MaxOffsetTrimTailWhiteSpace returns a position whose character is still
+// whitespace (line 420 false), so no adjustment is made.
+// With temp_offset=0 and all-whitespace str: first if (line 414) is false
+// (0 < 0 is false), else-if enters (str[0] is space), MaxOffsetTrimTailWhiteSpace
+// returns 0, str[0] is still space → no adjustment.
+TEST_F(SelectionControllerForIncludeTest, OffsetAdjustWhiteSpace06) {
+  String str = "   ";
+  int offset = 5;
+  int temp = 0;
+  SelectionControllerUtils::OffsetAdjustWhiteSpace(offset, temp, str, true);
+  EXPECT_EQ(offset, 5);
+  EXPECT_EQ(temp, 0);
+}
+
+// MaxOffsetTrimTailWhiteSpace: all-whitespace string. The do-while loop
+// decrements len until len==0, returning 0.
+TEST_F(SelectionControllerForIncludeTest, MaxOffsetTrimTailWhiteSpace03) {
+  String str = "   ";
+  unsigned len = 3;
+  EXPECT_EQ(SelectionControllerUtils::MaxOffsetTrimTailWhiteSpace(str, len),
+            0u);
+}
+
+// HandleArkWebAISelectionExt: is_double_click=true with a non-whitespace
+// text node position. Covers the after_line_select_tail=true path where
+// str (from pos.AnchorNode()->textContent) is NOT only whitespace, so the
+// recursion branch (line 308-312) is skipped and the normal path continues.
+TEST_F(SelectionControllerForIncludeTest,
+       HandleArkWebAISelectionExt_DoubleClickNonWhiteSpaceText) {
+  SetHtmlInnerHTML(R"HTML(
+    <body>
+      <div id='sample' contenteditable="true">
+        <span id='text'>hello world this is content</span>
+      </div>
+    </body>
+  )HTML");
+
+  UpdateAllLifecyclePhasesForTest();
+
+  Node* text = GetDocument().getElementById(AtomicString("text"))->firstChild();
+  ASSERT_TRUE(text != nullptr);
+
+  HitTestResult hit_test_result;
+  hit_test_result.SetInnerNode(text);
+  const HitTestResult& result = hit_test_result;
+
+  const blink::PositionInFlatTree pos(text, 2);
+  const blink::PositionInFlatTreeWithAffinity pos_with_affinity(
+      pos, blink::TextAffinity::kDownstream);
+
+  auto selection = blink::SelectionControllerUtils::HandleArkWebAISelectionExt(
+      &Controller(), result, text, pos_with_affinity, true, false);
+}
+
+// HandleArkWebAISelectionExt: is_double_click with pos.IsNotNull()=false
+// (null position). Covers line 299-300 where str is taken from
+// inner_node->textContent(true) instead of pos.AnchorNode().
+TEST_F(SelectionControllerForIncludeTest,
+       HandleArkWebAISelectionExt_DoubleClickNullPos) {
+  SetHtmlInnerHTML(R"HTML(
+    <body>
+      <div id='sample' contenteditable="true">
+        <span id='text'>hello world this is content</span>
+      </div>
+    </body>
+  )HTML");
+
+  UpdateAllLifecyclePhasesForTest();
+
+  Node* text = GetDocument().getElementById(AtomicString("text"))->firstChild();
+  ASSERT_TRUE(text != nullptr);
+
+  HitTestResult hit_test_result;
+  hit_test_result.SetInnerNode(text);
+  const HitTestResult& result = hit_test_result;
+
+  // Null position forces the else branch at line 299-300.
+  const blink::PositionInFlatTreeWithAffinity pos_with_affinity;
+
+  auto selection = blink::SelectionControllerUtils::HandleArkWebAISelectionExt(
+      &Controller(), result, text, pos_with_affinity, true, false);
+}
+
+// HandleEmptyLine: inner_node non-null but pos.IsNull() returns pos
+// unchanged. Covers the short-circuit at line 391 (!pos.IsNotNull()).
+TEST_F(SelectionControllerForIncludeTest, HandleEmptyLineTest_NullPos) {
+  const char* body_content =
+      "<div id='sample' contenteditable>"
+      "<span id = top>content</span>"
+      "</div>";
+  SetBodyContent(body_content);
+
+  Node* top = GetDocument().getElementById(AtomicString("top"))->firstChild();
+  ASSERT_TRUE(top != nullptr);
+
+  const blink::PositionInFlatTree pos;  // null position
+  auto pos_ = blink::SelectionControllerUtils::HandleEmptyLine(top, pos, 1);
+  EXPECT_EQ(pos, pos_);
+}

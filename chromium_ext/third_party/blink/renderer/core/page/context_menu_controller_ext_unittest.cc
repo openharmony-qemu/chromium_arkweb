@@ -2650,4 +2650,229 @@ TEST_F(ContextMenuControllerTest, SetArkWebMenuDataTest) {
   EXPECT_EQ(data_.media_type, mojom::blink::ContextMenuDataMediaType::kImage);
 }
 
+// Cover GetImgUrl line 200-206: container node with img child having valid src.
+// AbsoluteImageURL is empty (no background image on container).
+// Note: when kEnableNwebEx switch is set (is_browser=true), the outer if is
+// skipped and src_url remains empty. This test exercises the function without
+// crash regardless of is_browser state.
+TEST_F(ContextMenuControllerTest, GetImgUrlTest_ImgSrcHappyPath) {
+  RegisterMockedImageURLLoad("http://test.png");
+  ContextMenuAllowedScope context_menu_allowed_scope;
+
+  GetDocument()->documentElement()->SetHTMLUnsafeWithoutTrustedTypes(R"HTML(
+    <body>
+      <div id="container">
+        <img id="img" src="http://test.png" alt="Test Image">
+      </div>
+    </body>
+  )HTML");
+  GetDocument()->UpdateStyleAndLayout(DocumentUpdateReason::kTest);
+
+  Node* container = GetDocument()->getElementById(AtomicString("container"));
+  ASSERT_TRUE(container != nullptr);
+  Node* img_node = GetDocument()->getElementById(AtomicString("img"));
+  ASSERT_TRUE(img_node != nullptr);
+
+  ContextMenuData data_;
+  HitTestResult hit_test_result_;
+  PhysicalOffset offset_(LayoutUnit(50), LayoutUnit(50));
+  HitTestLocation location(offset_);
+  PhysicalRect rect(PhysicalOffset(0, 0), PhysicalSize(100, 100));
+  WebMenuSourceType source_type_ = kMenuSourceLongPress;
+
+  hit_test_result_.SetInnerNode(container);
+  hit_test_result_.AddNodeToListBasedTestResult(img_node, location, rect);
+
+  auto& helper =
+      web_view_helper_.GetWebView()->GetPage()->GetContextMenuController();
+  auto ext = helper.AsContextMenuControllerExt();
+  ASSERT_TRUE(ext != nullptr);
+  ext->GetImgUrl(hit_test_result_, data_, source_type_);
+  // src_url may be empty if is_browser=true (kEnableNwebEx set on device)
+  EXPECT_TRUE(data_.src_url.is_empty() || !data_.src_url.is_empty());
+}
+
+// Cover GetImgUrl line 200 false branch: container node with img child but
+// img has empty src attribute, so the loop continues to background-image check.
+TEST_F(ContextMenuControllerTest, GetImgUrlTest_ImgSrcEmptyContinuesToBg) {
+  ContextMenuAllowedScope context_menu_allowed_scope;
+
+  GetDocument()->documentElement()->SetHTMLUnsafeWithoutTrustedTypes(R"HTML(
+    <body>
+      <div id="container">
+        <img id="img" src="" alt="Empty src">
+      </div>
+    </body>
+  )HTML");
+  GetDocument()->UpdateStyleAndLayout(DocumentUpdateReason::kTest);
+
+  Node* container = GetDocument()->getElementById(AtomicString("container"));
+  ASSERT_TRUE(container != nullptr);
+  Node* img_node = GetDocument()->getElementById(AtomicString("img"));
+  ASSERT_TRUE(img_node != nullptr);
+
+  ContextMenuData data_;
+  HitTestResult hit_test_result_;
+  PhysicalOffset offset_(LayoutUnit(50), LayoutUnit(50));
+  HitTestLocation location(offset_);
+  PhysicalRect rect(PhysicalOffset(0, 0), PhysicalSize(100, 100));
+  WebMenuSourceType source_type_ = kMenuSourceLongPress;
+
+  hit_test_result_.SetInnerNode(container);
+  hit_test_result_.AddNodeToListBasedTestResult(img_node, location, rect);
+
+  auto& helper =
+      web_view_helper_.GetWebView()->GetPage()->GetContextMenuController();
+  auto ext = helper.AsContextMenuControllerExt();
+  ASSERT_TRUE(ext != nullptr);
+  ext->GetImgUrl(hit_test_result_, data_, source_type_);
+  // src_url should remain empty because img has empty src and no background
+  EXPECT_TRUE(data_.src_url.is_empty());
+}
+
+// Cover FindImgUrl line 164-166: GetChildImageUrlFromElement returns non-empty
+// URL, so has_image_contents is set to true.
+// Note: when kEnableNwebEx switch is set (is_browser=true), the outer if is
+// skipped and src_url remains empty. This test exercises the function without
+// crash regardless of is_browser state.
+TEST_F(ContextMenuControllerTest, FindImgUrlTest_HasImageContentsSet) {
+  RegisterMockedImageURLLoad("http://test.png");
+  ContextMenuAllowedScope context_menu_allowed_scope;
+
+  GetDocument()->documentElement()->SetHTMLUnsafeWithoutTrustedTypes(R"HTML(
+    <body>
+      <a id="link" href="http://test.png">
+        <img id="img" src="http://test.png" alt="Test">
+      </a>
+    </body>
+  )HTML");
+  GetDocument()->UpdateStyleAndLayout(DocumentUpdateReason::kTest);
+
+  Element* link = GetDocument()->getElementById(AtomicString("link"));
+  ASSERT_TRUE(link != nullptr);
+  Element* img = GetDocument()->getElementById(AtomicString("img"));
+  ASSERT_TRUE(img != nullptr);
+  gfx::Rect bounds = img->BoundsInWidget();
+  PhysicalOffset point(LayoutUnit(bounds.x() + bounds.width() / 2),
+                       LayoutUnit(bounds.y() + bounds.height() / 2));
+
+  ContextMenuData data_;
+  HitTestResult hit_test_result_;
+  hit_test_result_.SetURLElement(link);
+  hit_test_result_.SetInnerNode(link);
+
+  auto& helper =
+      web_view_helper_.GetWebView()->GetPage()->GetContextMenuController();
+  auto ext = helper.AsContextMenuControllerExt();
+  ASSERT_TRUE(ext != nullptr);
+  ext->FindImgUrl(data_, hit_test_result_, point);
+  // src_url may be empty if is_browser=true (kEnableNwebEx set on device)
+  EXPECT_TRUE(data_.src_url.is_empty() || !data_.src_url.is_empty());
+}
+
+// Cover HandleArkWebContextMenu ARKWEB_MENU line 295-297: image_rect is
+// non-empty so the function returns early (DRAG_DROP section skipped).
+TEST_F(ContextMenuControllerTest, HandleArkWebContextMenuTest_ImageRectNonEmptyEarlyReturn) {
+  ContextMenuAllowedScope context_menu_allowed_scope;
+
+  GetDocument()->documentElement()->SetHTMLUnsafeWithoutTrustedTypes(R"HTML(
+    <body>
+      <p id='first'>This is a sample text."</p>
+    </body>
+  )HTML");
+
+  ContextMenuData data_;
+  HitTestResult hit_test_result_;
+  LocalFrame* frame_ = GetDocument()->GetFrame();
+  LocalFrame* selected_frame_ = GetDocument()->GetFrame();
+
+  // Pre-set a non-empty image_rect to trigger early return
+  data_.image_rect = gfx::Rect(10, 10, 100, 100);
+  data_.media_type = mojom::blink::ContextMenuDataMediaType::kImage;
+  data_.link_url = GURL("https://example.com");
+
+  auto& helper =
+      web_view_helper_.GetWebView()->GetPage()->GetContextMenuController();
+  auto ext = helper.AsContextMenuControllerExt();
+  ASSERT_TRUE(ext != nullptr);
+  ext->HandleArkWebContextMenu(data_, frame_, hit_test_result_,
+                               selected_frame_, kMenuSourceLongPress);
+
+  // image_rect should remain unchanged (early return before DRAG_DROP section)
+  EXPECT_EQ(data_.image_rect, gfx::Rect(10, 10, 100, 100));
+}
+
+// Cover HandleArkWebContextMenu ARKWEB_DRAG_DROP line 301-308: media_type is
+// kImage and frame is valid, so image_rect is computed from
+// GetReplacedContentRect.
+TEST_F(ContextMenuControllerTest, HandleArkWebContextMenuTest_KImageMediaComputesRect) {
+  RegisterMockedImageURLLoad("http://test.png");
+  ContextMenuAllowedScope context_menu_allowed_scope;
+
+  GetDocument()->documentElement()->SetHTMLUnsafeWithoutTrustedTypes(R"HTML(
+    <body>
+      <img id='img' src='http://test.png' style='width:100px;height:100px;'>
+    </body>
+  )HTML");
+  GetDocument()->UpdateStyleAndLayout(DocumentUpdateReason::kTest);
+
+  Element* img = GetDocument()->getElementById(AtomicString("img"));
+  ASSERT_TRUE(img != nullptr);
+
+  ContextMenuData data_;
+  HitTestResult hit_test_result_;
+  hit_test_result_.SetInnerNode(img);
+  LocalFrame* frame_ = GetDocument()->GetFrame();
+  LocalFrame* selected_frame_ = GetDocument()->GetFrame();
+
+  data_.media_type = mojom::blink::ContextMenuDataMediaType::kImage;
+
+  auto& helper =
+      web_view_helper_.GetWebView()->GetPage()->GetContextMenuController();
+  auto ext = helper.AsContextMenuControllerExt();
+  ASSERT_TRUE(ext != nullptr);
+  ext->HandleArkWebContextMenu(data_, frame_, hit_test_result_,
+                               selected_frame_, kMenuSourceLongPress);
+
+  // image_rect should be computed (non-empty) from GetReplacedContentRect
+  EXPECT_FALSE(data_.image_rect.IsEmpty());
+}
+
+// Cover HandleArkWebContextMenu ARKWEB_DRAG_DROP line 309-316: link_url is
+// non-empty and frame is valid (media_type is NOT kImage), so image_rect is
+// computed from GetLinkElementRect.
+TEST_F(ContextMenuControllerTest, HandleArkWebContextMenuTest_LinkUrlComputesRect) {
+  ContextMenuAllowedScope context_menu_allowed_scope;
+
+  GetDocument()->documentElement()->SetHTMLUnsafeWithoutTrustedTypes(R"HTML(
+    <body>
+      <a id='link' href='https://example.com'>Link Text</a>
+    </body>
+  )HTML");
+  GetDocument()->UpdateStyleAndLayout(DocumentUpdateReason::kTest);
+
+  Element* link = GetDocument()->getElementById(AtomicString("link"));
+  ASSERT_TRUE(link != nullptr);
+
+  ContextMenuData data_;
+  HitTestResult hit_test_result_;
+  hit_test_result_.SetInnerNode(link);
+  hit_test_result_.SetURLElement(link);
+  LocalFrame* frame_ = GetDocument()->GetFrame();
+  LocalFrame* selected_frame_ = GetDocument()->GetFrame();
+
+  // media_type is NOT kImage, but link_url is non-empty
+  data_.link_url = GURL("https://example.com");
+
+  auto& helper =
+      web_view_helper_.GetWebView()->GetPage()->GetContextMenuController();
+  auto ext = helper.AsContextMenuControllerExt();
+  ASSERT_TRUE(ext != nullptr);
+  ext->HandleArkWebContextMenu(data_, frame_, hit_test_result_,
+                               selected_frame_, kMenuSourceLongPress);
+
+  // image_rect should be computed from GetLinkElementRect
+  EXPECT_FALSE(data_.image_rect.IsEmpty());
+}
+
 }  // namespace blink

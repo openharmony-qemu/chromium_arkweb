@@ -638,4 +638,101 @@ TEST_F(DragControllerTest, IsHyperLinkDraggingWithoutSelectionFocus) {
   EXPECT_FALSE(GetFrame().GetPage()->GetDragController().IsHyperLinkDragging());
 }
 
+// IsDragEnabled: drag_src_ is a Text node (not an Element), so DynamicTo
+// returns null and the function returns true (line 484-485).
+TEST_F(DragControllerTest, IsDragEnabledTextNodeReturnsTrue) {
+  SetBodyInnerHTML(R"HTML(
+    <div id='parent'>text content</div>
+  )HTML");
+  ASSERT_TRUE(GetFrame().GetPage());
+  auto& drag_state = GetFrame().GetPage()->GetDragController().GetDragState();
+  // Set drag_src_ to a Text node (firstChild of div), not an Element.
+  Node* text_node = GetDocument().getElementById(AtomicString("parent"))->firstChild();
+  ASSERT_TRUE(text_node);
+  ASSERT_FALSE(DynamicTo<Element>(text_node));
+  drag_state.drag_src_ = text_node;
+  EXPECT_TRUE(GetFrame().GetPage()->GetDragController().IsDragEnabled());
+}
+
+// UpdateLinkStyle: child node is a Text node (DynamicTo<Element> returns
+// null → continue), covering the continue branch at line 147-148.
+TEST_F(DragControllerTest, UpdateLinkStyleWithTextNodeChild) {
+  SetBodyInnerHTML(R"HTML(
+    <div id='parent' style='color: blue;'>text child<span>elem</span></div>
+  )HTML");
+  ASSERT_TRUE(GetFrame().GetPage());
+  Element* parent = GetDocument().getElementById(AtomicString("parent"));
+  ASSERT_NE(parent, nullptr);
+  // First child is a Text node, second is a span Element.
+  GetFrame().GetPage()->GetDragController().UpdateLinkStyle(parent);
+  // Verify the span got the gray style appended.
+  Element* span = DynamicTo<Element>(parent->lastChild());
+  ASSERT_TRUE(span);
+  EXPECT_TRUE(span->getAttribute(html_names::kStyleAttr).Contains("color: gray"));
+}
+
+// RestoreLinkStyle: child node is a Text node (DynamicTo<Element> returns
+// null → skip), covering the implicit continue at line 206-207.
+TEST_F(DragControllerTest, RestoreLinkStyleWithTextNodeChild) {
+  SetBodyInnerHTML(R"HTML(
+    <div id='parent' style='color: gray;'>text child<span style='color: gray;'>elem</span></div>
+  )HTML");
+  ASSERT_TRUE(GetFrame().GetPage());
+  Element* parent = GetDocument().getElementById(AtomicString("parent"));
+  ASSERT_NE(parent, nullptr);
+  GetFrame().GetPage()->GetDragController().RestoreLinkStyle(parent);
+  // Verify the span's gray style was removed.
+  Element* span = DynamicTo<Element>(parent->lastChild());
+  ASSERT_TRUE(span);
+  EXPECT_FALSE(span->getAttribute(html_names::kStyleAttr).Contains("color: gray"));
+}
+
+// FindAndRemoveGrayStyle: grayStyle at the end of attribute (pos + length
+// == styleAttr.length()), covering the true branch at line 224-227.
+TEST_F(DragControllerTest, FindAndRemoveGrayStyleAtEnd) {
+  SetBodyInnerHTML(R"HTML(
+    <a id='drag' href='https://foobarbaz.com'>foobarbaz</a>
+  )HTML");
+  Element* element = GetDocument().getElementById(AtomicString("drag"));
+  ASSERT_NE(element, nullptr);
+  // "; color: gray;" at the end → pos + length == styleAttr.length()
+  element->setAttribute(html_names::kStyleAttr, AtomicString("display: block; color: gray;"));
+  GetFrame().GetPage()->GetDragController().FindAndRemoveGrayStyle(element);
+  EXPECT_FALSE(element->getAttribute(html_names::kStyleAttr).Contains("color: gray"));
+}
+
+// FindAndRemoveGrayStyle: grayStyle in the middle (pos + length !=
+// styleAttr.length()), covering the else branch at line 228-231.
+TEST_F(DragControllerTest, FindAndRemoveGrayStyleInMiddle) {
+  SetBodyInnerHTML(R"HTML(
+    <a id='drag' href='https://foobarbaz.com'>foobarbaz</a>
+  )HTML");
+  Element* element = GetDocument().getElementById(AtomicString("drag"));
+  ASSERT_NE(element, nullptr);
+  // "; color: gray;" in the middle, not at end → replaces with ";"
+  element->setAttribute(html_names::kStyleAttr, AtomicString("; color: gray; display: block;"));
+  GetFrame().GetPage()->GetDragController().FindAndRemoveGrayStyle(element);
+  String result = element->getAttribute(html_names::kStyleAttr);
+  EXPECT_FALSE(result.Contains("color: gray"));
+  EXPECT_TRUE(result.Contains("display: block"));
+}
+
+// GetVisibleRectToUIInRootFrame: valid frame with page scale and scroll
+// offset, covering the full calculation path at lines 449-461.
+TEST_F(DragControllerTest, GetVisibleRectToUIInRootFrameWithScaleAndScroll) {
+  SetBodyInnerHTML(R"HTML(
+    <style>
+      * { margin: 0; }
+      body { width: 200px; height: 200px; }
+    </style>
+    <body></body>
+  )HTML");
+  ASSERT_TRUE(GetFrame().GetPage());
+  const float page_scale = 2.0f;
+  GetFrame().GetPage()->SetPageScaleFactor(page_scale);
+  auto result = GetFrame().GetPage()->GetDragController().GetVisibleRectToUIInRootFrame(&GetFrame());
+  EXPECT_GE(result.width(), 0);
+  EXPECT_GE(result.height(), 0);
+}
+
 }

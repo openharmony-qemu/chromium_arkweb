@@ -228,4 +228,93 @@ TEST_F(FrameSelectionTest, IsPointInSelectionPointAboveBounds) {
   EXPECT_FALSE(Selection().AsFrameSelectionExt()->IsPointInSelection(point));
 }
 
+// ScrollRectToVisualIfClosestEdge: selection anchor has no layout object.
+// Selects a node, then sets body content to an empty div so the previously
+// selected text node no longer has a layout object, covering the early
+// return at line 69-71.
+TEST_F(FrameSelectionTest, ScrollRectToVisualIfClosestEdgeNoLayoutObject) {
+  SetBodyContent("<div id=sample>0123456789</div>");
+  Node* const text =
+      GetDocument().getElementById(AtomicString("sample"))->firstChild();
+  UpdateAllLifecyclePhasesForTest();
+  Selection().SetSelection(
+      SelectionInDOMTree::Builder()
+          .SetBaseAndExtent(Position(text, 2), Position(text, 7))
+          .Build(),
+      SetSelectionOptions());
+
+  // Remove the layout object by replacing body content with display:none.
+  SetBodyContent("<div style='display:none'>empty</div>");
+  UpdateAllLifecyclePhasesForTest();
+
+  auto* const selection_ext = Selection().AsFrameSelectionExt();
+  const base::TimeTicks before = base::TimeTicks::Now();
+  selection_ext->last_autoscroll_time_ = before;
+  // Point near top edge; if anchor had layout object this would scroll.
+  selection_ext->ScrollRectToVisualIfClosestEdge(gfx::Point(5, 5));
+  // last_autoscroll_time_ unchanged because of early return.
+  EXPECT_EQ(before, selection_ext->last_autoscroll_time_);
+}
+
+// MoveRangeSelection: is_base=true with null position (point outside any
+// editable node). Covers the position.IsNull() branch at line 115 where
+// MoveRangeSelectionInternal is called with the existing selection.
+TEST_F(FrameSelectionTest, MoveRangeSelectionBaseNullPositionSwapsHandles) {
+  SetBodyContent("<div id=sample>0123456789</div>");
+  Node* const text =
+      GetDocument().getElementById(AtomicString("sample"))->firstChild();
+  UpdateAllLifecyclePhasesForTest();
+  Selection().SetSelection(
+      SelectionInDOMTree::Builder()
+          .SetBaseAndExtent(Position(text, 2), Position(text, 7))
+          .Build(),
+      SetSelectionOptions());
+
+  // Point far outside the document produces a null VisiblePosition.
+  Selection().AsFrameSelectionExt()->MoveRangeSelection(
+      gfx::Point(-10000, -10000), true, TextGranularity::kCharacter);
+
+  const VisibleSelection& selection =
+      Selection().ComputeVisibleSelectionInDOMTree();
+  // With null position, the selection is rebuilt as base=focus, extent=anchor
+  // (handle swap). Anchor and focus should still be valid positions.
+  EXPECT_FALSE(selection.IsNone());
+}
+
+// MoveRangeSelection: is_base=false with null position. Covers the
+// position.IsNull() branch at line 133 where handles are swapped.
+TEST_F(FrameSelectionTest, MoveRangeSelectionExtentNullPositionSwapsHandles) {
+  SetBodyContent("<div id=sample>0123456789</div>");
+  Node* const text =
+      GetDocument().getElementById(AtomicString("sample"))->firstChild();
+  UpdateAllLifecyclePhasesForTest();
+  Selection().SetSelection(
+      SelectionInDOMTree::Builder()
+          .SetBaseAndExtent(Position(text, 2), Position(text, 7))
+          .Build(),
+      SetSelectionOptions());
+
+  Selection().AsFrameSelectionExt()->MoveRangeSelection(
+      gfx::Point(-10000, -10000), false, TextGranularity::kCharacter);
+
+  const VisibleSelection& selection =
+      Selection().ComputeVisibleSelectionInDOMTree();
+  EXPECT_FALSE(selection.IsNone());
+}
+
+// GetSelectionMarkMaxLengthOverflow: after SetSelectionMarkMaxLengthOverflow,
+// first call returns false (overflow flag set), second returns true (reset).
+TEST_F(FrameSelectionTest, GetSelectionMarkMaxLengthOverflowAfterSet) {
+  SetBodyContent("<div id=sample>0123456789</div>");
+  auto* ext = Selection().AsFrameSelectionExt();
+  // Default state: flag is false → first call returns true, resets to false.
+  EXPECT_TRUE(ext->GetSelectionMarkMaxLengthOverflow());
+  // Set overflow flag.
+  ext->SetSelectionMarkMaxLengthOverflow();
+  // Now flag is true → returns false, resets to false.
+  EXPECT_FALSE(ext->GetSelectionMarkMaxLengthOverflow());
+  // Flag reset → returns true again.
+  EXPECT_TRUE(ext->GetSelectionMarkMaxLengthOverflow());
+}
+
 }  // namespace blink
