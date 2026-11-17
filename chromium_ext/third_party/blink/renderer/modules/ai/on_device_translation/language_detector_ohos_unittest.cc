@@ -228,5 +228,178 @@ TEST(LanguageDetectorOHOSTest, HandleDetectionAbortSignalIgnoresNullSignal) {
   EXPECT_FALSE(promise_tester.IsRejected());
 }
 
+// Branch: empty string input -> result.has_value() == false
+TEST(LanguageDetectorOHOSTest, EmptyStringReturnsUndeterminedLanguage) {
+  test::TaskEnvironment task_environment;
+  V8TestingScope scope;
+  auto* detector =
+      MakeGarbageCollected<TestLanguageDetectorOHOS>(scope.GetScriptState());
+
+  auto predictions = detector->ParseDetectionResults("");
+
+  ASSERT_EQ(predictions.size(), 1u);
+  EXPECT_EQ(predictions[0].language, "und");
+  EXPECT_FLOAT_EQ(predictions[0].score, 1.0f);
+}
+
+// Branch: valid JSON empty array -> predictions.empty() == true
+TEST(LanguageDetectorOHOSTest, EmptyArrayReturnsUndeterminedLanguage) {
+  test::TaskEnvironment task_environment;
+  V8TestingScope scope;
+  auto* detector =
+      MakeGarbageCollected<TestLanguageDetectorOHOS>(scope.GetScriptState());
+
+  auto predictions = detector->ParseDetectionResults("[]");
+
+  ASSERT_EQ(predictions.size(), 1u);
+  EXPECT_EQ(predictions[0].language, "und");
+  EXPECT_FLOAT_EQ(predictions[0].score, 1.0f);
+}
+
+// Branch: array with only non-dict element -> is_dict() == false
+TEST(LanguageDetectorOHOSTest, NonDictElementSkipsAndReturnsUnd) {
+  test::TaskEnvironment task_environment;
+  V8TestingScope scope;
+  auto* detector =
+      MakeGarbageCollected<TestLanguageDetectorOHOS>(scope.GetScriptState());
+
+  auto predictions = detector->ParseDetectionResults(R"(["just a string"])");
+
+  ASSERT_EQ(predictions.size(), 1u);
+  EXPECT_EQ(predictions[0].language, "und");
+  EXPECT_FLOAT_EQ(predictions[0].score, 1.0f);
+}
+
+// Branch: dict missing "language" key -> language == nullptr
+TEST(LanguageDetectorOHOSTest, DictMissingLanguageSkipsAndReturnsUnd) {
+  test::TaskEnvironment task_environment;
+  V8TestingScope scope;
+  auto* detector =
+      MakeGarbageCollected<TestLanguageDetectorOHOS>(scope.GetScriptState());
+
+  auto predictions = detector->ParseDetectionResults(R"([{"score":0.5}])");
+
+  ASSERT_EQ(predictions.size(), 1u);
+  EXPECT_EQ(predictions[0].language, "und");
+  EXPECT_FLOAT_EQ(predictions[0].score, 1.0f);
+}
+
+// Branch: dict missing "score" key -> score == nullopt
+TEST(LanguageDetectorOHOSTest, DictMissingScoreSkipsAndReturnsUnd) {
+  test::TaskEnvironment task_environment;
+  V8TestingScope scope;
+  auto* detector =
+      MakeGarbageCollected<TestLanguageDetectorOHOS>(scope.GetScriptState());
+
+  auto predictions = detector->ParseDetectionResults(R"([{"language":"en"}])");
+
+  ASSERT_EQ(predictions.size(), 1u);
+  EXPECT_EQ(predictions[0].language, "und");
+  EXPECT_FLOAT_EQ(predictions[0].score, 1.0f);
+}
+
+// Branch: empty dict, both language and score missing
+TEST(LanguageDetectorOHOSTest, EmptyDictSkipsAndReturnsUnd) {
+  test::TaskEnvironment task_environment;
+  V8TestingScope scope;
+  auto* detector =
+      MakeGarbageCollected<TestLanguageDetectorOHOS>(scope.GetScriptState());
+
+  auto predictions = detector->ParseDetectionResults("[{}]");
+
+  ASSERT_EQ(predictions.size(), 1u);
+  EXPECT_EQ(predictions[0].language, "und");
+  EXPECT_FLOAT_EQ(predictions[0].score, 1.0f);
+}
+
+// Branch: valid JSON but not a list (dict) -> ReadList returns nullopt
+TEST(LanguageDetectorOHOSTest, NonListJsonReturnsUnd) {
+  test::TaskEnvironment task_environment;
+  V8TestingScope scope;
+  auto* detector =
+      MakeGarbageCollected<TestLanguageDetectorOHOS>(scope.GetScriptState());
+
+  auto predictions =
+      detector->ParseDetectionResults(R"({"language":"en","score":0.5})");
+
+  ASSERT_EQ(predictions.size(), 1u);
+  EXPECT_EQ(predictions[0].language, "und");
+  EXPECT_FLOAT_EQ(predictions[0].score, 1.0f);
+}
+
+// Branch: single prediction with score=0 -> cumulative_confidence=0,
+// unknown score=1.0
+TEST(LanguageDetectorOHOSTest, SinglePredictionScoreZeroUnknownFullConfidence) {
+  test::TaskEnvironment task_environment;
+  V8TestingScope scope;
+  auto* detector =
+      MakeGarbageCollected<TestLanguageDetectorOHOS>(scope.GetScriptState());
+
+  auto predictions =
+      detector->ParseDetectionResults(R"([{"language":"en","score":0.0}])");
+
+  ASSERT_EQ(predictions.size(), 2u);
+  EXPECT_EQ(predictions[0].language, "en");
+  EXPECT_FLOAT_EQ(predictions[0].score, 0.0f);
+  EXPECT_EQ(predictions[1].language, "unknown");
+  EXPECT_FLOAT_EQ(predictions[1].score, 1.0f);
+}
+
+// Branch: extra keys in dict are ignored
+TEST(LanguageDetectorOHOSTest, DictWithExtraKeysIgnoresExtras) {
+  test::TaskEnvironment task_environment;
+  V8TestingScope scope;
+  auto* detector =
+      MakeGarbageCollected<TestLanguageDetectorOHOS>(scope.GetScriptState());
+
+  auto predictions = detector->ParseDetectionResults(
+      R"([{"language":"ja","score":0.9,"extra":"ignored","index":3}])");
+
+  ASSERT_EQ(predictions.size(), 2u);
+  EXPECT_EQ(predictions[0].language, "ja");
+  EXPECT_FLOAT_EQ(predictions[0].score, 0.9f);
+  EXPECT_EQ(predictions[1].language, "unknown");
+  EXPECT_FLOAT_EQ(predictions[1].score, 0.1f);
+}
+
+// Branch: cumulative confidence sums to 1.0 -> unknown score=0
+TEST(LanguageDetectorOHOSTest, CumulativeConfidenceOneUnknownScoreZero) {
+  test::TaskEnvironment task_environment;
+  V8TestingScope scope;
+  auto* detector =
+      MakeGarbageCollected<TestLanguageDetectorOHOS>(scope.GetScriptState());
+
+  auto predictions = detector->ParseDetectionResults(
+      R"([{"language":"en","score":0.6},{"language":"zh","score":0.4}])");
+
+  ASSERT_EQ(predictions.size(), 3u);
+  EXPECT_EQ(predictions[0].language, "en");
+  EXPECT_FLOAT_EQ(predictions[0].score, 0.6f);
+  EXPECT_EQ(predictions[1].language, "zh");
+  EXPECT_FLOAT_EQ(predictions[1].score, 0.4f);
+  EXPECT_EQ(predictions[2].language, "unknown");
+  EXPECT_FLOAT_EQ(predictions[2].score, 0.0f);
+}
+
+// Branch: mixed valid and invalid elements, only valid ones are parsed
+TEST(LanguageDetectorOHOSTest, MixedValidInvalidOnlyParsesValid) {
+  test::TaskEnvironment task_environment;
+  V8TestingScope scope;
+  auto* detector =
+      MakeGarbageCollected<TestLanguageDetectorOHOS>(scope.GetScriptState());
+
+  auto predictions = detector->ParseDetectionResults(
+      R"(["str", {"language":"en","score":0.5}, {"score":0.3}, )"
+      R"({"language":"zh","score":0.5}])");
+
+  ASSERT_EQ(predictions.size(), 3u);
+  EXPECT_EQ(predictions[0].language, "en");
+  EXPECT_FLOAT_EQ(predictions[0].score, 0.5f);
+  EXPECT_EQ(predictions[1].language, "zh");
+  EXPECT_FLOAT_EQ(predictions[1].score, 0.5f);
+  EXPECT_EQ(predictions[2].language, "unknown");
+  EXPECT_FLOAT_EQ(predictions[2].score, 0.0f);
+}
+
 }  // namespace
 }  // namespace blink

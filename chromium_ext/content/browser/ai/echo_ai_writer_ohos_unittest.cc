@@ -191,6 +191,15 @@ blink::mojom::AIWriterCreateOptionsPtr CreateOptionsWithoutSharedContext() {
       std::vector<AILanguageCodePtr>(), AILanguageCode::New("en"));
 }
 
+blink::mojom::AIWriterCreateOptionsPtr CreateOptionsWithLanguageLists(
+    std::vector<AILanguageCodePtr> input_langs,
+    std::vector<AILanguageCodePtr> context_langs) {
+  return AIWriterCreateOptions::New(
+      kSharedContext, AIWriterTone::kNeutral, AIWriterFormat::kPlainText,
+      AIWriterLength::kMedium, std::move(input_langs),
+      std::move(context_langs), AILanguageCode::New("en"));
+}
+
 class EchoAIWriterOHOSTest : public RenderViewHostTestHarness {
  protected:
   void SetUp() override {
@@ -524,6 +533,123 @@ TEST_F(EchoAIWriterOHOSTest, WriteWithoutContextAndMeasureUsage) {
   ASSERT_TRUE(measured_usage.has_value());
   EXPECT_EQ(*measured_usage, std::string_view(kInput).size() +
                                  std::string_view(kContext).size());
+}
+
+TEST_F(EchoAIWriterOHOSTest, ConstructorWithEmptyLanguageLists) {
+  bool callback_called = false;
+  bool callback_result = false;
+  auto options = CreateOptionsWithLanguageLists(
+      std::vector<AILanguageCodePtr>(), std::vector<AILanguageCodePtr>());
+
+  EchoAIWriterOHOS writer(web_contents(),
+                          base::BindOnce(
+                              [](bool* called, bool* result, bool success) {
+                                *called = true;
+                                *result = success;
+                              },
+                              &callback_called, &callback_result),
+                          std::move(options));
+
+  EXPECT_TRUE(delegate_->on_create_ai_session_called_);
+  EXPECT_TRUE(callback_called);
+  EXPECT_TRUE(callback_result);
+
+  std::optional<base::Value> value =
+      base::JSONReader::Read(delegate_->input_, base::JSON_PARSE_RFC);
+  ASSERT_TRUE(value.has_value());
+  const base::Value::List* input_languages =
+      value->GetDict().FindList("expectedInputLanguages");
+  ASSERT_NE(input_languages, nullptr);
+  EXPECT_TRUE(input_languages->empty());
+  const base::Value::List* context_languages =
+      value->GetDict().FindList("expectedContextLanguages");
+  ASSERT_NE(context_languages, nullptr);
+  EXPECT_TRUE(context_languages->empty());
+}
+
+TEST_F(EchoAIWriterOHOSTest, ConstructorWithOnlyContextLanguages) {
+  bool callback_called = false;
+  bool callback_result = false;
+  std::vector<AILanguageCodePtr> input_langs;
+  std::vector<AILanguageCodePtr> context_langs;
+  context_langs.push_back(AILanguageCode::New("fr"));
+  auto options =
+      CreateOptionsWithLanguageLists(std::move(input_langs),
+                                     std::move(context_langs));
+
+  EchoAIWriterOHOS writer(web_contents(),
+                          base::BindOnce(
+                              [](bool* called, bool* result, bool success) {
+                                *called = true;
+                                *result = success;
+                              },
+                              &callback_called, &callback_result),
+                          std::move(options));
+
+  EXPECT_TRUE(delegate_->on_create_ai_session_called_);
+  EXPECT_TRUE(callback_called);
+  EXPECT_TRUE(callback_result);
+
+  ExpectCreateStringField(*delegate_, "outputLanguage", "en");
+}
+
+TEST_F(EchoAIWriterOHOSTest, WriteWithoutDelegateNotifiesResponderError) {
+  // Detach the delegate so OnExecuteAIAction takes the no-delegate
+  // branch and reports the error to the responder
+  web_contents()->SetDelegate(nullptr);
+
+  EchoAIWriterOHOS writer(web_contents(), base::BindOnce([](bool) {}),
+                          CreateOptionsWithTone(AIWriterTone::kNeutral));
+  MockModelStreamingResponder responder;
+
+  static_cast<blink::mojom::AIWriter&>(writer).Write(
+      kInput, kContext, responder.BindRemote());
+
+  // OnError is delivered through a mojo pipe, flush pending messages
+  // before asserting on the responder state
+  base::RunLoop().RunUntilIdle();
+
+  EXPECT_FALSE(delegate_->on_execute_ai_action_called_);
+  EXPECT_TRUE(responder.on_error_called_);
+  EXPECT_EQ(responder.error_status_,
+            blink::mojom::ModelStreamingResponseStatus::kErrorUnknown);
+}
+
+TEST_F(EchoAIWriterOHOSTest, MeasureUsageReturnsCombinedInputSize) {
+  EchoAIWriterOHOS writer(web_contents(), base::BindOnce([](bool) {}),
+                          CreateOptionsWithTone(AIWriterTone::kNeutral));
+
+  std::optional<uint32_t> measured_usage;
+  static_cast<blink::mojom::AIWriter&>(writer).MeasureUsage(
+      kInput, kContext,
+      base::BindOnce(
+          [](std::optional<uint32_t>* result,
+             std::optional<uint32_t> number_of_tokens) {
+            *result = number_of_tokens;
+          },
+          &measured_usage));
+
+  ASSERT_TRUE(measured_usage.has_value());
+  EXPECT_EQ(*measured_usage, std::string_view(kInput).size() +
+                                 std::string_view(kContext).size());
+}
+
+TEST_F(EchoAIWriterOHOSTest, MeasureUsageWithEmptyStrings) {
+  EchoAIWriterOHOS writer(web_contents(), base::BindOnce([](bool) {}),
+                          CreateOptionsWithTone(AIWriterTone::kNeutral));
+
+  std::optional<uint32_t> measured_usage;
+  static_cast<blink::mojom::AIWriter&>(writer).MeasureUsage(
+      "", "",
+      base::BindOnce(
+          [](std::optional<uint32_t>* result,
+             std::optional<uint32_t> number_of_tokens) {
+            *result = number_of_tokens;
+          },
+          &measured_usage));
+
+  ASSERT_TRUE(measured_usage.has_value());
+  EXPECT_EQ(*measured_usage, 0u);
 }
 
 }  // namespace

@@ -341,5 +341,223 @@ TEST_F(FlingBoosterTest, ShouldLimitFlingVelocity_OnlyYExceeds) {
   EXPECT_EQ(velocity.x(), 100);
   EXPECT_EQ(velocity.y(), 5000);
 }
+
+// Branch: ScaleVelocity with velocity_y < kStartVelocityThreshold (1500) and
+// valid scale string -> uses velocityScaleTmp instead of default
+TEST_F(FlingBoosterTest, ScaleVelocityLowVelocityUsesConfiguredScale) {
+  testing::NiceMock<OHOS::NWeb::MockOhosAdapterHelper> helper;
+  testing::NiceMock<OHOS::NWeb::MockSystemPropertiesAdapter> system_properties;
+  EXPECT_CALL(helper, GetSystemPropertiesInstance())
+      .WillRepeatedly(ReturnRef(system_properties));
+  EXPECT_CALL(system_properties,
+              GetBoolParameter("web.instructionOptimize.enable", false))
+      .WillOnce(Return(false));
+  EXPECT_CALL(system_properties, GetScrollVelocityScale())
+      .WillOnce(Return("3.0"));
+  ScopedOhosAdapterHelperOverride scoped_helper(helper);
+  base::test::ScopedCommandLine scoped_command_line;
+  scoped_command_line.GetProcessCommandLine()->AppendSwitch(
+      switches::kDisableLowEndDeviceMode);
+  WebGestureEvent fling_start = CreateFlingStart(Vector2dF(100, 1000));
+  Vector2dF velocity(100, 1000);
+
+  ScaleVelocity(fling_start, velocity);
+
+  EXPECT_EQ(velocity, Vector2dF(100, 3000));
+}
+
+// Branch: ScaleVelocity with velocity_y > kStartVelocityThreshold and
+// NearZero(velocityScaleTmp) -> uses default 1.5
+TEST_F(FlingBoosterTest, ScaleVelocityHighVelocityUsesDefaultScale1_5) {
+  testing::NiceMock<OHOS::NWeb::MockOhosAdapterHelper> helper;
+  testing::NiceMock<OHOS::NWeb::MockSystemPropertiesAdapter> system_properties;
+  EXPECT_CALL(helper, GetSystemPropertiesInstance())
+      .WillRepeatedly(ReturnRef(system_properties));
+  EXPECT_CALL(system_properties,
+              GetBoolParameter("web.instructionOptimize.enable", false))
+      .WillOnce(Return(false));
+  EXPECT_CALL(system_properties, GetScrollVelocityScale())
+      .WillOnce(Return("0"));
+  ScopedOhosAdapterHelperOverride scoped_helper(helper);
+  base::test::ScopedCommandLine scoped_command_line;
+  scoped_command_line.GetProcessCommandLine()->AppendSwitch(
+      switches::kDisableLowEndDeviceMode);
+  WebGestureEvent fling_start = CreateFlingStart(Vector2dF(100, 2000));
+  Vector2dF velocity(100, 2000);
+
+  ScaleVelocity(fling_start, velocity);
+
+  EXPECT_EQ(velocity, Vector2dF(100, 3000));
+}
+
+// Branch: ScaleVelocity with abs(velocity_y) == abs(velocity_x) -> not vertical
+// dominant, no scaling
+TEST_F(FlingBoosterTest, ScaleVelocityEqualAxesNoScaling) {
+  testing::NiceMock<OHOS::NWeb::MockOhosAdapterHelper> helper;
+  testing::NiceMock<OHOS::NWeb::MockSystemPropertiesAdapter> system_properties;
+  EXPECT_CALL(helper, GetSystemPropertiesInstance())
+      .WillRepeatedly(ReturnRef(system_properties));
+  EXPECT_CALL(system_properties,
+              GetBoolParameter("web.instructionOptimize.enable", false))
+      .WillOnce(Return(false));
+  EXPECT_CALL(system_properties, GetScrollVelocityScale()).Times(0);
+  ScopedOhosAdapterHelperOverride scoped_helper(helper);
+  base::test::ScopedCommandLine scoped_command_line;
+  scoped_command_line.GetProcessCommandLine()->AppendSwitch(
+      switches::kDisableLowEndDeviceMode);
+  WebGestureEvent fling_start = CreateFlingStart(Vector2dF(2000, 2000));
+  Vector2dF velocity(2000, 2000);
+
+  ScaleVelocity(fling_start, velocity);
+
+  EXPECT_EQ(velocity, Vector2dF(2000, 2000));
+}
+
+// Branch: LimitVelocity PC mode, vx/vy within range -> no clamping
+TEST_F(FlingBoosterTest, LimitVelocityForPCWithinRangeNoClamp) {
+  ScopedFlingGlobalState scoped_global_state;
+  base::ohos::SysInfoUtilsMock::mockIsPcDevice = true;
+  auto& system_properties_mock = ::base::ohos::SysInfoUtilsMock::GetInstance();
+  EXPECT_CALL(system_properties_mock, IsPcDevice())
+      .WillOnce(Return(true))
+      .WillRepeatedly(Return(true));
+  Vector2dF max_fling_velocity{std::numeric_limits<float>::max(),
+                               std::numeric_limits<float>::max()};
+  Vector2dF fling_velocity{1000, 2000};
+  LimitVelocity(fling_velocity, max_fling_velocity);
+  EXPECT_EQ(fling_velocity.x(), 1000);
+  EXPECT_EQ(fling_velocity.y(), 2000);
+  base::ohos::SysInfoUtilsMock::mockIsPcDevice = false;
+}
+
+// Branch: LimitVelocity PC mode, vx within range but vy exceeds -> only vy
+// clamped
+TEST_F(FlingBoosterTest, LimitVelocityForPCOnlyYExceeds) {
+  ScopedFlingGlobalState scoped_global_state;
+  base::ohos::SysInfoUtilsMock::mockIsPcDevice = true;
+  auto& system_properties_mock = ::base::ohos::SysInfoUtilsMock::GetInstance();
+  EXPECT_CALL(system_properties_mock, IsPcDevice())
+      .WillOnce(Return(true))
+      .WillRepeatedly(Return(true));
+  Vector2dF max_fling_velocity{std::numeric_limits<float>::max(),
+                               std::numeric_limits<float>::max()};
+  Vector2dF fling_velocity{1000, 10000};
+  LimitVelocity(fling_velocity, max_fling_velocity);
+  EXPECT_EQ(fling_velocity.x(), 1000);
+  EXPECT_EQ(fling_velocity.y(), kMaxBoostFlingSpeed);
+  base::ohos::SysInfoUtilsMock::mockIsPcDevice = false;
+}
+
+// Branch: LimitVelocity PC mode, vy within range but vx exceeds -> only vx
+// clamped
+TEST_F(FlingBoosterTest, LimitVelocityForPCOnlyXExceeds) {
+  ScopedFlingGlobalState scoped_global_state;
+  base::ohos::SysInfoUtilsMock::mockIsPcDevice = true;
+  auto& system_properties_mock = ::base::ohos::SysInfoUtilsMock::GetInstance();
+  EXPECT_CALL(system_properties_mock, IsPcDevice())
+      .WillOnce(Return(true))
+      .WillRepeatedly(Return(true));
+  Vector2dF max_fling_velocity{std::numeric_limits<float>::max(),
+                               std::numeric_limits<float>::max()};
+  Vector2dF fling_velocity{10000, 1000};
+  LimitVelocity(fling_velocity, max_fling_velocity);
+  EXPECT_EQ(fling_velocity.x(), kMaxBoostFlingSpeed);
+  EXPECT_EQ(fling_velocity.y(), 1000);
+  base::ohos::SysInfoUtilsMock::mockIsPcDevice = false;
+}
+
+// Branch: LimitVelocity PDF mode, vx/vy within range -> no clamping
+TEST_F(FlingBoosterTest, LimitVelocityPDFWithinRangeNoClamp) {
+  ScopedFlingGlobalState scoped_global_state;
+  base::ohos::SysInfoUtilsMock::mockIsPcDevice = true;
+  auto& system_properties_mock = ::base::ohos::SysInfoUtilsMock::GetInstance();
+  EXPECT_CALL(system_properties_mock, IsPcDevice())
+      .WillOnce(Return(false))
+      .WillRepeatedly(Return(false));
+  Vector2dF max_fling_velocity{std::numeric_limits<float>::max(),
+                               std::numeric_limits<float>::max()};
+  Vector2dF fling_velocity{1000, 2000};
+  base::ohos::SlidingObserver::GetInstance().SetIsPdf(true);
+  LimitVelocity(fling_velocity, max_fling_velocity);
+  EXPECT_EQ(fling_velocity.x(), 1000);
+  EXPECT_EQ(fling_velocity.y(), 2000);
+  base::ohos::SlidingObserver::GetInstance().SetIsPdf(false);
+  base::ohos::SysInfoUtilsMock::mockIsPcDevice = false;
+}
+
+// Branch: LimitVelocity PDF mode, vx within range but vy exceeds -> only vy
+// clamped
+TEST_F(FlingBoosterTest, LimitVelocityPDFOnlyYExceeds) {
+  ScopedFlingGlobalState scoped_global_state;
+  base::ohos::SysInfoUtilsMock::mockIsPcDevice = true;
+  auto& system_properties_mock = ::base::ohos::SysInfoUtilsMock::GetInstance();
+  EXPECT_CALL(system_properties_mock, IsPcDevice())
+      .WillOnce(Return(false))
+      .WillRepeatedly(Return(false));
+  Vector2dF max_fling_velocity{std::numeric_limits<float>::max(),
+                               std::numeric_limits<float>::max()};
+  Vector2dF fling_velocity{1000, 10000};
+  base::ohos::SlidingObserver::GetInstance().SetIsPdf(true);
+  LimitVelocity(fling_velocity, max_fling_velocity);
+  EXPECT_EQ(fling_velocity.x(), 1000);
+  EXPECT_EQ(fling_velocity.y(), kMaxBoostFlingSpeedPdf);
+  base::ohos::SlidingObserver::GetInstance().SetIsPdf(false);
+  base::ohos::SysInfoUtilsMock::mockIsPcDevice = false;
+}
+
+// Branch: LimitVelocity PDF mode, vy within range but vx exceeds -> only vx
+// clamped
+TEST_F(FlingBoosterTest, LimitVelocityPDFOnlyXExceeds) {
+  ScopedFlingGlobalState scoped_global_state;
+  base::ohos::SysInfoUtilsMock::mockIsPcDevice = true;
+  auto& system_properties_mock = ::base::ohos::SysInfoUtilsMock::GetInstance();
+  EXPECT_CALL(system_properties_mock, IsPcDevice())
+      .WillOnce(Return(false))
+      .WillRepeatedly(Return(false));
+  Vector2dF max_fling_velocity{std::numeric_limits<float>::max(),
+                               std::numeric_limits<float>::max()};
+  Vector2dF fling_velocity{10000, 1000};
+  base::ohos::SlidingObserver::GetInstance().SetIsPdf(true);
+  LimitVelocity(fling_velocity, max_fling_velocity);
+  EXPECT_EQ(fling_velocity.x(), kMaxBoostFlingSpeedPdf);
+  EXPECT_EQ(fling_velocity.y(), 1000);
+  base::ohos::SlidingObserver::GetInstance().SetIsPdf(false);
+  base::ohos::SysInfoUtilsMock::mockIsPcDevice = false;
+}
+
+// Branch: ShouldLimitFlingVelocity with both axes exceeding, one positive one
+// negative
+TEST_F(FlingBoosterTest, ShouldLimitFlingVelocity_MixedSignBothExceed) {
+  ScopedFlingGlobalState scoped_global_state;
+  Vector2dF max_fling_velocity_{5000, 5000};
+  Vector2dF velocity{10000, -10000};
+  base::ohos::SlidingObserver::GetInstance().SetIsPdf(false);
+  ShouldLimitFlingVelocity(velocity, max_fling_velocity_);
+  EXPECT_EQ(velocity.x(), 5000);
+  EXPECT_EQ(velocity.y(), -5000);
+}
+
+// Branch: ShouldLimitFlingVelocity with vx exactly at max -> no clamp for x
+TEST_F(FlingBoosterTest, ShouldLimitFlingVelocity_XAtMaxNoClamp) {
+  ScopedFlingGlobalState scoped_global_state;
+  Vector2dF max_fling_velocity_{5000, 5000};
+  Vector2dF velocity{5000, 10000};
+  base::ohos::SlidingObserver::GetInstance().SetIsPdf(false);
+  ShouldLimitFlingVelocity(velocity, max_fling_velocity_);
+  EXPECT_EQ(velocity.x(), 5000);
+  EXPECT_EQ(velocity.y(), 5000);
+}
+
+// Branch: ShouldLimitFlingVelocity with vy exactly at max -> no clamp for y
+TEST_F(FlingBoosterTest, ShouldLimitFlingVelocity_YAtMaxNoClamp) {
+  ScopedFlingGlobalState scoped_global_state;
+  Vector2dF max_fling_velocity_{5000, 5000};
+  Vector2dF velocity{10000, 5000};
+  base::ohos::SlidingObserver::GetInstance().SetIsPdf(false);
+  ShouldLimitFlingVelocity(velocity, max_fling_velocity_);
+  EXPECT_EQ(velocity.x(), 5000);
+  EXPECT_EQ(velocity.y(), 5000);
+}
+
 }  // namespace test
 }  // namespace ui
