@@ -1092,6 +1092,9 @@ arkweb_ui_base_pointer_sources =
 arkweb_ui_base_pointer_test_sources =
     [ "//arkweb/chromium_ext/ui/base/pointer/pointer_device_ohos_unittest.cc" ]
 
+arkweb_ui_base_data_pack_test_sources =
+    [ "//arkweb/chromium_ext/ui/base/data_pack_for_include_unittest.cpp" ]
+
 arkweb_third_party_blink_renderer_platform_widget_test_sources = [
   "//arkweb/chromium_ext/third_party/blink/renderer/platform/bindings/parkable_string_utils_unittest.cc",
   "//arkweb/chromium_ext/third_party/blink/renderer/platform/fonts/ohos/font_unique_name_lookup_ohos_unittest.cc",
