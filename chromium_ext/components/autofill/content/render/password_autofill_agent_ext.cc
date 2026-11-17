@@ -35,6 +35,7 @@ using blink::WebString;
 
 namespace autofill {
 using form_util::GetFieldRendererId;
+using form_util::GetFormRendererId;
 using form_util::IsElementEditable;
 extern WebInputElement FindUsernameElementPrecedingPasswordElement(
     WebLocalFrame* frame,
@@ -314,7 +315,8 @@ bool PasswordAutofillAgentExt::RequestAutofill(
                                                    : username_element.Form();
   // A Valid FormRendererId is start from 1, use 0 as an unowned form id for
   // FormControls outside the <form> which has no form_id.
-  FormRendererId form_id(form.IsNull() ? 0 : form.UniqueRendererFormId());
+  FormRendererId form_id = 
+      form.IsNull() ? FormRendererId() : GetFormRendererId(form);
 
   bool has_editable_username_element =
       !username_element.IsNull() && IsElementEditable(username_element);
@@ -416,7 +418,8 @@ bool PasswordAutofillAgentExt::PreSuppressKeyboardIfNeed(
 
   WebFormElement form = !password_element.IsNull() ? password_element.Form()
                                                    : username_element.Form();
-  FormRendererId form_id(form.IsNull() ? 0 : form.UniqueRendererFormId());
+  FormRendererId form_id = 
+      form.IsNull() ? FormRendererId() : GetFormRendererId(form);
 
   bool has_editable_username_element =
       !username_element.IsNull() && IsElementEditable(username_element);
