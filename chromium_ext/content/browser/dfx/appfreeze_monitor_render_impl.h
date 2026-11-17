@@ -32,10 +32,13 @@ public:
   static std::shared_ptr<AppfreezeMonitorImpl> GetInstance();
   void GetRemoteAndSend(int32_t pid, const std::string& processName, const std::string& freezeMsg, int32_t uid);
   void Init();
-  bool IsReported() {
-    return reported_.load(std::memory_order_acquire);
-  }
   bool IsReportedFromBrowser();
+  bool HasRemote() const { return remote_.is_bound(); }
+  bool TryMarkReported() {
+    bool expected = false;
+    return reported_.compare_exchange_strong(expected, true, std::memory_order_acq_rel,
+                                             std::memory_order_acquire);
+  }
 private:
   std::unique_ptr<base::SingleThreadTaskExecutor> task_executor_ =
     std::make_unique<base::SingleThreadTaskExecutor>(base::MessagePumpType::DEFAULT);
