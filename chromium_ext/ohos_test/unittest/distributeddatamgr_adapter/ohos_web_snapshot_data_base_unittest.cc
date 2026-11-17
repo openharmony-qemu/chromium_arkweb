@@ -17,6 +17,9 @@
 #include <cstring>
 #include <gtest/gtest.h>
 
+#include "base/files/file_util.h"
+#include "base/files/scoped_temp_dir.h"
+
 #define private public
 #include "arkweb/ohos_adapter_ndk/distributeddatamgr_adapter/ohos_web_snapshot_data_base.h"
 #undef private
@@ -25,6 +28,7 @@ namespace OHOS::NWeb {
 namespace {
 OH_Rdb_Config g_RdbConfig = {0}; // for version test;
 OH_Rdb_Store* g_TmpRdbStore = nullptr; // for nullptr test
+std::string g_DbDir; // keep alive for g_RdbConfig.dataBaseDir pointer
 const int64_t BYTE_PER_MB = 1024LL * 1024;
 const int64_t MICRO_SECONDS_PER_DAY = 1000LL * 1000 * 3600 * 24;
 
@@ -39,10 +43,59 @@ int64_t GetCurrentTime()
 
 class OhosWebSnapshotDataBaseTest : public testing::Test {
 public:
-    static void SetUpTestCase();
-    static void TearDownTestCase();
-    void SetUp();
-    void TearDown();
+    static void SetUpTestCase()
+    {
+        // Open the singleton once so rdbStore_ is initialized.
+        OhosWebSnapshotDataBase& dataBase = OhosWebSnapshotDataBase::GetInstance();
+        (void)dataBase;
+    }
+
+    static void TearDownTestCase() {}
+
+    void SetUp() override
+    {
+        ASSERT_TRUE(temp_dir_.CreateUniqueTempDir());
+        g_DbDir = temp_dir_.GetPath().value() + "/web";
+        ASSERT_TRUE(base::CreateDirectory(base::FilePath(g_DbDir)));
+
+        OhosWebSnapshotDataBase& dataBase = OhosWebSnapshotDataBase::GetInstance();
+        // Close any previously opened store (from a prior test or the
+        // singleton constructor) and reset in-memory state so each test
+        // starts from a clean, isolated database.
+        if (dataBase.rdbStore_ != nullptr) {
+            OH_Rdb_CloseStore(dataBase.rdbStore_);
+            dataBase.rdbStore_ = nullptr;
+        }
+        dataBase.dataBaseDeleteCallbacks_.clear();
+        dataBase.dataBaseMap_.clear();
+        dataBase.totalSnapShotFileBytes_ = 0;
+
+        g_RdbConfig.selfSize = sizeof(OH_Rdb_Config);
+        g_RdbConfig.dataBaseDir = g_DbDir.c_str();
+        g_RdbConfig.bundleName = "com.example.myapplication";
+        g_RdbConfig.storeName = "web_snapshot.db";
+        g_RdbConfig.area = Rdb_SecurityArea::RDB_SECURITY_AREA_EL2;
+        g_RdbConfig.securityLevel = OH_Rdb_SecurityLevel::S3;
+        dataBase.GetOrOpen(g_RdbConfig);
+        ASSERT_NE(dataBase.rdbStore_, nullptr);
+        dataBase.SetBlanklessLoadingCacheCapacity(30);
+    }
+
+    void TearDown() override
+    {
+        OhosWebSnapshotDataBase& dataBase = OhosWebSnapshotDataBase::GetInstance();
+        dataBase.dataBaseDeleteCallbacks_.clear();
+        if (dataBase.rdbStore_ != nullptr) {
+            dataBase.ClearSnapshotDataItem({});
+            OH_Rdb_CloseStore(dataBase.rdbStore_);
+            dataBase.rdbStore_ = nullptr;
+        }
+        dataBase.dataBaseMap_.clear();
+        dataBase.totalSnapShotFileBytes_ = 0;
+    }
+
+protected:
+    base::ScopedTempDir temp_dir_;
 };
 
 class OhosWebSnapshotDataBaseCallbackUt : public OhosWebSnapshotDataBaseCallback {
@@ -101,36 +154,6 @@ private:
     uint32_t realExistTimes_ = 0;
     uint32_t TimesToDelete_ = 0;
 };
-
-void OhosWebSnapshotDataBaseTest::SetUpTestCase()
-{
-    OhosWebSnapshotDataBase& dataBase = OhosWebSnapshotDataBase::GetInstance();
-    g_RdbConfig.selfSize = sizeof(OH_Rdb_Config);
-    g_RdbConfig.dataBaseDir = "/data/storage/el2/base/cache/web";
-    g_RdbConfig.bundleName = "com.example.myapplication";
-    g_RdbConfig.storeName = "web_snapshot.db";
-    g_RdbConfig.area = Rdb_SecurityArea::RDB_SECURITY_AREA_EL2;
-    g_RdbConfig.securityLevel = OH_Rdb_SecurityLevel::S3;
-    dataBase.GetOrOpen(g_RdbConfig);
-    dataBase.GetAllInfo();
-}
-
-void OhosWebSnapshotDataBaseTest::TearDownTestCase() {}
-
-void OhosWebSnapshotDataBaseTest::SetUp()
-{
-    OhosWebSnapshotDataBase& dataBase = OhosWebSnapshotDataBase::GetInstance();
-    EXPECT_NE(dataBase.rdbStore_, nullptr);
-}
-
-void OhosWebSnapshotDataBaseTest::TearDown()
-{
-    OhosWebSnapshotDataBase& dataBase = OhosWebSnapshotDataBase::GetInstance();
-    EXPECT_NE(dataBase.rdbStore_, nullptr);
-    dataBase.dataBaseDeleteCallbacks_.clear();
-    dataBase.ClearSnapshotDataItem({});
-    EXPECT_EQ(dataBase.SetBlanklessLoadingCacheCapacity(30), 30);
-}
 
 TEST_F(OhosWebSnapshotDataBaseTest, GetInstanceNoHookTest)
 {

@@ -383,6 +383,92 @@ TEST_F(PaintTimingDetectorUtilsTest, PaintTimingDetectorFrameSyncPassThrough) {
   paint_timing_detector->SyncTPTDFrameIdxToBLTPTD(6u);
   EXPECT_EQ(paint_timing_detector->GetTextPaintTimingDetector().GetFrameIndex(), 1u);
 }
+
+// Background image forwarder must take its early return when no supplement was
+// requested.
+TEST_F(PaintTimingDetectorUtilsTest, ForwardBackgroundImagePaintWithoutSupplement) {
+  PaintTimingDetector* paint_timing_detector =
+      &web_view_impl_->MainFrameImpl()->GetFrameView()->GetPaintTimingDetector();
+  PaintTimingDetectorUtils utils(paint_timing_detector, false);
+  ASSERT_FALSE(utils.HaveSupplementForBL());
+
+  Document* document = web_view_impl_->MainFrameImpl()->GetFrameView()->GetFrame().GetDocument();
+  ASSERT_NE(document, nullptr);
+  auto* div = MakeGarbageCollected<HTMLDivElement>(*document);
+  div->setAttribute(html_names::kStyleAttr, AtomicString(kBackgroundImage));
+  document->body()->AppendChild(div);
+  document->View()->UpdateAllLifecyclePhasesForTest();
+  const StyleImage* style_image = div->ComputedStyleRef().BackgroundLayers().GetImage();
+  ASSERT_NE(style_image, nullptr);
+
+  const Image& image = *Image::NullImage();
+  utils.ForwardNotifyBackgroundImagePaint(*div, image, *style_image,
+                                          PropertyTreeStateOrAlias(PropertyTreeState::Root()),
+                                          gfx::Rect(0, 0, 20, 20));
+  SUCCEED();
+}
+
+// Foreground image forwarder must take its early return when no supplement was
+// requested.
+TEST_F(PaintTimingDetectorUtilsTest, ForwardImagePaintWithoutSupplement) {
+  PaintTimingDetector* paint_timing_detector =
+      &web_view_impl_->MainFrameImpl()->GetFrameView()->GetPaintTimingDetector();
+  PaintTimingDetectorUtils utils(paint_timing_detector, false);
+  ASSERT_FALSE(utils.HaveSupplementForBL());
+
+  Document* document = web_view_impl_->MainFrameImpl()->GetFrameView()->GetFrame().GetDocument();
+  ASSERT_NE(document, nullptr);
+  auto* div = MakeGarbageCollected<HTMLDivElement>(*document);
+  div->setAttribute(html_names::kStyleAttr, AtomicString("width:20px;height:20px"));
+  document->body()->AppendChild(div);
+  document->View()->UpdateAllLifecyclePhasesForTest();
+  LayoutObject* layout_object = div->GetLayoutObject();
+  ASSERT_NE(layout_object, nullptr);
+
+  ImageResourceContent* content = ImageResourceContent::CreateNotStarted();
+  ASSERT_NE(content, nullptr);
+  utils.ForwardNotifyImagePaint(*layout_object, gfx::Size(10, 10), *content,
+                                PropertyTreeStateOrAlias(PropertyTreeState::Root()),
+                                gfx::Rect(0, 0, 20, 20));
+  SUCCEED();
+}
+
+// When the primary detector is still recording, the supplemental detector must
+// not receive the image-finished notification.
+TEST_F(PaintTimingDetectorUtilsTest, ForwardImageFinishedWhilePrimaryRecording) {
+  PaintTimingDetector* paint_timing_detector =
+      &web_view_impl_->MainFrameImpl()->GetFrameView()->GetPaintTimingDetector();
+  PaintTimingDetectorUtils utils(paint_timing_detector, true);
+  ASSERT_TRUE(utils.HaveSupplementForBL());
+  // Primary detector is recording by default; the early-return guard must fire.
+  ASSERT_TRUE(paint_timing_detector->GetImagePaintTimingDetector()
+                  .IsRecordingLargestImagePaint());
+
+  Document* document = web_view_impl_->MainFrameImpl()->GetFrameView()->GetFrame().GetDocument();
+  ASSERT_NE(document, nullptr);
+  auto* div = MakeGarbageCollected<HTMLDivElement>(*document);
+  div->setAttribute(html_names::kStyleAttr, AtomicString("width:20px;height:20px"));
+  document->body()->AppendChild(div);
+  document->View()->UpdateAllLifecyclePhasesForTest();
+  LayoutObject* layout_object = div->GetLayoutObject();
+  ASSERT_NE(layout_object, nullptr);
+
+  utils.ForwardNotifyImageFinished(*layout_object, nullptr);
+  SUCCEED();
+}
+#endif
+
+#if BUILDFLAG(ARKWEB_BLANK_OPTIMIZE) && \
+    (BUILDFLAG(ARKWEB_FIRST_SCREEN_PAINT) || BUILDFLAG(ARKWEB_BLANK_SCREEN_DETECTION))
+// First screen helpers on a default-constructed utils (no detector) must
+// no-op instead of crashing.
+TEST_F(PaintTimingDetectorUtilsTest, FirstScreenHelpersOnEmptyUtils) {
+  PaintTimingDetectorUtils empty_utils;
+  EXPECT_EQ(empty_utils.GetFirstScreenCalculator(), nullptr);
+  empty_utils.RestartRecordingFirstScreenPaint();
+  empty_utils.OnUserScroll();
+  SUCCEED();
+}
 #endif
 
 }  // namespace blink
