@@ -3,6 +3,15 @@ import os
 import re
 import argparse
 
+
+def write_if_changed(path, content):
+    if os.path.isfile(path):
+        with open(path, 'r') as current:
+            if current.read() == content:
+                return
+    with open(path, 'w') as output:
+        output.write(content)
+
 StubStart = """
 """
 WrapStart = """#include <stdbool.h>
@@ -77,16 +86,13 @@ class ApiParse:
                     api_wrappers.append(WrapExample % (wrapper_api, version, real_api))
                     api_wrapper_externs.append(f"extern {type_} __real_{name}({params});")
                     ld_flags.append(f'  "-Wl,-wrap,{name}",')
-            with open(stub_file, 'w') as f:
-                f.write(StubStart + "\n")
-                f.write("\n".join(api_stubs))
-            with open(wrapper_file, 'w') as f:
-                f.write(WrapStart + "\n")
-                f.write("\n".join(data["includes"]) + "\n\n")
-                f.write("\n".join(api_wrapper_externs) + "\n\n")
-                f.write("\n".join(api_wrappers))
-        with open(f"{output_path}/adapter_ndk_config.gni", 'w') as f:
-            f.write(Gni % ("\n".join(ld_flags), "\n".join(stub_sources), "\n".join(wrapper_sources)))
+            write_if_changed(stub_file, "%s\n%s" % (StubStart, "\n".join(api_stubs)))
+            write_if_changed(wrapper_file, "%s\n%s\n\n%s\n\n%s" % (
+                WrapStart, "\n".join(data["includes"]),
+                "\n".join(api_wrapper_externs), "\n".join(api_wrappers)))
+        write_if_changed(f"{output_path}/adapter_ndk_config.gni",
+                         Gni % ("\n".join(ld_flags), "\n".join(stub_sources),
+                                "\n".join(wrapper_sources)))
 
 
 if __name__ == "__main__":

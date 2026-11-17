@@ -19,6 +19,8 @@ class HapProject:
                feature_output='', rk=False):
     self.rk = rk
     self.root = os.path.abspath(root)
+    self.ninja_dir = os.getcwd()
+    self.build_inputs = set()
     self.entry_output = entry_output
     self.feature_output = feature_output if not rk else ''
 
@@ -57,10 +59,39 @@ class HapProject:
       os.makedirs(dir_name)
 
   def WriteDepfile(self, depfile):
-    action_helpers.write_depfile(depfile,
-                                 os.path.relpath(self.entry_output,
-                                                 self.root), ['build.ninja'])
-    pass
+    # The depfile's first target is interpreted in Ninja's working directory.
+    # Track source trees (including membership) but exclude directories created
+    # by this action: copied native libraries, rawfiles, and Hvigor outputs.
+    modules = ['entry'] + (['feature'] if self.feature_output else [])
+    roots = ['AppScope', 'hvigor', 'signature'] + [os.path.join(m, 'src') for m in modules]
+    excluded = {os.path.join(self.root, module, 'src/main/resources/rawfile')
+                for module in ('entry', 'feature')}
+    inputs = set(self.build_inputs)
+    sdk_identity = os.path.join(self.ninja_dir, '../.sdk-install-identity.json')
+    if os.path.isfile(sdk_identity):
+      inputs.add(os.path.abspath(sdk_identity))
+    for relative in roots:
+      tree = os.path.join(self.root, relative)
+      if not os.path.isdir(tree):
+        continue
+      for directory, subdirs, files in os.walk(tree):
+        subdirs[:] = [d for d in subdirs
+                      if os.path.join(directory, d) not in excluded]
+        inputs.add(directory)
+        inputs.update(os.path.join(directory, name) for name in files)
+    for module in [''] + modules:
+      for name in ('build-profile.json5', 'oh-package.json5',
+                   'oh-package-lock.json5', 'hvigorfile.js'):
+        candidate = os.path.join(self.root, module, name)
+        if os.path.isfile(candidate):
+          inputs.add(candidate)
+    for name in ('hvigorw', 'hvigorw.bat'):
+      candidate = os.path.join(self.root, name)
+      if os.path.isfile(candidate):
+        inputs.add(candidate)
+    action_helpers.write_depfile(
+        depfile, os.path.relpath(self.entry_output, self.ninja_dir),
+        [os.path.relpath(p, self.ninja_dir) for p in inputs])
 
   def OverrideProjectFiles(self, src_dir, libs, resources, feature_libs):
     legacy_lib_dir = os.path.join(self.root, 'entry/libs')
@@ -91,15 +122,18 @@ class HapProject:
 
     for lib in libs:
       src = os.path.join(src_dir, lib)
+      self.build_inputs.add(src)
       dst = os.path.join(lib_dst_dir, lib)
       shutil.copyfile(src, dst)
     if self.feature_output:
       for lib in feature_libs:
         src = os.path.join(src_dir, lib)
+        self.build_inputs.add(src)
         dst = os.path.join(feature_lib_dst_dir, lib)
         shutil.copyfile(src, dst)
     for res in resources:
       src = os.path.join(src_dir, res)
+      self.build_inputs.add(src)
       dst = os.path.join(resources_dst_dir, res)
       shutil.copyfile(src, dst)
 
@@ -118,6 +152,7 @@ disturl=https://repo.huaweicloud.com/nodejs/
   def UpdateHars(self, hars):
     for _har_kv in hars:
       _src, _dst = _har_kv.split(':')
+      self.build_inputs.add(os.path.abspath(_src))
       _dst_dir = os.path.dirname(_dst)
       if not os.path.exists(_dst_dir):
         os.makedirs(_dst_dir)
@@ -279,7 +314,7 @@ disturl=https://repo.huaweicloud.com/nodejs/
     if not os.path.exists(profile_path):
       return
     self._build_profile_backup = '%s.backup' % profile_path
-    shutil.copyfile(profile_path, self._build_profile_backup)
+    shutil.copy2(profile_path, self._build_profile_backup)
     with open(profile_path, 'r') as f:
       profile = json.load(f)
     if not self.feature_output:
@@ -399,10 +434,11 @@ def main():
   hap_project = HapProject(options.root, options.sdk_root, options.node_root,
                            options.abi, options.entry_output,
                            options.feature_output, options.rk)
-  if len(options.depfile) > 0:
-    hap_project.WriteDepfile(options.depfile)
   if len(options.har) > 0:
-    return hap_project.BuildHar(options.har)
+    result = hap_project.BuildHar(options.har)
+    if options.depfile:
+      hap_project.WriteDepfile(options.depfile)
+    return result
 
   if len(options.override) > 0:
     if options.component:
@@ -414,7 +450,10 @@ def main():
                                      options.feature_libs)
   if len(options.update_har) > 0:
     hap_project.UpdateHars(options.update_har)
-  return hap_project.Build(options.auto_signed)
+  result = hap_project.Build(options.auto_signed)
+  if options.depfile:
+    hap_project.WriteDepfile(options.depfile)
+  return result
 
 
 if __name__ == '__main__':

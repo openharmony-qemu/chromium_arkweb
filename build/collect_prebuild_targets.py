@@ -18,6 +18,7 @@ import subprocess
 import json
 import argparse
 import stat
+from io import StringIO
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 
@@ -82,18 +83,24 @@ def collect_all_labels(metadata_files, max_worker=8):
 
 
 def write_gni_file(output_path, mojom_labels, buildflag_header_labels):
+    f = StringIO()
+    f.write("mojom_targets = [\n")
+    for label in mojom_labels:
+        f.write(f"  \"{label}\",\n")
+    f.write("]\n\n")
+    f.write("buildflag_header_targets = [\n")
+    for label in buildflag_header_labels:
+        f.write(f"  \"{label}\",\n")
+    f.write("]\n")
+    content = f.getvalue()
+    if os.path.isfile(output_path):
+        with open(output_path, encoding='utf-8') as current:
+            if current.read() == content:
+                return
     flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
     modes = stat.S_IWUSR | stat.S_IRUSR
     with os.fdopen(os.open(output_path, flags, modes), 'w', encoding='utf-8') as f:
-        f.write("mojom_targets = [\n")
-        for label in mojom_labels:
-            f.write(f"  \"{label}\",\n")
-        f.write("]\n\n")
-
-        f.write("buildflag_header_targets = [\n")
-        for label in buildflag_header_labels:
-            f.write(f"  \"{label}\",\n")
-        f.write("]\n")
+        f.write(content)
 
 
 def main():
