@@ -46,6 +46,22 @@ TEST_F(HitTestingTest, GetReplacedContentRect) {
   EXPECT_EQ(rect.x(), img_rect.x());
 }
 
+TEST_F(HitTestingTest, GetReplacedContentRectZeroSizeImage) {
+  const char kPngDataUri[] =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ"
+      "AAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  String html = "<img id=target src=\"";
+  html = html + kPngDataUri;
+  html = html + "\" style=\"width: 0; height: 0;\">";
+  SetBodyInnerHTML(html);
+
+  Element* target = GetElementById("target");
+  HitTestResult result = HitTestForOcclusion(*target);
+  HitTestResultUtils utils(&result);
+  gfx::Rect img_rect = utils.GetReplacedContentRect();
+  EXPECT_TRUE(img_rect.IsEmpty());
+}
+
 TEST_F(HitTestingTest, GetLinkElementRect) {
   SetBodyInnerHTML(R"HTML(
     <style>

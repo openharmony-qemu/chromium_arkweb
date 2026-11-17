@@ -94,6 +94,12 @@ TEST_F(NWebEngineImplTest, SetWebDebuggingAccess003) {
   EXPECT_EQ(OHOS::NWeb::GetWebDebuggingPort(), 0);
 }
 
+TEST_F(NWebEngineImplTest, GetSiteIsolationMode) {
+  SiteIsolationMode mode = nweb_engine_impl_->GetSiteIsolationMode();
+  EXPECT_TRUE(mode == SiteIsolationMode::PARTIAL ||
+              mode == SiteIsolationMode::STRICT);
+}
+
 TEST_F(NWebEngineImplTest, SetWebDebuggingAccessAndPort001) {
   bool isEnableDebug = false;
   int32_t port = 0;

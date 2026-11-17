@@ -38,6 +38,10 @@
 
 namespace content {
 
+std::string WriteAudioDataToFile(
+    const ::on_device_model::mojom::AudioDataPtr& audio_data,
+    std::string uuid);
+
 namespace {
 
 using ::blink::mojom::AILanguageCode;
@@ -937,6 +941,86 @@ TEST_F(EchoAILanguageModelOHOSTest, Prompt_MixedTextAndImage_AccumulatesTokens) 
 
   EXPECT_FALSE(responder.on_error_called_);
   EXPECT_TRUE(delegate_->on_execute_ai_action_called_);
+}
+
+TEST_F(EchoAILanguageModelOHOSTest, WriteAudioDataToFileExistingDirectory) {
+  base::ScopedPathOverride temp_dir_override(base::DIR_TEMP);
+  auto audio_data = on_device_model::mojom::AudioData::New(
+      1, 16000, 1, std::vector<float>{0.0f});
+  const std::string uuid = "echo_ai_language_model_existing_dir";
+
+  // The first call creates the directory, the second call hits the
+  // DirectoryExists() true branch.
+  EXPECT_FALSE(WriteAudioDataToFile(audio_data, uuid).empty());
+  EXPECT_FALSE(WriteAudioDataToFile(audio_data, uuid).empty());
+}
+
+TEST_F(EchoAILanguageModelOHOSTest, WriteAudioDataToFileInvalidParams) {
+  auto audio_data = on_device_model::mojom::AudioData::New(
+      0, 16000, 1, std::vector<float>{0.0f});
+  EXPECT_TRUE(WriteAudioDataToFile(audio_data, "invalid_params").empty());
+}
+
+TEST_F(EchoAILanguageModelOHOSTest, WriteAudioDataToFileSampleRateTooHigh) {
+  auto audio_data = on_device_model::mojom::AudioData::New(
+      1, 1000000, 1, std::vector<float>{0.0f});
+  EXPECT_TRUE(WriteAudioDataToFile(audio_data, "sample_rate_too_high").empty());
+}
+
+TEST_F(EchoAILanguageModelOHOSTest, WriteAudioDataToFileDataSizeMismatch) {
+  auto audio_data = on_device_model::mojom::AudioData::New(
+      1, 16000, 10, std::vector<float>{0.0f});
+  EXPECT_TRUE(WriteAudioDataToFile(audio_data, "data_size_mismatch").empty());
+}
+
+TEST_F(EchoAILanguageModelOHOSTest, WriteAudioDataToFileFrameCountZero) {
+  auto audio_data = on_device_model::mojom::AudioData::New(
+      1, 16000, 0, std::vector<float>{0.0f});
+  EXPECT_TRUE(WriteAudioDataToFile(audio_data, "frame_count_zero").empty());
+}
+
+TEST_F(EchoAILanguageModelOHOSTest, WriteAudioDataToFileSampleRateZero) {
+  auto audio_data = on_device_model::mojom::AudioData::New(
+      1, 0, 1, std::vector<float>{0.0f});
+  EXPECT_TRUE(WriteAudioDataToFile(audio_data, "sample_rate_zero").empty());
+}
+
+TEST_F(EchoAILanguageModelOHOSTest, WriteAudioDataToFileChannelCountNegative) {
+  auto audio_data = on_device_model::mojom::AudioData::New(
+      -1, 16000, 1, std::vector<float>{0.0f});
+  EXPECT_TRUE(WriteAudioDataToFile(audio_data, "channel_count_negative").empty());
+}
+
+TEST_F(EchoAILanguageModelOHOSTest, ForkWithPromptsAndExpectedCopies) {
+  std::vector<AILanguageModelPromptPtr> initial_prompts;
+  initial_prompts.push_back(
+      CreateTextPrompt(AILanguageModelPromptRole::kSystem, "system"));
+  std::vector<AILanguageModelExpectedPtr> expected_inputs;
+  expected_inputs.push_back(
+      CreateExpected(AILanguageModelPromptType::kText, "en"));
+  std::vector<AILanguageModelExpectedPtr> expected_outputs;
+  expected_outputs.push_back(
+      CreateExpected(AILanguageModelPromptType::kText, "en"));
+
+  EchoAILanguageModelOHOS model(
+      web_contents(), base::BindOnce([](bool) {}),
+      AILanguageModelSamplingParams::New(1, 0.5f),
+      base::flat_set<AILanguageModelPromptType>{
+          AILanguageModelPromptType::kText},
+      std::move(expected_inputs), std::move(expected_outputs),
+      std::move(initial_prompts), 0);
+
+  std::vector<AILanguageModelPromptPtr> prompts;
+  prompts.push_back(
+      CreateTextPrompt(AILanguageModelPromptRole::kUser, "hello"));
+  MockModelStreamingResponder responder;
+  CallPrompt(model, std::move(prompts), nullptr, responder.BindRemote());
+
+  MockAIManagerCreateLanguageModelClient client;
+  CallFork(model, client.BindRemote());
+
+  EXPECT_TRUE(client.on_result_called_);
+  EXPECT_TRUE(client.info_);
 }
 
 }  // namespace content

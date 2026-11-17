@@ -57,4 +57,11 @@ TEST_F(FilePathStaTest, IsDataShareUrl_Docs) {
   EXPECT_FALSE(FilePath::IsDataShareUrl("file://doc/abc"));
 }
 
+TEST_F(FilePathStaTest, IsDataShareUrl_CaseInsensitive) {
+  EXPECT_TRUE(FilePath::IsDataShareUrl("DATASHARE://abc"));
+  EXPECT_TRUE(FilePath::IsDataShareUrl("DataAbility://abc"));
+  EXPECT_TRUE(FilePath::IsDataShareUrl("FILE://MEDIA/abc"));
+  EXPECT_TRUE(FilePath::IsDataShareUrl("file://DOCS/abc"));
+}
+
 }  // namespace base

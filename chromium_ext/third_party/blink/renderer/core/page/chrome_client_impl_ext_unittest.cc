@@ -92,6 +92,11 @@ TEST_F(ChromeClientImplExtTest, CreateOverlayNullFrame) {
   EXPECT_EQ(destroy_count, 1);
 }
 
+TEST_F(ChromeClientImplExtTest, CreateOverlayNullFrameNullDestroyCallback) {
+  EXPECT_NO_FATAL_FAILURE(chrome_client_impl_ext_->CreateOverlay(
+      nullptr, SkBitmap(), gfx::Point(), {}, {}, {}));
+}
+
 TEST_F(ChromeClientImplExtTest, GetWordSelection) {
   ScopedPagePauser pauser;
   LocalFrame* frame = To<WebLocalFrameImpl>(main_frame_)->GetFrame();

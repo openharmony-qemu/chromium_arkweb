@@ -122,4 +122,12 @@ TEST_F(ImageExtTest, ClipResizeAndOrientImage) {
   img_out = ImageExt::ClipResizeAndOrientImage(
       img_in, orientation, rect, scale_in, opacity, interpolation_quality);
 }
+TEST_F(ImageExtTest, ClipResizeAndOrientImageHeightMismatch) {
+  PaintImage img_in = CreateWhitePaintImage(300, 300);
+  gfx::Rect rect(0, 0, 300, 200);
+  PaintImage img_out = ImageExt::ClipResizeAndOrientImage(
+      img_in, ImageOrientation(ImageOrientationEnum::kDefault), rect,
+      gfx::Vector2dF(1.0, 1.0), 1.0, InterpolationQuality::kInterpolationNone);
+  EXPECT_TRUE(static_cast<bool>(img_out));
+}
 }  // namespace blink
