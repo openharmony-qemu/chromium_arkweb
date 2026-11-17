@@ -274,7 +274,22 @@ class ArkWebChromeContentRendererClientExtTest : public ::testing::Test {
   base::test::TaskEnvironment task_environment_;
 
   void SetUp() override {
-    blink::Platform::InitializeBlink();
+    // Blink refuses to be initialized twice (InitializeWtf() CHECKs on it), and
+    // in browser_tests the test suite has already brought it up. Only
+    // initialize it when running under a suite that has not.
+    //
+    // Note: Platform::Current() must not be used as the "already initialized"
+    // probe. InitializeBlink() sets wtf::g_initialized but never assigns
+    // Platform::g_platform (only InitializeMainThread does), so Current() stays
+    // null after the first call and a second InitializeBlink() would trip the
+    // CHECK in InitializeWtf(). Use a one-shot process-wide flag instead.
+    static bool blink_initialized = false;
+    if (!blink_initialized) {
+      blink_initialized = true;
+      if (!blink::Platform::Current()) {
+        blink::Platform::InitializeBlink();
+      }
+    }
 
     // Renderer-side code keys off the renderer process type; mirror the setup
     // used by the existing chrome_content_renderer_client_unittest.

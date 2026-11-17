@@ -6,18 +6,18 @@
 
 #include "arkweb/chromium_ext/chrome/browser/ssl/ohos_https_upgrades_helper.h"
 #include "base/feature_list.h"
+#include "base/logging.h"
 #include "base/memory/weak_ptr.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
-#include "base/logging.h"
 #include "chrome/browser/ssl/https_first_mode_settings_tracker.h"
 #include "chrome/browser/ssl/https_only_mode_tab_helper.h"
+#include "chrome/browser/ssl/stateful_ssl_host_state_delegate_factory.h"
 #include "chrome/common/chrome_features.h"
 #include "chrome/common/pref_names.h"
 #include "components/prefs/pref_service.h"
 #include "components/security_interstitials/content/security_interstitial_tab_helper.h"
 #include "components/security_interstitials/content/stateful_ssl_host_state_delegate.h"
-#include "chrome/browser/ssl/stateful_ssl_host_state_delegate_factory.h"
 #include "components/security_interstitials/core/https_only_mode_metrics.h"
 #include "content/public/browser/browser_thread.h"
 #include "content/public/browser/navigation_handle.h"
@@ -48,7 +48,14 @@ void OhosHttpsUpgradesNavigationThrottle::MaybeCreateAndAdd(
       !handle.IsInPrimaryMainFrame() || handle.IsSameDocument()) {
     return;
   }
-  auto* https_helper = OhosHttpsUpgradesHelper::FromWebContents(handle.GetWebContents());
+  // A navigation handle without a WebContents (e.g. one created for testing, or
+  // one whose WebContents has already gone away) cannot host the tab helpers
+  // below, and SupportsUserData::GetUserData() dereferences the WebContents.
+  content::WebContents* web_contents = handle.GetWebContents();
+  if (!web_contents) {
+    return;
+  }
+  auto* https_helper = OhosHttpsUpgradesHelper::FromWebContents(web_contents);
   if ((!https_helper || !(https_helper->should_upgrade_to_https()))) {
     return;
   }
@@ -58,14 +65,15 @@ void OhosHttpsUpgradesNavigationThrottle::MaybeCreateAndAdd(
   // the tab helper won't get created by the initialization in
   // chrome/browser/ui/tab_helpers.cc but the criteria for adding the throttle
   // are still met (see crbug.com/1233889 for one example).
-  HttpsOnlyModeTabHelper::CreateForWebContents(handle.GetWebContents());
+  HttpsOnlyModeTabHelper::CreateForWebContents(web_contents);
 }
 
 OhosHttpsUpgradesNavigationThrottle::OhosHttpsUpgradesNavigationThrottle(
     content::NavigationThrottleRegistry& registry)
     : content::NavigationThrottle(registry) {}
 
-OhosHttpsUpgradesNavigationThrottle::~OhosHttpsUpgradesNavigationThrottle() = default;
+OhosHttpsUpgradesNavigationThrottle::~OhosHttpsUpgradesNavigationThrottle() =
+    default;
 
 content::NavigationThrottle::ThrottleCheckResult
 OhosHttpsUpgradesNavigationThrottle::WillStartRequest() {
@@ -124,4 +132,3 @@ OhosHttpsUpgradesNavigationThrottle::WillProcessResponse() {
 const char* OhosHttpsUpgradesNavigationThrottle::GetNameForLogging() {
   return "OhosHttpsUpgradesNavigationThrottle";
 }
-
