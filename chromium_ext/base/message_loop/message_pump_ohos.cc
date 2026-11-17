@@ -177,6 +177,7 @@ void MessagePumpForUI::DoDelayedLooperWork() {
     return;
   }
 
+  delegate_->DoIdleWork();
   if (!next_work_info.delayed_run_time.is_max()) {
     ScheduleDelayedWork(next_work_info);
   }
