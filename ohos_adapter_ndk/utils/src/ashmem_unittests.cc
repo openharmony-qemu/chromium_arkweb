@@ -98,4 +98,54 @@ TEST_F(AshmemTest, InvalidFileDescriptorOperations) {
   EXPECT_EQ(ShmemAdapterMap(-1, PROT_READ), MAP_FAILED);
   EXPECT_NO_FATAL_FAILURE(ShmemAdapterClose(-1));
 }
+
+TEST_F(AshmemTest, ShmemAdapterCreateBoundarySize) {
+  // size 0 is on the boundary of the size <= 0 guard
+  EXPECT_EQ(ShmemAdapterCreate("abc", 0), -1);
+}
+
+TEST_F(AshmemTest, ShmemAdapterCreateNameBoundaries) {
+  // empty name still goes through the strcpy_s EOK path
+  char emptyName[] = "";
+  int fd = ShmemAdapterCreate(emptyName, 1);
+  ASSERT_GT(fd, 0);
+  EXPECT_GT(ShmemAdapterGetSize(fd), 0);
+  ShmemAdapterClose(fd);
+
+  // name of exactly ASHMEM_NAME_LEN - 1 chars is the largest that fits
+  const std::string maxName(ASHMEM_NAME_LEN - 1, 'a');
+  fd = ShmemAdapterCreate(maxName.c_str(), 1);
+  ASSERT_GT(fd, 0);
+  ShmemAdapterClose(fd);
+}
+
+TEST_F(AshmemTest, ShmemAdapterProtTightenLifecycle) {
+  constexpr int kRegionSize = 4096;
+  int fd = ShmemAdapterCreate("ashmem-prot-test", kRegionSize);
+  ASSERT_GT(fd, 0);
+
+  EXPECT_EQ(ShmemAdapterSetProt(fd, PROT_READ | PROT_WRITE), 0);
+  EXPECT_EQ(ShmemAdapterGetProt(fd), PROT_READ | PROT_WRITE);
+
+  // prot mask can only be tightened, never loosened
+  EXPECT_EQ(ShmemAdapterSetProt(fd, PROT_READ), 0);
+  EXPECT_EQ(ShmemAdapterGetProt(fd), PROT_READ);
+
+  void* addr = ShmemAdapterMap(fd, PROT_READ);
+  ASSERT_NE(addr, MAP_FAILED);
+  ShmemAdapterUnmap(addr, kRegionSize);
+  ShmemAdapterClose(fd);
+}
+
+TEST_F(AshmemTest, ShmemAdapterMapWithProtNone) {
+  constexpr int kRegionSize = 4096;
+  int fd = ShmemAdapterCreate("ashmem-protnone-test", kRegionSize);
+  ASSERT_GT(fd, 0);
+
+  // PROT_NONE mapping is allowed by mmap and keeps size intact
+  void* addr = ShmemAdapterMap(fd, PROT_NONE);
+  ASSERT_NE(addr, MAP_FAILED);
+  EXPECT_NO_FATAL_FAILURE(ShmemAdapterUnmap(addr, kRegionSize));
+  ShmemAdapterClose(fd);
+}
 }
