@@ -24,7 +24,7 @@
 #include "base/task/sequenced_task_runner.h"
 #include "device/gamepad/gamepad_data_fetcher.h"
 #include "device/gamepad/gamepad_device_ohos.h"
-#include "gamepad_platform_data_fetcher_bridge.h"
+#include "arkweb/ohos_adapter_ndk/gamepad_adapter/gamepad_platform_data_fetcher_bridge.h"
 
 namespace device {
 class GamepadPlatformDataFetcherOhos : public GamepadDataFetcher {
