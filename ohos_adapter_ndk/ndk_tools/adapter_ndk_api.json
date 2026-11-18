@@ -1,18 +1,24 @@
 {
     "abilityKit": {
         "apiList": {
-            "14": [
-                "Ability_NativeChildProcess_ErrCode OH_Ability_StartNativeChildProcess( const char* entry, NativeChildProcess_Args args, NativeChildProcess_Options options, int32_t *pid)",
+            "12": [
                 "int OH_Ability_CreateNativeChildProcess(const char* libName, OH_Ability_OnNativeChildProcessStarted onProcessStarted)"
+            ],
+            "13": [
+                "Ability_NativeChildProcess_ErrCode OH_Ability_StartNativeChildProcess( const char* entry, NativeChildProcess_Args args, NativeChildProcess_Options options, int32_t *pid)"
             ]
         },
         "includes": []
     },
     "bundle": {
         "apiList": {
+            "9": [
+                "OH_NativeBundle_ApplicationInfo OH_NativeBundle_GetCurrentApplicationInfo()"
+            ],
+            "13": [
+                "OH_NativeBundle_ElementName OH_NativeBundle_GetMainElementName()"
+            ],
             "14": [
-                "OH_NativeBundle_ElementName OH_NativeBundle_GetMainElementName()",
-                "OH_NativeBundle_ApplicationInfo OH_NativeBundle_GetCurrentApplicationInfo()",
                 "char* OH_NativeBundle_GetCompatibleDeviceType()"
             ]
         },
@@ -20,7 +26,7 @@
     },
     "database": {
         "apiList": {
-            "14": [
+            "13": [
                 "int OH_PreferencesValue_GetBool(const OH_PreferencesValue *object, bool *value)"
             ]
         },
@@ -30,7 +36,7 @@
     },
     "ipcKit": {
         "apiList": {
-            "14": [
+            "12": [
                 "OHIPCParcel* OH_IPCParcel_Create(void)",
                 "int OH_IPCParcel_ReadInt32(const OHIPCParcel *parcel, int32_t *value)",
                 "int OH_IPCParcel_WriteInt32(OHIPCParcel *parcel, int32_t value)",
@@ -51,8 +57,11 @@
         "includes": []
     },
     "ohcamera": {
+        "unsupportedReturns": {
+            "Camera_ErrorCode": "CAMERA_OPERATION_NOT_ALLOWED"
+        },
         "apiList": {
-            "14": [
+            "11": [
                 "Camera_ErrorCode OH_CaptureSession_AddInput(Camera_CaptureSession* session, Camera_Input* cameraInput)",
                 "Camera_ErrorCode OH_CaptureSession_IsExposureModeSupported(Camera_CaptureSession* session, Camera_ExposureMode exposureMode, bool* isSupported)",
                 "Camera_ErrorCode OH_CaptureSession_Start(Camera_CaptureSession* session)",
@@ -83,9 +92,11 @@
                 "Camera_ErrorCode OH_CameraInput_Open(Camera_Input* cameraInput)",
                 "Camera_ErrorCode OH_Camera_GetCameraManager(Camera_Manager** cameraManager)",
                 "Camera_ErrorCode OH_Camera_DeleteCameraManager(Camera_Manager* cameraManager)",
-                "Camera_ErrorCode OH_CameraDevice_GetCameraOrientation(Camera_Device* camera, uint32_t* orientation)",
                 "Camera_ErrorCode OH_PreviewOutput_Release(Camera_PreviewOutput* previewOutput)",
                 "Camera_ErrorCode OH_PreviewOutput_Stop(Camera_PreviewOutput* previewOutput)"
+            ],
+            "12": [
+                "Camera_ErrorCode OH_CameraDevice_GetCameraOrientation(Camera_Device* camera, uint32_t* orientation)"
             ]
         },
         "includes": [
@@ -94,7 +105,7 @@
     },
     "rawfile": {
         "apiList": {
-            "14": [
+            "8": [
                 "int OH_ResourceManager_ReadRawFile(const RawFile *rawFile, void *buf, size_t length)",
                 "RawFile *OH_ResourceManager_OpenRawFile(const NativeResourceManager *mgr, const char *fileName)",
                 "long OH_ResourceManager_GetRawFileSize(RawFile *rawFile)",
@@ -106,17 +117,22 @@
         "includes": []
     },
     "ohhicollie": {
+        "unsupportedReturns": {
+            "HiCollie_ErrorCode": "(HiCollie_ErrorCode)-1"
+        },
         "apiList": {
             "24": [
-                "int OH_HiCollie_SetFreezeCallback(OH_HiCollie_FreezeCallback callback)",
+                "void* OH_HiCollie_SetFreezeCallback(OH_HiCollie_FreezeCallback callback)",
                 "HiCollie_ErrorCode OH_HiCollie_AssociateProcessReport(bool isFreezeEvent)"
             ]
         },
-        "includes": ["hicollie/hicollie.h"]
+        "includes": [
+            "hicollie/hicollie.h"
+        ]
     },
     "ohaudio": {
         "apiList": {
-            "14": [
+            "10": [
                 "OH_AudioStream_Result OH_AudioRenderer_GetFramesWritten(OH_AudioRenderer* renderer, int64_t* frames)",
                 "OH_AudioStream_Result OH_AudioRenderer_GetTimestamp(OH_AudioRenderer* renderer, clockid_t clockId, int64_t* framePosition, int64_t* timestamp)",
                 "OH_AudioStream_Result OH_AudioRenderer_Release(OH_AudioRenderer* renderer)",
@@ -127,10 +143,8 @@
                 "OH_AudioStream_Result OH_AudioStreamBuilder_Destroy(OH_AudioStreamBuilder* builder)",
                 "OH_AudioStream_Result OH_AudioStreamBuilder_GenerateRenderer(OH_AudioStreamBuilder* builder, OH_AudioRenderer** audioRenderer)",
                 "OH_AudioStream_Result OH_AudioStreamBuilder_SetChannelCount(OH_AudioStreamBuilder* builder, int32_t channelCount)",
-                "OH_AudioStream_Result OH_AudioStreamBuilder_SetFrameSizeInCallback(OH_AudioStreamBuilder* builder, int32_t frameSize)",
                 "OH_AudioStream_Result OH_AudioStreamBuilder_SetLatencyMode(OH_AudioStreamBuilder* builder, OH_AudioStream_LatencyMode latencyMode)",
                 "OH_AudioStream_Result OH_AudioStreamBuilder_SetRendererCallback(OH_AudioStreamBuilder* builder, OH_AudioRenderer_Callbacks callbacks, void* userData)",
-                "OH_AudioStream_Result OH_AudioStreamBuilder_SetRendererInterruptMode(OH_AudioStreamBuilder* builder, OH_AudioInterrupt_Mode mode)",
                 "OH_AudioStream_Result OH_AudioStreamBuilder_SetSamplingRate(OH_AudioStreamBuilder* builder, int32_t rate)",
                 "OH_AudioStream_Result OH_AudioStreamBuilder_SetEncodingType(OH_AudioStreamBuilder* builder, OH_AudioStream_EncodingType encodingType)",
                 "OH_AudioStream_Result OH_AudioStreamBuilder_SetSampleFormat(OH_AudioStreamBuilder* builder, OH_AudioStream_SampleFormat format)",
@@ -142,14 +156,19 @@
                 "OH_AudioStream_Result OH_AudioCapturer_Release(OH_AudioCapturer* capturer)",
                 "OH_AudioStream_Result OH_AudioCapturer_GetFrameSizeInCallback(OH_AudioCapturer* capturer, int32_t* frameSize)",
                 "OH_AudioStream_Result OH_AudioCapturer_GetTimestamp(OH_AudioCapturer* capturer, clockid_t clockId, int64_t* framePosition, int64_t* timestamp)",
-                "OH_AudioStream_Result OH_AudioRenderer_SetSilentModeAndMixWithOthers(OH_AudioRenderer *renderer, bool on)",
-                "OH_AudioStream_Result OH_AudioStreamBuilder_SetEncodingType(OH_AudioStreamBuilder* builder, OH_AudioStream_EncodingType encodingType)",
                 "OH_AudioStream_Result OH_AudioStreamBuilder_SetRendererInfo(OH_AudioStreamBuilder* builder, OH_AudioStream_Usage usage)",
-                "OH_AudioStream_Result OH_AudioStreamBuilder_SetRendererOutputDeviceChangeCallback(OH_AudioStreamBuilder* builder, OH_AudioRenderer_OutputDeviceChangeCallback callback, void* userData)",
-                "OH_AudioStream_Result OH_AudioRenderer_SetVolume(OH_AudioRenderer* renderer, float volume)",
                 "OH_AudioStream_Result OH_AudioRenderer_GetCurrentState(OH_AudioRenderer* renderer, OH_AudioStream_State* state)",
+                "OH_AudioStream_Result OH_AudioRenderer_Pause(OH_AudioRenderer* renderer)"
+            ],
+            "11": [
+                "OH_AudioStream_Result OH_AudioStreamBuilder_SetFrameSizeInCallback(OH_AudioStreamBuilder* builder, int32_t frameSize)",
+                "OH_AudioStream_Result OH_AudioStreamBuilder_SetRendererOutputDeviceChangeCallback(OH_AudioStreamBuilder* builder, OH_AudioRenderer_OutputDeviceChangeCallback callback, void* userData)"
+            ],
+            "12": [
+                "OH_AudioStream_Result OH_AudioStreamBuilder_SetRendererInterruptMode(OH_AudioStreamBuilder* builder, OH_AudioInterrupt_Mode mode)",
+                "OH_AudioStream_Result OH_AudioRenderer_SetSilentModeAndMixWithOthers(OH_AudioRenderer *renderer, bool on)",
+                "OH_AudioStream_Result OH_AudioRenderer_SetVolume(OH_AudioRenderer* renderer, float volume)",
                 "OH_AudioStream_Result OH_AudioRenderer_GetVolume(OH_AudioRenderer* renderer, float* volume)",
-                "OH_AudioStream_Result OH_AudioRenderer_Pause(OH_AudioRenderer* renderer)",
                 "OH_AudioCommon_Result OH_AudioDeviceDescriptor_GetDeviceRole(OH_AudioDeviceDescriptor *audioDeviceDescriptor, OH_AudioDevice_Role *deviceRole)",
                 "OH_AudioCommon_Result OH_AudioDeviceDescriptor_GetDeviceType(OH_AudioDeviceDescriptor *audioDeviceDescriptor, OH_AudioDevice_Type *deviceType)",
                 "OH_AudioCommon_Result OH_AudioDeviceDescriptor_GetDeviceId(OH_AudioDeviceDescriptor *audioDeviceDescriptor, uint32_t *id)",
@@ -165,21 +184,30 @@
                 "OH_AudioCommon_Result OH_AudioRoutingManager_RegisterDeviceChangeCallback(OH_AudioRoutingManager *audioRoutingManager, OH_AudioDevice_Flag deviceFlag, OH_AudioRoutingManager_OnDeviceChangedCallback callback)",
                 "OH_AudioCommon_Result OH_AudioRoutingManager_UnregisterDeviceChangeCallback(OH_AudioRoutingManager *audioRoutingManager, OH_AudioRoutingManager_OnDeviceChangedCallback callback)",
                 "OH_AudioCommon_Result OH_AudioRoutingManager_ReleaseDevices(OH_AudioRoutingManager *audioRoutingManager, OH_AudioDeviceDescriptorArray *audioDeviceDescriptorArray)",
-                "OH_AudioStream_Result OH_AudioRenderer_SetDefaultOutputDevice(OH_AudioRenderer* renderer, OH_AudioDevice_Type deviceType)",
+                "OH_AudioStream_Result OH_AudioRenderer_SetDefaultOutputDevice(OH_AudioRenderer* renderer, OH_AudioDevice_Type deviceType)"
+            ],
+            "24": [
                 "OH_AudioStream_Result OH_AudioRenderer_SetIndependentAudioSessionStrategy(OH_AudioRenderer* renderer, const OH_AudioSession_Strategy* strategy, uint32_t behavior)"
             ]
         },
-        "includes": []
+        "includes": [
+            "ohaudio/native_audiorenderer.h"
+        ],
+        "unsupportedReturns": {
+            "OH_AudioStream_Result": "AUDIOSTREAM_ERROR_SYSTEM"
+        }
     },
     "native_avscreen_capture": {
         "apiList": {
-            "14": [
+            "10": [
                 "OH_AVScreenCapture *OH_AVScreenCapture_Create()",
                 "OH_AVSCREEN_CAPTURE_ErrCode OH_AVScreenCapture_Init(OH_AVScreenCapture *capture, OH_AVScreenCaptureConfig config)",
                 "OH_AVSCREEN_CAPTURE_ErrCode OH_AVScreenCapture_Release(OH_AVScreenCapture *capture)",
                 "OH_AVSCREEN_CAPTURE_ErrCode OH_AVScreenCapture_SetMicrophoneEnabled(OH_AVScreenCapture *capture, bool isMicrophone)",
                 "OH_AVSCREEN_CAPTURE_ErrCode OH_AVScreenCapture_StartScreenCapture(OH_AVScreenCapture *capture)",
-                "OH_AVSCREEN_CAPTURE_ErrCode OH_AVScreenCapture_StopScreenCapture(OH_AVScreenCapture *capture)",
+                "OH_AVSCREEN_CAPTURE_ErrCode OH_AVScreenCapture_StopScreenCapture(OH_AVScreenCapture *capture)"
+            ],
+            "12": [
                 "OH_AVSCREEN_CAPTURE_ErrCode OH_AVScreenCapture_SetErrorCallback(OH_AVScreenCapture *capture, OH_AVScreenCapture_OnError callback, void *userData)",
                 "OH_AVSCREEN_CAPTURE_ErrCode OH_AVScreenCapture_SetDataCallback(OH_AVScreenCapture *capture, OH_AVScreenCapture_OnBufferAvailable callback, void *userData)",
                 "OH_AVSCREEN_CAPTURE_ErrCode OH_AVScreenCapture_SetStateCallback(OH_AVScreenCapture *capture, OH_AVScreenCapture_OnStateChange callback, void *userData)",
@@ -192,12 +220,12 @@
         "includes": [
             "multimedia/player_framework/native_avscreen_capture_base.h",
             "multimedia/player_framework/native_avscreen_capture_errors.h",
-            "multimedia/player_framework/native_avscreen_capture.h"            
+            "multimedia/player_framework/native_avscreen_capture.h"
         ]
     },
     "native_media_core": {
         "apiList": {
-            "14": [
+            "11": [
                 "OH_NativeBuffer *OH_AVBuffer_GetNativeBuffer(OH_AVBuffer *buffer)"
             ]
         },
@@ -205,19 +233,24 @@
     },
     "native_buffer": {
         "apiList": {
-            "14": [
-                "void OH_NativeBuffer_GetConfig(OH_NativeBuffer *buffer, OH_NativeBuffer_Config* config)",
+            "9": [
+                "int32_t OH_NativeBuffer_Reference(OH_NativeBuffer *buffer)",
                 "int32_t OH_NativeBuffer_Unreference(OH_NativeBuffer *buffer)",
-                "uint8_t *OH_AVBuffer_GetAddr(OH_AVBuffer *buffer)",
-                "int32_t OH_AVBuffer_GetCapacity(OH_AVBuffer *buffer)",
-                "OH_AVErrCode OH_AVBuffer_GetBufferAttr(OH_AVBuffer *buffer, OH_AVCodecBufferAttr *attr)"
+                "OH_NativeBuffer* OH_NativeBuffer_Alloc(const OH_NativeBuffer_Config* config)",
+                "void OH_NativeBuffer_GetConfig(OH_NativeBuffer *buffer, OH_NativeBuffer_Config* config)",
+                "int32_t OH_NativeBuffer_Map(OH_NativeBuffer *buffer, void **virAddr)",
+                "int32_t OH_NativeBuffer_Unmap(OH_NativeBuffer *buffer)",
+                "uint32_t OH_NativeBuffer_GetSeqNum(OH_NativeBuffer *buffer)"
+            ],
+            "12": [
+                "int32_t OH_NativeBuffer_FromNativeWindowBuffer(OHNativeWindowBuffer *nativeWindowBuffer, OH_NativeBuffer **buffer)"
             ]
         },
         "includes": []
     },
     "native_media_codecbase": {
         "apiList": {
-            "14":[
+            "10": [
                 "OH_AVCapability *OH_AVCodec_GetCapability(const char *mime, bool isEncoder)",
                 "OH_AVErrCode OH_AVCapability_GetVideoWidthRange(OH_AVCapability *capability, OH_AVRange *widthRange)",
                 "OH_AVErrCode OH_AVCapability_GetVideoHeightRange(OH_AVCapability *capability, OH_AVRange *heightRange)",
@@ -231,8 +264,11 @@
         ]
     },
     "multimedia": {
-        "apiList":{
-            "14":[
+        "apiList": {
+            "9": [
+                "bool OH_AVFormat_GetIntValue(struct OH_AVFormat *format, const char *key, int32_t *out)"
+            ],
+            "11": [
                 "OH_AVPlayer *OH_AVPlayer_Create(void)",
                 "OH_AVErrCode OH_AVPlayer_SetURLSource(OH_AVPlayer *player, const char *url)",
                 "OH_AVErrCode OH_AVPlayer_SetFDSource(OH_AVPlayer *player, int32_t fd, int64_t offset, int64_t size)",
@@ -244,12 +280,13 @@
                 "OH_AVErrCode OH_AVPlayer_SetVolume(OH_AVPlayer *player, float leftVolume, float rightVolume)",
                 "OH_AVErrCode OH_AVPlayer_Seek(OH_AVPlayer *player, int32_t mSeconds, AVPlayerSeekMode mode)",
                 "OH_AVErrCode OH_AVPlayer_GetCurrentTime(OH_AVPlayer *player, int32_t *currentTime)",
-                "OH_AVErrCode OH_AVPlayer_SetOnInfoCallback(OH_AVPlayer *player, OH_AVPlayerOnInfoCallback callback, void *userData)",
-                "OH_AVErrCode OH_AVPlayer_SetOnErrorCallback(OH_AVPlayer *player, OH_AVPlayerOnErrorCallback callback, void *userData)",
                 "OH_AVErrCode OH_AVPlayer_GetDuration(OH_AVPlayer *player, int32_t *duration)",
                 "OH_AVErrCode OH_AVPlayer_SetPlaybackSpeed(OH_AVPlayer *player, AVPlaybackSpeed speed)",
-                "OH_AVErrCode OH_AVPlayer_SetVideoSurface(OH_AVPlayer *player, OHNativeWindow *window)",
-                "bool OH_AVFormat_GetIntValue(struct OH_AVFormat *format, const char *key, int32_t *out)",
+                "OH_AVErrCode OH_AVPlayer_SetVideoSurface(OH_AVPlayer *player, OHNativeWindow *window)"
+            ],
+            "12": [
+                "OH_AVErrCode OH_AVPlayer_SetOnInfoCallback(OH_AVPlayer *player, OH_AVPlayerOnInfoCallback callback, void *userData)",
+                "OH_AVErrCode OH_AVPlayer_SetOnErrorCallback(OH_AVPlayer *player, OH_AVPlayerOnErrorCallback callback, void *userData)",
                 "extern const char* OH_PLAYER_STATE()",
                 "extern const char* OH_PLAYER_CURRENT_POSITION()",
                 "extern const char* OH_PLAYER_AUDIO_INTERRUPT_HINT()",
@@ -262,7 +299,7 @@
     },
     "hilog_ndk": {
         "apiList": {
-            "14": [
+            "8": [
                 "int OH_LOG_Print(LogType type, LogLevel level, unsigned int domain, const char *tag, const char *fmt, ...)"
             ]
         },
@@ -272,7 +309,7 @@
     },
     "ohinputmethod": {
         "apiList": {
-            "14": [
+            "12": [
                 "InputMethod_ErrorCode OH_TextEditorProxy_SetSendEnterKeyFunc(InputMethod_TextEditorProxy *proxy, OH_TextEditorProxy_SendEnterKeyFunc sendEnterKeyFunc)",
                 "InputMethod_ErrorCode OH_TextEditorProxy_SetFinishTextPreviewFunc(InputMethod_TextEditorProxy *proxy, OH_TextEditorProxy_FinishTextPreviewFunc finishTextPreviewFunc)",
                 "InputMethod_ErrorCode OH_TextConfig_SetPreviewTextSupport(InputMethod_TextConfig *config, bool supported)",
@@ -324,7 +361,9 @@
                 "InputMethod_ErrorCode OH_TextConfig_GetCursorInfo(InputMethod_TextConfig *config, InputMethod_CursorInfo **cursorInfo)",
                 "InputMethod_ErrorCode OH_TextConfig_SetSelection(InputMethod_TextConfig *config, int32_t start, int32_t end)",
                 "void OH_PrivateCommand_Destroy(InputMethod_PrivateCommand *command)",
-                "InputMethod_ErrorCode OH_AttachOptions_Destroy(InputMethod_AttachOptions *options)",
+                "InputMethod_ErrorCode OH_AttachOptions_Destroy(InputMethod_AttachOptions *options)"
+            ],
+            "15": [
                 "InputMethod_AttachOptions *OH_AttachOptions_CreateWithRequestKeyboardReason(bool showkeyborad, InputMethod_RequestKeyboardReason requestKeyboardReason)"
             ]
         },
@@ -337,7 +376,6 @@
                 "void OH_Pasteboard_Destroy(OH_Pasteboard* pasteboard)",
                 "OH_Pasteboard* OH_Pasteboard_Create()",
                 "int OH_Pasteboard_Subscribe(OH_Pasteboard* pasteboard, int type, const OH_PasteboardObserver* observer)",
-                "int OH_PasteboardObserver_Destroy(OH_PasteboardObserver* observer)",
                 "int OH_PasteboardObserver_Destroy(OH_PasteboardObserver* observer)",
                 "int OH_PasteboardObserver_SetData(OH_PasteboardObserver* observer, void* context, const Pasteboard_Notify callback, const Pasteboard_Finalize finalize)",
                 "int OH_Pasteboard_Unsubscribe(OH_Pasteboard* pasteboard, int type, const OH_PasteboardObserver* observer)",
@@ -426,10 +464,10 @@
                 "Image_ErrorCode OH_PixelmapImageInfo_GetPixelFormat(OH_Pixelmap_ImageInfo *info, int32_t *pixelFormat)",
                 "Image_ErrorCode OH_PixelmapNative_GetNativeBuffer(OH_PixelmapNative *pixelmap, OH_NativeBuffer **nativeBuffer)",
                 "Image_ErrorCode OH_PixelmapImageInfo_GetHeight(OH_Pixelmap_ImageInfo *info, uint32_t *height)",
-                "Image_ErrorCode OH_PixelmapInitializationOptions_SetPixelFormat(OH_Pixelmap_InitializationOptions *options, int32_t pixelFormat)",
-                "Image_ErrorCode OH_PixelmapNative_SetMemoryName(OH_PixelmapNative *pixelmap, char *name, size_t *size)"
+                "Image_ErrorCode OH_PixelmapInitializationOptions_SetPixelFormat(OH_Pixelmap_InitializationOptions *options, int32_t pixelFormat)"
             ],
             "13": [
+                "Image_ErrorCode OH_PixelmapNative_SetMemoryName(OH_PixelmapNative *pixelmap, char *name, size_t *size)",
                 "Image_ErrorCode OH_PixelmapNative_SetColorSpaceNative(OH_PixelmapNative *pixelmap, OH_NativeColorSpaceManager *colorSpaceNative)"
             ]
         },
@@ -437,7 +475,11 @@
     },
     "native_image": {
         "apiList": {
-            "12": [
+            "8": [
+                "void OH_NativeWindow_DestroyNativeWindowBuffer(OHNativeWindowBuffer* buffer)",
+                "BufferHandle *OH_NativeWindow_GetBufferHandleFromNative(OHNativeWindowBuffer *buffer)"
+            ],
+            "9": [
                 "OH_NativeImage* OH_NativeImage_Create(uint32_t textureId, uint32_t textureTarget)",
                 "OHNativeWindow* OH_NativeImage_AcquireNativeWindow(OH_NativeImage* image)",
                 "int32_t OH_NativeImage_AttachContext(OH_NativeImage* image, uint32_t textureId)",
@@ -445,22 +487,26 @@
                 "int32_t OH_NativeImage_UpdateSurfaceImage(OH_NativeImage* image)",
                 "int64_t OH_NativeImage_GetTimestamp(OH_NativeImage* image)",
                 "int32_t OH_NativeImage_GetTransformMatrix(OH_NativeImage* image, float matrix[16])",
+                "void OH_NativeImage_Destroy(OH_NativeImage** image)",
+                "int32_t OH_NativeBuffer_Unreference(OH_NativeBuffer *buffer)"
+            ],
+            "11": [
                 "int32_t OH_NativeImage_GetSurfaceId(OH_NativeImage* image, uint64_t* surfaceId)",
                 "int32_t OH_NativeImage_SetOnFrameAvailableListener(OH_NativeImage* image, OH_OnFrameAvailableListener listener)",
                 "int32_t OH_NativeImage_UnsetOnFrameAvailableListener(OH_NativeImage* image)",
-                "void OH_NativeImage_Destroy(OH_NativeImage** image)",
+                "OHNativeWindowBuffer* OH_NativeWindow_CreateNativeWindowBufferFromNativeBuffer(OH_NativeBuffer* nativeBuffer)"
+            ],
+            "12": [
                 "OH_NativeImage* OH_ConsumerSurface_Create(void)",
                 "int32_t OH_NativeImage_AcquireNativeWindowBuffer(OH_NativeImage* image, OHNativeWindowBuffer** nativeWindowBuffer, int* fenceFd)",
                 "int32_t OH_NativeBuffer_FromNativeWindowBuffer(OHNativeWindowBuffer *nativeWindowBuffer, OH_NativeBuffer **buffer)",
                 "int32_t OH_NativeBuffer_MapPlanes(OH_NativeBuffer *buffer, void **virAddr, OH_NativeBuffer_Planes *outPlanes)",
-                "int32_t OH_NativeBuffer_Unreference(OH_NativeBuffer *buffer)",
-                "OHNativeWindowBuffer* OH_NativeWindow_CreateNativeWindowBufferFromNativeBuffer(OH_NativeBuffer* nativeBuffer)",
-                "void OH_NativeWindow_DestroyNativeWindowBuffer(OHNativeWindowBuffer* buffer)",
                 "int32_t OH_NativeImage_ReleaseNativeWindowBuffer(OH_NativeImage* image, OHNativeWindowBuffer* nativeWindowBuffer, int fenceFd)",
-                "BufferHandle *OH_NativeWindow_GetBufferHandleFromNative(OHNativeWindowBuffer *buffer)",
-                "int32_t OH_ConsumerSurface_SetDefaultUsage(OH_NativeImage* image, uint64_t usage)",
                 "int32_t OH_NativeWindow_WriteToParcel(OHNativeWindow *window, OHIPCParcel *parcel)",
                 "int32_t OH_NativeWindow_ReadFromParcel(OHIPCParcel *parcel, OHNativeWindow **window)"
+            ],
+            "13": [
+                "int32_t OH_ConsumerSurface_SetDefaultUsage(OH_NativeImage* image, uint64_t usage)"
             ]
         },
         "includes": [
@@ -470,39 +516,30 @@
             "native_image/graphic_error_code.h"
         ]
     },
-    "native_buffer": {
-        "apiList": {
-            "12": [
-                "int32_t OH_NativeBuffer_Reference(OH_NativeBuffer *buffer)",
-                "int32_t OH_NativeBuffer_Unreference(OH_NativeBuffer *buffer)",
-                "int32_t OH_NativeBuffer_FromNativeWindowBuffer(OHNativeWindowBuffer *nativeWindowBuffer, OH_NativeBuffer **buffer)",
-                "OH_NativeBuffer* OH_NativeBuffer_Alloc(const OH_NativeBuffer_Config* config)",
-                "void OH_NativeBuffer_GetConfig(OH_NativeBuffer *buffer, OH_NativeBuffer_Config* config)",
-                "int32_t OH_NativeBuffer_Map(OH_NativeBuffer *buffer, void **virAddr)",
-                "int32_t OH_NativeBuffer_Unmap(OH_NativeBuffer *buffer)",
-                "uint32_t OH_NativeBuffer_GetSeqNum(OH_NativeBuffer *buffer)"
-            ]
-        },
-        "includes": []
-    },
     "native_window": {
         "apiList": {
-            "12": [
+            "8": [
                 "BufferHandle *OH_NativeWindow_GetBufferHandleFromNative(OHNativeWindowBuffer *buffer)",
-                "int32_t OH_NativeImage_AcquireNativeWindowBuffer(OH_NativeImage* image, OHNativeWindowBuffer** nativeWindowBuffer, int* fenceFd)",
-                "int32_t OH_NativeImage_ReleaseNativeWindowBuffer(OH_NativeImage* image, OHNativeWindowBuffer* nativeWindowBuffer, int fenceFd)",
-                "OH_NativeImage* OH_NativeImage_Create(uint32_t textureId, uint32_t textureTarget)",
-                "void OH_NativeImage_Destroy(OH_NativeImage** image)",
-                "int32_t OH_NativeImage_SetOnFrameAvailableListener(OH_NativeImage* image, OH_OnFrameAvailableListener listener)",
                 "int32_t OH_NativeWindow_NativeWindowHandleOpt(OHNativeWindow *window, int code, ...)",
                 "int32_t OH_NativeWindow_NativeWindowRequestBuffer(OHNativeWindow *window, OHNativeWindowBuffer **buffer, int *fenceFd)",
                 "int32_t OH_NativeWindow_NativeWindowFlushBuffer(OHNativeWindow *window, OHNativeWindowBuffer *buffer, int fenceFd, Region region)",
                 "void OH_NativeWindow_DestroyNativeWindow(OHNativeWindow* window)",
                 "OHNativeWindow* OH_NativeWindow_CreateNativeWindow(void* pSurface)",
-                "int32_t OH_NativeWindow_GetSurfaceId(OHNativeWindow *window, uint64_t *surfaceId)",
                 "int32_t OH_NativeWindow_NativeObjectUnreference(void *obj)",
                 "int32_t OH_NativeWindow_NativeObjectReference(void *obj)",
                 "int32_t OH_NativeWindow_NativeWindowAbortBuffer(OHNativeWindow *window, OHNativeWindowBuffer *buffer)"
+            ],
+            "9": [
+                "OH_NativeImage* OH_NativeImage_Create(uint32_t textureId, uint32_t textureTarget)",
+                "void OH_NativeImage_Destroy(OH_NativeImage** image)"
+            ],
+            "11": [
+                "int32_t OH_NativeImage_SetOnFrameAvailableListener(OH_NativeImage* image, OH_OnFrameAvailableListener listener)"
+            ],
+            "12": [
+                "int32_t OH_NativeImage_AcquireNativeWindowBuffer(OH_NativeImage* image, OHNativeWindowBuffer** nativeWindowBuffer, int* fenceFd)",
+                "int32_t OH_NativeImage_ReleaseNativeWindowBuffer(OH_NativeImage* image, OHNativeWindowBuffer* nativeWindowBuffer, int fenceFd)",
+                "int32_t OH_NativeWindow_GetSurfaceId(OHNativeWindow *window, uint64_t *surfaceId)"
             ]
         },
         "includes": [
@@ -513,11 +550,15 @@
     },
     "native_vsync": {
         "apiList": {
-            "10": [
+            "9": [
                 "void OH_NativeVSync_Destroy(OH_NativeVSync* nativeVsync)",
                 "OH_NativeVSync* OH_NativeVSync_Create(const char* name, unsigned int length)",
-                "int OH_NativeVSync_RequestFrame(OH_NativeVSync* nativeVsync, OH_NativeVSync_FrameCallback callback, void* data)",
-                "int OH_NativeVSync_GetPeriod(OH_NativeVSync* nativeVsync, long long* period)",
+                "int OH_NativeVSync_RequestFrame(OH_NativeVSync* nativeVsync, OH_NativeVSync_FrameCallback callback, void* data)"
+            ],
+            "10": [
+                "int OH_NativeVSync_GetPeriod(OH_NativeVSync* nativeVsync, long long* period)"
+            ],
+            "14": [
                 "int OH_NativeVSync_DVSyncSwitch(OH_NativeVSync* nativeVsync, bool enable)"
             ],
             "20": [
@@ -531,14 +572,7 @@
     },
     "ffrt": {
         "apiList": {
-            "14": [
-                "FFRT_C_API ffrt_loop_t ffrt_loop_create(ffrt_queue_t queue)",
-                "FFRT_C_API int ffrt_loop_destroy(ffrt_loop_t loop)",
-                "FFRT_C_API int ffrt_loop_run(ffrt_loop_t loop)",
-                "FFRT_C_API void ffrt_loop_stop(ffrt_loop_t loop)",
-                "FFRT_C_API int ffrt_loop_epoll_ctl(ffrt_loop_t loop, int op, int fd, uint32_t events, void *data, ffrt_poller_cb cb)",
-                "FFRT_C_API ffrt_timer_t ffrt_loop_timer_start(ffrt_loop_t loop, uint64_t timeout, void* data, ffrt_timer_cb cb, bool repeat)",
-                "FFRT_C_API int ffrt_loop_timer_stop(ffrt_loop_t loop, ffrt_timer_t handle)",
+            "10": [
                 "FFRT_C_API int ffrt_queue_attr_init(ffrt_queue_attr_t* attr)",
                 "FFRT_C_API void ffrt_queue_attr_destroy(ffrt_queue_attr_t* attr)",
                 "FFRT_C_API void ffrt_queue_attr_set_qos(ffrt_queue_attr_t* attr, ffrt_qos_t qos)",
@@ -547,14 +581,23 @@
                 "FFRT_C_API uint64_t ffrt_queue_attr_get_timeout(const ffrt_queue_attr_t* attr)",
                 "FFRT_C_API void ffrt_queue_attr_set_callback(ffrt_queue_attr_t* attr, ffrt_function_header_t* f)",
                 "FFRT_C_API ffrt_function_header_t* ffrt_queue_attr_get_callback(const ffrt_queue_attr_t* attr)",
-                "FFRT_C_API void ffrt_queue_attr_set_max_concurrency(ffrt_queue_attr_t* attr, const int max_concurrency)",
-                "FFRT_C_API int ffrt_queue_attr_get_max_concurrency(const ffrt_queue_attr_t* attr)",
                 "FFRT_C_API ffrt_queue_t ffrt_queue_create(ffrt_queue_type_t type, const char* name, const ffrt_queue_attr_t* attr)",
                 "FFRT_C_API void ffrt_queue_destroy(ffrt_queue_t queue)",
                 "FFRT_C_API void ffrt_queue_submit(ffrt_queue_t queue, ffrt_function_header_t* f, const ffrt_task_attr_t* attr)",
                 "FFRT_C_API ffrt_task_handle_t ffrt_queue_submit_h(ffrt_queue_t queue, ffrt_function_header_t* f, const ffrt_task_attr_t* attr)",
                 "FFRT_C_API void ffrt_queue_wait(ffrt_task_handle_t handle)",
-                "FFRT_C_API int ffrt_queue_cancel(ffrt_task_handle_t handle)",
+                "FFRT_C_API int ffrt_queue_cancel(ffrt_task_handle_t handle)"
+            ],
+            "12": [
+                "FFRT_C_API ffrt_loop_t ffrt_loop_create(ffrt_queue_t queue)",
+                "FFRT_C_API int ffrt_loop_destroy(ffrt_loop_t loop)",
+                "FFRT_C_API int ffrt_loop_run(ffrt_loop_t loop)",
+                "FFRT_C_API void ffrt_loop_stop(ffrt_loop_t loop)",
+                "FFRT_C_API int ffrt_loop_epoll_ctl(ffrt_loop_t loop, int op, int fd, uint32_t events, void *data, ffrt_poller_cb cb)",
+                "FFRT_C_API ffrt_timer_t ffrt_loop_timer_start(ffrt_loop_t loop, uint64_t timeout, void* data, ffrt_timer_cb cb, bool repeat)",
+                "FFRT_C_API int ffrt_loop_timer_stop(ffrt_loop_t loop, ffrt_timer_t handle)",
+                "FFRT_C_API void ffrt_queue_attr_set_max_concurrency(ffrt_queue_attr_t* attr, const int max_concurrency)",
+                "FFRT_C_API int ffrt_queue_attr_get_max_concurrency(const ffrt_queue_attr_t* attr)",
                 "FFRT_C_API ffrt_queue_t ffrt_get_main_queue()",
                 "FFRT_C_API ffrt_queue_t ffrt_get_current_queue()"
             ]
@@ -563,8 +606,10 @@
     },
     "net_ssl": {
         "apiList": {
-            "14": [
-                "uint32_t OH_NetStack_CertVerification(const struct NetStack_CertBlob *cert, const struct NetStack_CertBlob *caCert)",
+            "11": [
+                "uint32_t OH_NetStack_CertVerification(const struct NetStack_CertBlob *cert, const struct NetStack_CertBlob *caCert)"
+            ],
+            "12": [
                 "int32_t OH_NetStack_GetPinSetForHostName(const char *hostname, NetStack_CertificatePinning *pin)",
                 "int32_t OH_NetStack_GetCertificatesForHostName(const char *hostname, NetStack_Certificates *certs)",
                 "void OH_Netstack_DestroyCertificatesContent(NetStack_Certificates *certs)"
@@ -579,20 +624,20 @@
         },
         "includes": []
     },
-
-    "ohfileuri":{
+    "ohfileuri": {
         "apiList": {
-            "14": [
-                "FileManagement_ErrCode OH_FileUri_GetPathFromUri(const char *uri, unsigned int length, char **result)",
+            "12": [
+                "FileManagement_ErrCode OH_FileUri_GetPathFromUri(const char *uri, unsigned int length, char **result)"
+            ],
+            "13": [
                 "FileManagement_ErrCode OH_FileUri_GetFileName(const char *uri, unsigned int length, char **result)"
             ]
         },
         "includes": []
     },
-
-    "native_rdb":{
+    "native_rdb": {
         "apiList": {
-            "14": [
+            "10": [
                 "OH_Cursor *OH_Rdb_Query(OH_Rdb_Store *store, OH_Predicates *predicates, const char *const *columnNames, int length)",
                 "int OH_Rdb_SetVersion(OH_Rdb_Store *store, int version)",
                 "OH_Rdb_Store *OH_Rdb_GetOrOpen(const OH_Rdb_Config *config, int *errCode)",
@@ -609,14 +654,15 @@
         },
         "includes": []
     },
-
-    "ability_runtime":{
+    "ability_runtime": {
+        "unsupportedReturns": {
+            "AbilityRuntime_ErrorCode": "ABILITY_RUNTIME_ERROR_CODE_NOT_SUPPORTED"
+        },
         "apiList": {
-            "14": [
+            "13": [
                 "AbilityRuntime_ErrorCode OH_AbilityRuntime_ApplicationContextGetCacheDir(char* buffer, int32_t bufferSize, int32_t* writeLength)",
                 "AbilityRuntime_ErrorCode OH_AbilityRuntime_ApplicationContextGetBundleName(char* buffer, int32_t bufferSize, int32_t* writeLength)",
                 "AbilityRuntime_ErrorCode OH_AbilityRuntime_ApplicationContextGetAreaMode(AbilityRuntime_AreaMode* areaMode)"
-
             ],
             "23": [
                 "AbilityRuntime_ErrorCode OH_AbilityRuntime_ApplicationContextNotifyPageChanged(const char* targetPageName, int32_t targetPageNameLength, int32_t windowId)"
@@ -627,10 +673,9 @@
             "AbilityKit/ability_runtime/ability_runtime_common.h"
         ]
     },
-
-    "ability_access":{
+    "ability_access": {
         "apiList": {
-            "14": [
+            "12": [
                 "bool OH_AT_CheckSelfPermission(const char *permission)"
             ]
         },
@@ -715,11 +760,12 @@
         },
         "includes": []
     },
-    "oh_media_codec_decoder":{
+    "oh_media_codec_decoder": {
         "apiList": {
-            "14": [
-                "OH_AVCapability *OH_AVCodec_GetCapability(const char *mime, bool isEncoder)",
-                "const char *OH_AVCapability_GetName(OH_AVCapability *capability)",
+            "8": [
+                "int32_t OH_NativeWindow_NativeWindowHandleOpt(OHNativeWindow *window, int code, ...);"
+            ],
+            "9": [
                 "struct OH_AVCodec *OH_VideoDecoder_CreateByMime(const char *mime)",
                 "struct OH_AVCodec *OH_VideoDecoder_CreateByName(const char *name)",
                 "OH_AVErrCode OH_VideoDecoder_Destroy(struct OH_AVCodec *codec)",
@@ -730,23 +776,33 @@
                 "OH_AVErrCode OH_VideoDecoder_Flush(struct OH_AVCodec *codec)",
                 "OH_AVErrCode OH_VideoDecoder_Reset(struct OH_AVCodec *codec)",
                 "OH_AVErrCode OH_VideoDecoder_SetSurface(OH_AVCodec *codec, OHNativeWindow *window)",
-                "OH_AVErrCode OH_VideoDecoder_PushInputBuffer(struct OH_AVCodec *codec, uint32_t index)",
                 "OH_AVFormat *OH_VideoDecoder_GetOutputDescription(struct OH_AVCodec *codec)",
-                "OH_AVErrCode OH_VideoDecoder_FreeOutputBuffer(struct OH_AVCodec *codec, uint32_t index)",
-                "OH_AVErrCode OH_VideoDecoder_RenderOutputBuffer(struct OH_AVCodec *codec, uint32_t index)",
                 "OH_AVErrCode OH_VideoDecoder_SetParameter(struct OH_AVCodec *codec, struct OH_AVFormat *format)",
-                "OH_AVErrCode OH_VideoDecoder_RegisterCallback(struct OH_AVCodec *codec, struct OH_AVCodecCallback callback, void *userData)",
-                "OH_AVErrCode OH_VideoDecoder_SetDecryptionConfig(OH_AVCodec *codec, MediaKeySession *mediaKeySession, bool secureVideoPath)",
-                "OH_AVCapability *OH_AVCodec_GetCapabilityByCategory(const char *mime, bool isEncoder, OH_AVCodecCategory category)",
-                "bool OH_AVCapability_IsVideoSizeSupported(OH_AVCapability *capability, int32_t width, int32_t height)",
                 "struct OH_AVFormat *OH_AVFormat_Create(void)",
                 "bool OH_AVFormat_SetIntValue(struct OH_AVFormat *format, const char *key, int32_t value)",
                 "bool OH_AVFormat_GetIntValue(struct OH_AVFormat *format, const char *key, int32_t *out)",
                 "void OH_AVFormat_Destroy(struct OH_AVFormat *format)",
-                "int32_t OH_NativeWindow_NativeWindowHandleOpt(OHNativeWindow *window, int code, ...);",
+                "const char *OH_MD_KEY_WIDTH()",
+                "const char *OH_MD_KEY_HEIGHT()"
+            ],
+            "10": [
+                "OH_AVCapability *OH_AVCodec_GetCapability(const char *mime, bool isEncoder)",
+                "const char *OH_AVCapability_GetName(OH_AVCapability *capability)",
+                "OH_AVCapability *OH_AVCodec_GetCapabilityByCategory(const char *mime, bool isEncoder, OH_AVCodecCategory category)",
+                "bool OH_AVCapability_IsVideoSizeSupported(OH_AVCapability *capability, int32_t width, int32_t height)"
+            ],
+            "11": [
+                "OH_AVErrCode OH_VideoDecoder_PushInputBuffer(struct OH_AVCodec *codec, uint32_t index)",
+                "OH_AVErrCode OH_VideoDecoder_FreeOutputBuffer(struct OH_AVCodec *codec, uint32_t index)",
+                "OH_AVErrCode OH_VideoDecoder_RenderOutputBuffer(struct OH_AVCodec *codec, uint32_t index)",
+                "OH_AVErrCode OH_VideoDecoder_RegisterCallback(struct OH_AVCodec *codec, struct OH_AVCodecCallback callback, void *userData)",
+                "OH_AVErrCode OH_VideoDecoder_SetDecryptionConfig(OH_AVCodec *codec, MediaKeySession *mediaKeySession, bool secureVideoPath)",
                 "OH_AVErrCode OH_AVBuffer_SetBufferAttr(OH_AVBuffer *buffer, const OH_AVCodecBufferAttr *attr)",
                 "uint8_t *OH_AVBuffer_GetAddr(OH_AVBuffer *buffer)",
                 "int32_t OH_AVBuffer_GetCapacity(OH_AVBuffer *buffer)",
+                "OH_AVErrCode OH_AVBuffer_GetBufferAttr(OH_AVBuffer *buffer, OH_AVCodecBufferAttr *attr)"
+            ],
+            "12": [
                 "OH_AVErrCode OH_AVCencInfo_SetAlgorithm(OH_AVCencInfo *cencInfo, enum DrmCencAlgorithm algo)",
                 "OH_AVErrCode OH_AVCencInfo_SetKeyIdAndIv(OH_AVCencInfo *cencInfo, uint8_t *keyId, uint32_t keyIdLen, uint8_t *iv, uint32_t ivLen)",
                 "OH_AVErrCode OH_AVCencInfo_SetSubsampleInfo(OH_AVCencInfo *cencInfo, uint32_t encryptedBlockCount, uint32_t skippedBlockCount, uint32_t firstEncryptedOffset, uint32_t subsampleCount, DrmSubsample *subsamples)",
@@ -754,19 +810,38 @@
                 "OH_AVErrCode OH_AVCencInfo_SetAVBuffer(OH_AVCencInfo *cencInfo, OH_AVBuffer *buffer)",
                 "OH_AVCencInfo *OH_AVCencInfo_Create()",
                 "OH_AVErrCode OH_AVCencInfo_Destroy(OH_AVCencInfo *cencInfo)",
-                "OH_AVErrCode OH_AVBuffer_GetBufferAttr(OH_AVBuffer *buffer, OH_AVCodecBufferAttr *attr)",
-                "const char *OH_MD_KEY_WIDTH()",
-                "const char *OH_MD_KEY_HEIGHT()",
                 "const char *OH_MD_KEY_VIDEO_PIC_WIDTH()",
                 "const char *OH_MD_KEY_VIDEO_PIC_HEIGHT()"
             ]
         },
-        "includes": [
-        ]
+        "includes": []
     },
-    "oh_audio_codec_decoder":{
+    "oh_audio_codec_decoder": {
         "apiList": {
-            "14": [
+            "9": [
+                "struct OH_AVFormat *OH_AVFormat_Create(void)",
+                "bool OH_AVFormat_SetIntValue(struct OH_AVFormat *format, const char *key, int32_t value)",
+                "bool OH_AVFormat_GetIntValue(struct OH_AVFormat *format, const char *key, int32_t *out)",
+                "void OH_AVFormat_Destroy(struct OH_AVFormat *format)",
+                "bool OH_AVFormat_GetBuffer(struct OH_AVFormat *format, const char *key, uint8_t **addr, size_t *size)",
+                "bool OH_AVFormat_GetLongValue(struct OH_AVFormat *format, const char *key, int64_t *out)",
+                "const char *OH_MD_KEY_AUDIO_SAMPLE_FORMAT()",
+                "const char *OH_MD_KEY_AUD_CHANNEL_COUNT()",
+                "const char *OH_MD_KEY_MAX_INPUT_SIZE()",
+                "const char *OH_MD_KEY_AUD_SAMPLE_RATE()",
+                "const char *OH_AVCODEC_MIMETYPE_AUDIO_AAC()",
+                "const char *OH_MD_KEY_BITRATE()"
+            ],
+            "10": [
+                "const char *OH_MD_KEY_CODEC_CONFIG()",
+                "const char *OH_MD_KEY_IDENTIFICATION_HEADER()",
+                "const char *OH_MD_KEY_SETUP_HEADER()",
+                "const char *OH_AVCODEC_MIMETYPE_AUDIO_VORBIS()",
+                "const char *OH_AVCODEC_MIMETYPE_AUDIO_FLAC()",
+                "const char *OH_AVCODEC_MIMETYPE_AUDIO_MPEG()",
+                "const char *OH_MD_KEY_AAC_IS_ADTS()"
+            ],
+            "11": [
                 "struct OH_AVCodec *OH_AudioCodec_CreateByMime(const char *mime, bool isEncoder)",
                 "struct OH_AVCodec *OH_AudioCodec_CreateByName(const char *name)",
                 "OH_AVErrCode OH_AudioCodec_Destroy(struct OH_AVCodec *codec)",
@@ -780,11 +855,16 @@
                 "OH_AVErrCode OH_AudioCodec_FreeOutputBuffer(struct OH_AVCodec *codec, uint32_t index)",
                 "OH_AVErrCode OH_AudioCodec_SetParameter(struct OH_AVCodec *codec, const OH_AVFormat *format)",
                 "OH_AVErrCode OH_AudioCodec_RegisterCallback(OH_AVCodec *codec, OH_AVCodecCallback callback, void *userData)",
+                "OH_AVErrCode OH_AVBuffer_GetBufferAttr(OH_AVBuffer *buffer, OH_AVCodecBufferAttr *attr)",
+                "uint8_t *OH_AVBuffer_GetAddr(OH_AVBuffer *buffer)",
+                "OH_AVErrCode OH_AVBuffer_SetBufferAttr(OH_AVBuffer *buffer, const OH_AVCodecBufferAttr *attr)",
+                "OH_AVErrCode OH_AudioCodec_Prepare(struct OH_AVCodec *codec)",
+                "const char *OH_AVCODEC_MIMETYPE_AUDIO_G711MU()",
+                "const char *OH_AVCODEC_MIMETYPE_AUDIO_AMR_WB()",
+                "const char *OH_AVCODEC_MIMETYPE_AUDIO_AMR_NB()"
+            ],
+            "12": [
                 "OH_AVErrCode OH_AudioCodec_SetDecryptionConfig(OH_AVCodec *codec, MediaKeySession *mediaKeySession, bool secureAudio)",
-                "struct OH_AVFormat *OH_AVFormat_Create(void)",
-                "bool OH_AVFormat_SetIntValue(struct OH_AVFormat *format, const char *key, int32_t value)",
-                "bool OH_AVFormat_GetIntValue(struct OH_AVFormat *format, const char *key, int32_t *out)",
-                "void OH_AVFormat_Destroy(struct OH_AVFormat *format)",
                 "OH_AVErrCode OH_AVCencInfo_SetAlgorithm(OH_AVCencInfo *cencInfo, enum DrmCencAlgorithm algo)",
                 "OH_AVErrCode OH_AVCencInfo_SetKeyIdAndIv(OH_AVCencInfo *cencInfo, uint8_t *keyId, uint32_t keyIdLen, uint8_t *iv, uint32_t ivLen)",
                 "OH_AVErrCode OH_AVCencInfo_SetSubsampleInfo(OH_AVCencInfo *cencInfo, uint32_t encryptedBlockCount, uint32_t skippedBlockCount, uint32_t firstEncryptedOffset, uint32_t subsampleCount, DrmSubsample *subsamples)",
@@ -792,36 +872,14 @@
                 "OH_AVErrCode OH_AVCencInfo_SetAVBuffer(OH_AVCencInfo *cencInfo, OH_AVBuffer *buffer)",
                 "OH_AVCencInfo *OH_AVCencInfo_Create()",
                 "OH_AVErrCode OH_AVCencInfo_Destroy(OH_AVCencInfo *cencInfo)",
-                "OH_AVErrCode OH_AVBuffer_GetBufferAttr(OH_AVBuffer *buffer, OH_AVCodecBufferAttr *attr)",
-                "uint8_t *OH_AVBuffer_GetAddr(OH_AVBuffer *buffer)",
-                "OH_AVErrCode OH_AVBuffer_SetBufferAttr(OH_AVBuffer *buffer, const OH_AVCodecBufferAttr *attr)",
-                "bool OH_AVFormat_GetBuffer(struct OH_AVFormat *format, const char *key, uint8_t **addr, size_t *size)",
-                "OH_AVErrCode OH_AudioCodec_Prepare(struct OH_AVCodec *codec)",
-                "bool OH_AVFormat_GetLongValue(struct OH_AVFormat *format, const char *key, int64_t *out)",
-                "const char *OH_MD_KEY_CODEC_CONFIG()",
-                "const char *OH_AVCODEC_MIMETYPE_AUDIO_G711MU()",
-                "const char *OH_MD_KEY_AUDIO_SAMPLE_FORMAT()",
-                "const char *OH_AVCODEC_MIMETYPE_AUDIO_AMR_WB()",
-                "const char *OH_MD_KEY_IDENTIFICATION_HEADER()",
-                "const char *OH_MD_KEY_SETUP_HEADER()",
-                "const char *OH_MD_KEY_AUD_CHANNEL_COUNT()",
-                "const char *OH_MD_KEY_MAX_INPUT_SIZE()",
-                "const char *OH_AVCODEC_MIMETYPE_AUDIO_AMR_NB()",
-                "const char *OH_AVCODEC_MIMETYPE_AUDIO_APE()",
-                "const char *OH_AVCODEC_MIMETYPE_AUDIO_VORBIS()",
-                "const char *OH_AVCODEC_MIMETYPE_AUDIO_FLAC()",
-                "const char *OH_MD_KEY_AUD_SAMPLE_RATE()",
-                "const char *OH_AVCODEC_MIMETYPE_AUDIO_AAC()",
-                "const char *OH_AVCODEC_MIMETYPE_AUDIO_MPEG()",
-                "const char *OH_MD_KEY_BITRATE()",
-                "const char *OH_MD_KEY_AAC_IS_ADTS()"
+                "const char *OH_AVCODEC_MIMETYPE_AUDIO_APE()"
             ]
         },
         "includes": []
     },
-    "ohpreferences":{
+    "ohpreferences": {
         "apiList": {
-            "14": [
+            "13": [
                 "OH_Preferences *OH_Preferences_Open(OH_PreferencesOption *option, int *errCode)",
                 "const OH_PreferencesValue *OH_PreferencesPair_GetPreferencesValue(const OH_PreferencesPair *pairs, uint32_t index)",
                 "Preference_ValueType OH_PreferencesValue_GetValueType(const OH_PreferencesValue *object)",
@@ -846,17 +904,17 @@
         },
         "includes": []
     },
-    "bundle_ndk":{
+    "bundle_ndk": {
         "apiList": {
-            "14": [
-                "char* OH_NativeBundle_GetCompatibleDeviceType()"
+            "13": [
+                "OH_NativeBundle_ElementName OH_NativeBundle_GetMainElementName()"
             ]
         },
         "includes": []
     },
-    "deviceinfo_ndk":{
+    "deviceinfo_ndk": {
         "apiList": {
-            "14": [
+            "10": [
                 "const char *OH_GetBrand()",
                 "const char *OH_GetProductModel(void)",
                 "const char *OH_GetDistributionOSName(void)",
@@ -865,9 +923,9 @@
         },
         "includes": []
     },
-    "ohsensor":{
+    "ohsensor": {
         "apiList": {
-            "14": [
+            "11": [
                 "Sensor_Result OH_Sensor_GetInfos(Sensor_Info **infos, uint32_t *count)",
                 "Sensor_Result OH_Sensor_Subscribe(const Sensor_SubscriptionId *id, const Sensor_SubscriptionAttribute *attribute, const Sensor_Subscriber *subscriber)",
                 "Sensor_Result OH_Sensor_Unsubscribe(const Sensor_SubscriptionId *id, const Sensor_Subscriber *subscriber)",
@@ -902,9 +960,9 @@
         },
         "includes": []
     },
-    "ohprint":{
+    "ohprint": {
         "apiList": {
-            "14": [
+            "12": [
                 "Print_ErrorCode OH_Print_Init()",
                 "Print_ErrorCode OH_Print_Release()",
                 "Print_ErrorCode OH_Print_StartPrinterDiscovery(Print_PrinterDiscoveryCallback callback)",
@@ -922,15 +980,17 @@
                 "void OH_Print_ReleasePrinterProperties(Print_PropertyList *propertyList)",
                 "Print_ErrorCode OH_Print_UpdatePrinterProperties(const char *printerId, const Print_PropertyList *propertyList)",
                 "Print_ErrorCode OH_Print_RestorePrinterProperties(const char *printerId, const Print_StringList *propertyKeyList)",
-                "Print_ErrorCode OH_Print_StartPrintByNative(const char *printJobName, Print_PrintDocCallback printDocCallback, void *context)",
                 "long OH_CommonEvent_GetLongFromParameters(const CommonEvent_Parameters* para, const char* key, const long defaultValue)"
+            ],
+            "13": [
+                "Print_ErrorCode OH_Print_StartPrintByNative(const char *printJobName, Print_PrintDocCallback printDocCallback, void *context)"
             ]
         },
         "includes": []
     },
-    "net_proxy":{
+    "net_proxy": {
         "apiList": {
-            "14": [
+            "13": [
                 "Telephony_RadioResult OH_Telephony_GetNetworkState(Telephony_NetworkState *state)",
                 "Telephony_RadioResult OH_Telephony_GetNetworkStateForSlot(int32_t slotId, Telephony_NetworkState *state)",
                 "int32_t OH_Telephony_GetDefaultCellularDataSlotId(void)"
@@ -938,9 +998,9 @@
         },
         "includes": []
     },
-    "net_connect":{
+    "net_connect": {
         "apiList": {
-            "14": [
+            "11": [
                 "int32_t OH_NetConn_HasDefaultNet(int32_t *hasDefaultNet)",
                 "int32_t OH_NetConn_GetNetCapabilities(NetConn_NetHandle *netHandle, NetConn_NetCapabilities *netCapabilities)",
                 "int32_t OH_NetConn_GetDefaultNet(NetConn_NetHandle *netHandle)",
@@ -951,7 +1011,9 @@
                 "int32_t OH_NetConn_FreeDnsResult(struct addrinfo *res)",
                 "int32_t OH_NetConn_GetAllNets(NetConn_NetHandleList *netHandleList)",
                 "int32_t OHOS_NetConn_RegisterDnsResolver(OH_NetConn_CustomDnsResolver resolver)",
-                "int32_t OHOS_NetConn_UnregisterDnsResolver(void)",
+                "int32_t OHOS_NetConn_UnregisterDnsResolver(void)"
+            ],
+            "12": [
                 "int32_t OH_NetConn_BindSocket(int32_t socketFd, NetConn_NetHandle *netHandle)",
                 "int32_t OH_NetConn_SetAppHttpProxy(NetConn_HttpProxy *httpProxy)",
                 "int32_t OH_NetConn_RegisterAppHttpProxyCallback(OH_NetConn_AppHttpProxyChange appHttpProxyChange, uint32_t *callbackId)",
@@ -963,18 +1025,18 @@
         },
         "includes": []
     },
-    "ohbattery_info":{
+    "ohbattery_info": {
         "apiList": {
-            "14": [
+            "13": [
                 "int32_t OH_BatteryInfo_GetCapacity()",
                 "BatteryInfo_BatteryPluggedType OH_BatteryInfo_GetPluggedType()"
             ]
         },
         "includes": []
     },
-    "ohcommonevent":{
+    "ohcommonevent": {
         "apiList": {
-            "14": [
+            "12": [
                 "CommonEvent_SubscribeInfo* OH_CommonEvent_CreateSubscribeInfo(const char* events[], int32_t eventsNum)",
                 "CommonEvent_ErrCode OH_CommonEvent_SetPublisherPermission(CommonEvent_SubscribeInfo* info, const char* permission)",
                 "CommonEvent_ErrCode OH_CommonEvent_SetPublisherBundleName(CommonEvent_SubscribeInfo* info, const char* bundleName)",
@@ -988,6 +1050,19 @@
                 "const char* OH_CommonEvent_GetDataStrFromRcvData(const CommonEvent_RcvData* rcvData)",
                 "const char* OH_CommonEvent_GetBundleNameFromRcvData(const CommonEvent_RcvData* rcvData)",
                 "const CommonEvent_Parameters* OH_CommonEvent_GetParametersFromRcvData(const CommonEvent_RcvData* rcvData)",
+                "bool OH_CommonEvent_HasKeyInParameters(const CommonEvent_Parameters* para, const char* key)",
+                "int OH_CommonEvent_GetIntFromParameters(const CommonEvent_Parameters* para, const char* key, const int defaultValue)",
+                "int32_t OH_CommonEvent_GetIntArrayFromParameters(const CommonEvent_Parameters* para, const char* key, int** array)",
+                "long OH_CommonEvent_GetLongFromParameters(const CommonEvent_Parameters* para, const char* key, const long defaultValue)",
+                "int32_t OH_CommonEvent_GetLongArrayFromParameters(const CommonEvent_Parameters* para, const char* key, long** array)",
+                "bool OH_CommonEvent_GetBoolFromParameters(const CommonEvent_Parameters* para, const char* key, const bool defaultValue)",
+                "int32_t OH_CommonEvent_GetBoolArrayFromParameters(const CommonEvent_Parameters* para, const char* key, bool** array)",
+                "char OH_CommonEvent_GetCharFromParameters(const CommonEvent_Parameters* para, const char* key, const char defaultValue)",
+                "int32_t OH_CommonEvent_GetCharArrayFromParameters(const CommonEvent_Parameters* para, const char* key, char** array)",
+                "double OH_CommonEvent_GetDoubleFromParameters(const CommonEvent_Parameters* para, const char* key, const double defaultValue)",
+                "int32_t OH_CommonEvent_GetDoubleArrayFromParameters(const CommonEvent_Parameters* para, const char* key, double** array)"
+            ],
+            "18": [
                 "CommonEvent_PublishInfo* OH_CommonEvent_CreatePublishInfo(bool ordered)",
                 "void OH_CommonEvent_DestroyPublishInfo(CommonEvent_PublishInfo* info)",
                 "CommonEvent_ErrCode OH_CommonEvent_SetPublishInfoBundleName(CommonEvent_PublishInfo* info, const char* bundleName)",
@@ -997,26 +1072,15 @@
                 "CommonEvent_ErrCode OH_CommonEvent_SetPublishInfoParameters(CommonEvent_PublishInfo* info, CommonEvent_Parameters* param)",
                 "CommonEvent_Parameters* OH_CommonEvent_CreateParameters()",
                 "void OH_CommonEvent_DestroyParameters(CommonEvent_Parameters* param)",
-                "bool OH_CommonEvent_HasKeyInParameters(const CommonEvent_Parameters* para, const char* key)",
-                "int OH_CommonEvent_GetIntFromParameters(const CommonEvent_Parameters* para, const char* key, const int defaultValue)",
                 "CommonEvent_ErrCode OH_CommonEvent_SetIntToParameters(CommonEvent_Parameters* param, const char* key, int value)",
-                "int32_t OH_CommonEvent_GetIntArrayFromParameters(const CommonEvent_Parameters* para, const char* key, int** array)",
                 "CommonEvent_ErrCode OH_CommonEvent_SetIntArrayToParameters(CommonEvent_Parameters* param, const char* key, const int* value, size_t num)",
-                "long OH_CommonEvent_GetLongFromParameters(const CommonEvent_Parameters* para, const char* key, const long defaultValue)",
                 "CommonEvent_ErrCode OH_CommonEvent_SetLongToParameters(CommonEvent_Parameters* param, const char* key, long value)",
-                "int32_t OH_CommonEvent_GetLongArrayFromParameters(const CommonEvent_Parameters* para, const char* key, long** array)",
                 "CommonEvent_ErrCode OH_CommonEvent_SetLongArrayToParameters(CommonEvent_Parameters* param, const char* key, const long* value, size_t num)",
-                "bool OH_CommonEvent_GetBoolFromParameters(const CommonEvent_Parameters* para, const char* key, const bool defaultValue)",
                 "CommonEvent_ErrCode OH_CommonEvent_SetBoolToParameters(CommonEvent_Parameters* param, const char* key, bool value)",
-                "int32_t OH_CommonEvent_GetBoolArrayFromParameters(const CommonEvent_Parameters* para, const char* key, bool** array)",
                 "CommonEvent_ErrCode OH_CommonEvent_SetBoolArrayToParameters(CommonEvent_Parameters* param, const char* key, const bool* value, size_t num)",
-                "char OH_CommonEvent_GetCharFromParameters(const CommonEvent_Parameters* para, const char* key, const char defaultValue)",
                 "CommonEvent_ErrCode OH_CommonEvent_SetCharToParameters(CommonEvent_Parameters* param, const char* key, char value)",
-                "int32_t OH_CommonEvent_GetCharArrayFromParameters(const CommonEvent_Parameters* para, const char* key, char** array)",
                 "CommonEvent_ErrCode OH_CommonEvent_SetCharArrayToParameters(CommonEvent_Parameters* param, const char* key, const char* value, size_t num)",
-                "double OH_CommonEvent_GetDoubleFromParameters(const CommonEvent_Parameters* para, const char* key, const double defaultValue)",
                 "CommonEvent_ErrCode OH_CommonEvent_SetDoubleToParameters(CommonEvent_Parameters* param, const char* key, double value)",
-                "int32_t OH_CommonEvent_GetDoubleArrayFromParameters(const CommonEvent_Parameters* para, const char* key, double** array)",
                 "CommonEvent_ErrCode OH_CommonEvent_SetDoubleArrayToParameters(CommonEvent_Parameters* param, const char* key, const double* value, size_t num)",
                 "CommonEvent_ErrCode OH_CommonEvent_Publish(const char* event)",
                 "CommonEvent_ErrCode OH_CommonEvent_PublishWithInfo(const char* event, const CommonEvent_PublishInfo* info)",
@@ -1033,9 +1097,9 @@
         },
         "includes": []
     },
-    "ohdrm":{
+    "ohdrm": {
         "apiList": {
-            "14": [
+            "11": [
                 "Drm_ErrCode OH_MediaKeySession_GenerateMediaKeyRequest(MediaKeySession *mediaKeySession, DRM_MediaKeyRequestInfo *info, DRM_MediaKeyRequest *mediaKeyRequest)",
                 "Drm_ErrCode OH_MediaKeySession_ProcessMediaKeyResponse(MediaKeySession *mediaKeySession, uint8_t *response, int32_t responseLen, uint8_t *offlineMediaKeyId, int32_t *offlineMediaKeyIdLen)",
                 "Drm_ErrCode OH_MediaKeySession_CheckMediaKeyStatus(MediaKeySession *mediaKeySession, DRM_MediaKeyStatus *mediaKeyStatus)",
@@ -1046,10 +1110,7 @@
                 "Drm_ErrCode OH_MediaKeySession_GetContentProtectionLevel(MediaKeySession *mediaKeySession, DRM_ContentProtectionLevel *contentProtectionLevel)",
                 "Drm_ErrCode OH_MediaKeySession_RequireSecureDecoderModule(MediaKeySession *mediaKeySession, const char *mimeType, bool *status)",
                 "Drm_ErrCode OH_MediaKeySession_SetMediaKeySessionCallback(MediaKeySession *mediaKeySession, MediaKeySession_Callback *callback)",
-                "Drm_ErrCode OH_MediaKeySession_SetCallback(MediaKeySession *mediaKeySession, OH_MediaKeySession_Callback *callback)",
                 "Drm_ErrCode OH_MediaKeySession_Destroy(MediaKeySession *mediaKeySession)",
-                "Drm_ErrCode OH_MediaKeySystem_SetCallback(MediaKeySystem *mediaKeySystem, OH_MediaKeySystem_Callback callback)",
-                "Drm_ErrCode  OH_MediaKeySystem_GetMediaKeySystems(DRM_MediaKeySystemDescription *descs, uint32_t *count)",
                 "bool OH_MediaKeySystem_IsSupported(const char *name)",
                 "bool OH_MediaKeySystem_IsSupported2(const char *name, const char *mimeType)",
                 "bool OH_MediaKeySystem_IsSupported3(const char *name, const char *mimeType, DRM_ContentProtectionLevel contentProtectionLevel)",
@@ -1069,19 +1130,20 @@
                 "Drm_ErrCode OH_MediaKeySystem_ClearOfflineMediaKeys(MediaKeySystem *mediaKeySystem, uint8_t *offlineMediaKeyId, int32_t offlineMediaKeyIdLen)",
                 "Drm_ErrCode OH_MediaKeySystem_GetCertificateStatus(MediaKeySystem *mediaKeySystem, DRM_CertificateStatus *certStatus)",
                 "Drm_ErrCode OH_MediaKeySystem_Destroy(MediaKeySystem *mediaKeySystem)"
+            ],
+            "12": [
+                "Drm_ErrCode OH_MediaKeySession_SetCallback(MediaKeySession *mediaKeySession, OH_MediaKeySession_Callback *callback)",
+                "Drm_ErrCode OH_MediaKeySystem_SetCallback(MediaKeySystem *mediaKeySystem, OH_MediaKeySystem_Callback callback)",
+                "Drm_ErrCode  OH_MediaKeySystem_GetMediaKeySystems(DRM_MediaKeySystemDescription *descs, uint32_t *count)"
             ]
         },
         "includes": []
     },
-    "image_source":{
+    "image_source": {
         "apiList": {
             "12": [
-                "Image_ErrorCode OH_PixelmapNative_AccessPixels(OH_PixelmapNative *pixelmap, void **addr)",
-                "Image_ErrorCode OH_PixelmapNative_UnaccessPixels(OH_PixelmapNative *pixelmap)",
                 "Image_ErrorCode OH_ImageSourceNative_CreateFromUri(char *uri, size_t uriSize, OH_ImageSourceNative **res)",
-                "Image_ErrorCode OH_PixelmapNative_ReadPixels(OH_PixelmapNative *pixelmap, uint8_t *destination, size_t *bufferSize)"
-            ],
-            "14": [
+                "Image_ErrorCode OH_PixelmapNative_ReadPixels(OH_PixelmapNative *pixelmap, uint8_t *destination, size_t *bufferSize)",
                 "Image_ErrorCode OH_DecodingOptions_Release(OH_DecodingOptions *options)",
                 "Image_ErrorCode OH_ImageSourceNative_CreateFromData(uint8_t *data, size_t dataSize, OH_ImageSourceNative **res)",
                 "Image_ErrorCode OH_ImageSourceInfo_Create(OH_ImageSource_Info **info)",
@@ -1096,15 +1158,16 @@
                 "Image_ErrorCode OH_DecodingOptions_SetDesiredSize(OH_DecodingOptions *options, Image_Size *desiredSize)"
             ],
             "15": [
+                "Image_ErrorCode OH_PixelmapNative_AccessPixels(OH_PixelmapNative *pixelmap, void **addr)",
+                "Image_ErrorCode OH_PixelmapNative_UnaccessPixels(OH_PixelmapNative *pixelmap)",
                 "int OH_ImageSourceNative_CreatePixelmapUsingAllocator(void *source, void *options, int allocator, void **pixelmap)"
             ]
         },
-        "includes": [
-        ]
+        "includes": []
     },
     "keystore": {
         "apiList": {
-            "14": [
+            "9": [
                 "struct OH_Huks_Result OH_Huks_GetSdkVersion(struct OH_Huks_Blob *sdkVersion)",
                 "struct OH_Huks_Result OH_Huks_GenerateKeyItem(const struct OH_Huks_Blob *keyAlias, const struct OH_Huks_ParamSet *paramSetIn, struct OH_Huks_ParamSet *paramSetOut)",
                 "struct OH_Huks_Result OH_Huks_ImportKeyItem(const struct OH_Huks_Blob *keyAlias, const struct OH_Huks_ParamSet *paramSet, const struct OH_Huks_Blob *key)",
@@ -1114,7 +1177,6 @@
                 "struct OH_Huks_Result OH_Huks_GetKeyItemParamSet(const struct OH_Huks_Blob *keyAlias, const struct OH_Huks_ParamSet *paramSetIn, struct OH_Huks_ParamSet *paramSetOut)",
                 "struct OH_Huks_Result OH_Huks_IsKeyItemExist(const struct OH_Huks_Blob *keyAlias, const struct OH_Huks_ParamSet *paramSet)",
                 "struct OH_Huks_Result OH_Huks_AttestKeyItem(const struct OH_Huks_Blob *keyAlias, const struct OH_Huks_ParamSet *paramSet, struct OH_Huks_CertChain *certChain)",
-                "struct OH_Huks_Result OH_Huks_AnonAttestKeyItem(const struct OH_Huks_Blob *keyAlias, const struct OH_Huks_ParamSet *paramSet, struct OH_Huks_CertChain *certChain)",
                 "struct OH_Huks_Result OH_Huks_InitSession(const struct OH_Huks_Blob *keyAlias, const struct OH_Huks_ParamSet *paramSet, struct OH_Huks_Blob *handle, struct OH_Huks_Blob *token)",
                 "struct OH_Huks_Result OH_Huks_UpdateSession(const struct OH_Huks_Blob *handle, const struct OH_Huks_ParamSet *paramSet, const struct OH_Huks_Blob *inData, struct OH_Huks_Blob *outData)",
                 "struct OH_Huks_Result OH_Huks_FinishSession(const struct OH_Huks_Blob *handle, const struct OH_Huks_ParamSet *paramSet, const struct OH_Huks_Blob *inData, struct OH_Huks_Blob *outData)",
@@ -1129,13 +1191,16 @@
                 "struct OH_Huks_Result OH_Huks_IsParamSetTagValid(const struct OH_Huks_ParamSet *paramSet)",
                 "struct OH_Huks_Result OH_Huks_IsParamSetValid(const struct OH_Huks_ParamSet *paramSet, uint32_t size)",
                 "struct OH_Huks_Result OH_Huks_CheckParamMatch(const struct OH_Huks_Param *baseParam, const struct OH_Huks_Param *param)"
+            ],
+            "11": [
+                "struct OH_Huks_Result OH_Huks_AnonAttestKeyItem(const struct OH_Huks_Blob *keyAlias, const struct OH_Huks_ParamSet *paramSet, struct OH_Huks_CertChain *certChain)"
             ]
         },
         "includes": []
     },
     "asset": {
         "apiList": {
-            "14": [
+            "11": [
                 "int32_t OH_Asset_Add(const Asset_Attr *attributes, uint32_t attrCnt)",
                 "int32_t OH_Asset_Remove(const Asset_Attr *query, uint32_t queryCnt)",
                 "int32_t OH_Asset_Update(const Asset_Attr *query, uint32_t queryCnt, const Asset_Attr *attributesToUpdate, uint32_t updateCnt)",
@@ -1149,7 +1214,7 @@
         },
         "includes": []
     },
-    "time_service":{
+    "time_service": {
         "apiList": {
             "12": [
                 "TimeService_ErrCode OH_TimeService_GetTimeZone(char *timeZone, uint32_t len)"
@@ -1157,17 +1222,9 @@
         },
         "includes": []
     },
-    "bundle_ndk": {
-        "apiList": {
-            "14": [
-                "OH_NativeBundle_ElementName OH_NativeBundle_GetMainElementName()"
-            ]
-        },
-        "includes": []
-    },
     "ohavsession": {
         "apiList": {
-            "14": [
+            "13": [
                 "AVMetadata_Result OH_AVMetadataBuilder_Create(OH_AVMetadataBuilder** builder)",
                 "AVMetadata_Result OH_AVMetadataBuilder_SetAssetId(OH_AVMetadataBuilder* builder, const char* assetId)",
                 "AVMetadata_Result OH_AVMetadataBuilder_GenerateAVMetadata(OH_AVMetadataBuilder* builder, OH_AVMetadata** avMetadata)",
@@ -1184,10 +1241,11 @@
                 "AVSession_ErrCode OH_AVSession_Deactivate(OH_AVSession* avsession)",
                 "AVSession_ErrCode OH_AVSession_SetAVMetadata(OH_AVSession* avsession, OH_AVMetadata* avmetadata)",
                 "AVSession_ErrCode OH_AVSession_SetPlaybackState(OH_AVSession* avsession, AVSession_PlaybackState playbackState)",
-                "AVSession_ErrCode OH_AVSession_SetAVMetadata(OH_AVSession* avsession, OH_AVMetadata* avmetadata)",
                 "AVSession_ErrCode OH_AVSession_SetPlaybackPosition(OH_AVSession* avsession, AVSession_PlaybackPosition* playbackPosition)",
                 "AVSession_ErrCode OH_AVSession_Create(AVSession_Type sessionType, const char* sessionTag, const char* bundleName, const char* abilityName, OH_AVSession** avsession)",
-                "AVMetadata_Result OH_AVMetadataBuilder_SetMediaImageUri(OH_AVMetadataBuilder* builder, const char* mediaImageUri)",
+                "AVMetadata_Result OH_AVMetadataBuilder_SetMediaImageUri(OH_AVMetadataBuilder* builder, const char* mediaImageUri)"
+            ],
+            "23": [
                 "AVSession_ErrCode OH_AVSession_CreateAVCastController(OH_AVSession* avsession, OH_AVCastController** avcastcontroller)",
                 "AVSession_ErrCode OH_AVSession_SetRemoteCastEnabled(OH_AVSession* avsession, bool enabled)",
                 "AVQueueItem_Result OH_AVSession_AVMediaDescriptionBuilder_Create(OH_AVSession_AVMediaDescriptionBuilder** builder)",
@@ -1208,7 +1266,7 @@
                 "AVQueueItem_Result OH_AVSession_AVMediaDescription_GetAssetId(OH_AVSession_AVMediaDescription* description, char** assetId)",
                 "AVSession_ErrCode OH_DeviceInfo_GetDeviceName(AVSession_DeviceInfo *deviceInfo, char **deviceName)",
                 "AVSession_ErrCode OH_AVSession_StopCasting(OH_AVSession* avsession)",
-                "AVSession_ErrCode OH_AVCastController_GetPlaybackState(OH_AVCastController* avcastcontroller, OH_AVSession_AVPlayBackState* playbackState)",
+                "AVSession_ErrCode OH_AVCastController_GetPlaybackState(OH_AVCastController* avcastcontroller, OH_AVSession_AVPlaybackState* playbackState)",
                 "AVSession_ErrCode OH_AVSession_GetPlaybackState(OH_AVSession_AVPlaybackState* playbState, AVSession_PlaybackState* state)",
                 "AVSession_ErrCode OH_AVSession_GetPlaybackPosition(OH_AVSession_AVPlaybackState* playbState, AVSession_PlaybackPosition* position)",
                 "AVSession_ErrCode OH_AVSession_GetPlaybackSpeed(OH_AVSession_AVPlaybackState* playbState, int32_t* speed)",
@@ -1223,27 +1281,36 @@
                 "AVSession_ErrCode OH_AVCastController_UnregisterEndOfStreamCallback(OH_AVCastController* avcastcontroller, OH_AVCastControllerCallback_EndOfStream callback)",
                 "AVSession_ErrCode OH_AVCastController_RegisterErrorCallback(OH_AVCastController* avcastcontroller, OH_AVCastControllerCallback_Error callback, void* userData)",
                 "AVSession_ErrCode OH_AVCastController_UnregisterErrorCallback(OH_AVCastController* avcastcontroller, OH_AVCastControllerCallback_Error callback)",
-                "AVQueueItem_Result OH_AVSession_AVMediaDescription_GetAssetId(OH_AVSession_AVMediaDescription* description, char** assetId)",
                 "AVSession_ErrCode OH_AVCastController_SendSeekCommand(OH_AVCastController* avcastcontroller, int32_t seekTimeMS)",
                 "AVSession_ErrCode OH_AVCastController_SendCommonCommand(OH_AVCastController* avcastcontroller, AVSession_AVCastControlCommandType* avCastControlcommand)",
-                "AVSession_ErrCode OH_DeviceInfo_GetDeviceName(AVSession_DeviceInfo *deviceInfo, char **deviceName)",
                 "AVSession_ErrCode OH_DeviceInfo_GetDeviceId(AVSession_DeviceInfo *deviceInfo, char **deviceId)",
                 "AVSession_ErrCode OH_AVSession_UnregisterOutputDeviceChangeCallback(OH_AVSession* avsession, OH_AVSessionCallback_OutputDeviceChange callback)",
                 "AVSession_ErrCode OH_AVCastController_Destroy(OH_AVCastController* avcastcontroller)",
                 "AVQueueItem_Result OH_AVSession_AVMediaDescriptionBuilder_Destroy(OH_AVSession_AVMediaDescriptionBuilder* builder)",
                 "AVQueueItem_Result OH_AVSession_AVMediaDescription_Destroy(OH_AVSession_AVMediaDescription* avMediaDescription)",
-                "AVQueueItem_Result OH_AVSession_AVMediaDescription_Destroy(OH_AVSession_AVMediaDescription* avMediaDescription)",
                 "AVQueueItem_Result OH_AVSession_AVMediaDescriptionBuilder_SetAlbumCoverUri(OH_AVSession_AVMediaDescriptionBuilder* builder, const char* albumCoverUri)"
             ]
         },
-        "includes": []
+        "includes": [
+            "multimedia/av_session/native_avsession.h",
+            "multimedia/av_session/native_avcastcontroller.h",
+            "multimedia/av_session/native_avqueueitem.h",
+            "multimedia/av_session/native_deviceinfo.h",
+            "multimedia/av_session/native_avplaybackstate.h"
+        ],
+        "unsupportedReturns": {
+            "AVSession_ErrCode": "(AVSession_ErrCode)-1",
+            "AVQueueItem_Result": "(AVQueueItem_Result)-1"
+        }
     },
     "oh_media_codec_encoder": {
         "apiList": {
-            "14": [
+            "8": [
+                "void OH_NativeWindow_DestroyNativeWindow(OHNativeWindow* window)"
+            ],
+            "9": [
                 "OH_AVCodec* OH_VideoEncoder_CreateByMime(const char *mime)",
                 "OH_AVCodec* OH_VideoEncoder_CreateByName(const char *name)",
-                "OH_AVErrCode OH_VideoEncoder_RegisterCallback(OH_AVCodec *codec, OH_AVCodecCallback callback, void *userData)",
                 "OH_AVErrCode OH_VideoEncoder_Configure(OH_AVCodec *codec, OH_AVFormat *format)",
                 "OH_AVErrCode OH_VideoEncoder_Prepare(OH_AVCodec *codec)",
                 "OH_AVErrCode OH_VideoEncoder_Start(OH_AVCodec *codec)",
@@ -1251,22 +1318,26 @@
                 "OH_AVErrCode OH_VideoEncoder_Reset(OH_AVCodec *codec)",
                 "OH_AVErrCode OH_VideoEncoder_Destroy(OH_AVCodec *codec)",
                 "OH_AVErrCode OH_VideoEncoder_GetSurface(OH_AVCodec *codec, OHNativeWindow ** window)",
-                "OH_AVErrCode OH_VideoEncoder_FreeOutputBuffer(OH_AVCodec *codec, uint32_t index)",
                 "OH_AVErrCode OH_VideoEncoder_SetParameter(OH_AVCodec *codec, OH_AVFormat *format)",
                 "bool OH_AVFormat_SetDoubleValue(struct OH_AVFormat *format, const char *key, double value)",
                 "bool OH_AVFormat_SetLongValue(struct OH_AVFormat *format, const char *key, int64_t value)",
-                "void OH_NativeWindow_DestroyNativeWindow(OHNativeWindow* window)",
                 "const char* OH_MD_KEY_VIDEO_ENCODE_BITRATE_MODE()",
-                "const char* OH_MD_KEY_REQUEST_I_FRAME()",
                 "const char* OH_MD_KEY_PIXEL_FORMAT()",
                 "const char* OH_MD_KEY_FRAME_RATE()"
+            ],
+            "10": [
+                "const char* OH_MD_KEY_REQUEST_I_FRAME()"
+            ],
+            "11": [
+                "OH_AVErrCode OH_VideoEncoder_RegisterCallback(OH_AVCodec *codec, OH_AVCodecCallback callback, void *userData)",
+                "OH_AVErrCode OH_VideoEncoder_FreeOutputBuffer(OH_AVCodec *codec, uint32_t index)"
             ]
         },
         "includes": []
     },
-    "location_ndk":{
+    "location_ndk": {
         "apiList": {
-            "14": [
+            "13": [
                 "Location_ResultCode OH_Location_IsLocatingEnabled(bool* enabled)",
                 "Location_ResultCode OH_Location_StartLocating(const Location_RequestConfig* requestConfig)",
                 "Location_ResultCode OH_Location_StopLocating(const Location_RequestConfig* requestConfig)",
@@ -1278,26 +1349,26 @@
                 "void OH_LocationRequestConfig_SetPowerConsumptionScene(Location_RequestConfig* requestConfig, Location_PowerConsumptionScene powerConsumptionScene)",
                 "void OH_LocationRequestConfig_SetInterval(Location_RequestConfig* requestConfig, int interval)",
                 "void OH_LocationRequestConfig_SetCallback(Location_RequestConfig* requestConfig, Location_InfoCallback callback, void* userData)"
-
             ]
         },
         "includes": []
     },
-
     "hitrace_ndk": {
         "apiList": {
-            "14": [
+            "10": [
                 "void OH_HiTrace_CountTrace()",
                 "void OH_HiTrace_StartTrace()",
                 "void OH_HiTrace_FinishAsyncTrace()",
                 "void OH_HiTrace_FinishTrace()",
-                "void OH_HiTrace_StartAsyncTrace()",
+                "void OH_HiTrace_StartAsyncTrace()"
+            ],
+            "19": [
                 "void OH_HiTrace_StartTraceEx()"
             ]
         },
         "includes": []
     },
-    "draw_text":{
+    "draw_text": {
         "apiList": {
             "12": [
                 "void OH_Drawing_DestroyFontDescriptor(OH_Drawing_FontDescriptor* descriptor)",
@@ -1343,7 +1414,7 @@
                 "FileManagement_ErrCode OH_FileUri_GetUriFromPath(const char *path, unsigned int length, char **result)"
             ]
         },
-        "includes":[]
+        "includes": []
     },
     "qos": {
         "apiList": {
@@ -1356,7 +1427,7 @@
     },
     "hiappevent_ndk": {
         "apiList": {
-            "14": [
+            "8": [
                 "ParamList OH_HiAppEvent_CreateParamList()",
                 "ParamList OH_HiAppEvent_AddInt64Param(ParamList list, const char* name, int64_t num)",
                 "ParamList OH_HiAppEvent_AddInt32Param(ParamList list, const char* name, int32_t num)",
