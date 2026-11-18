@@ -181,25 +181,32 @@ class DataStorageFixture {
   }
 
   // Create a temp directory under /data/storage/el2/base/ (app sandbox).
-  // Returns the realpath of the created directory.
+  // Returns the realpath of the created directory, or an empty string when
+  // the sandbox is not writable (e.g. restricted UT environment). The caller
+  // must skip the test in that case instead of touching invalid paths.
   std::string MakeSandboxDir() {
     std::string tmpl =
         "/data/storage/el2/base/files/datashare_test_XXXXXX";
     std::vector<char> buf(tmpl.begin(), tmpl.end());
     buf.push_back('\0');
     char* dir = mkdtemp(buf.data());
-    EXPECT_NE(dir, nullptr);
+    if (dir == nullptr) {
+      return std::string();
+    }
     createdDirs_.push_back(dir);
     return std::string(dir);
   }
 
-  // Create a temp directory outside the whitelist (under the system temp dir).
+  // Create a temp directory outside the whitelist (under the system temp
+  // dir). Returns an empty string on failure; caller must skip the test.
   std::string MakeOutsideDir() {
     std::string tmpl = ::testing::TempDir() + "datashare_outside_XXXXXX";
     std::vector<char> buf(tmpl.begin(), tmpl.end());
     buf.push_back('\0');
     char* dir = mkdtemp(buf.data());
-    EXPECT_NE(dir, nullptr);
+    if (dir == nullptr) {
+      return std::string();
+    }
     createdDirs_.push_back(dir);
     return std::string(dir);
   }
@@ -228,6 +235,9 @@ TEST_F(DatashareAdapterImplTest, GetRealPath_RejectSymlinkEscapingSandbox) {
   DataStorageFixture fix;
   std::string sandboxDir = fix.MakeSandboxDir();
   std::string outsideDir = fix.MakeOutsideDir();
+  if (sandboxDir.empty() || outsideDir.empty()) {
+    GTEST_SKIP() << "sandbox dir unavailable on this environment";
+  }
   fix.CreateFile(outsideDir + "/secret.txt");
 
   std::string linkPath = sandboxDir + "/escape_link";
@@ -251,6 +261,9 @@ TEST_F(DatashareAdapterImplTest, GetRealPath_RejectSymlinkEscapingSandbox) {
 TEST_F(DatashareAdapterImplTest, GetRealPath_AllowSymlinkWithinSandbox) {
   DataStorageFixture fix;
   std::string sandboxDir = fix.MakeSandboxDir();
+  if (sandboxDir.empty()) {
+    GTEST_SKIP() << "sandbox dir unavailable on this environment";
+  }
   fix.CreateFile(sandboxDir + "/real_file.txt");
 
   std::string linkPath = sandboxDir + "/safe_link";
@@ -277,6 +290,9 @@ TEST_F(DatashareAdapterImplTest,
   DataStorageFixture fix;
   std::string sandboxDir = fix.MakeSandboxDir();
   std::string outsideDir = fix.MakeOutsideDir();
+  if (sandboxDir.empty() || outsideDir.empty()) {
+    GTEST_SKIP() << "sandbox dir unavailable on this environment";
+  }
   fix.CreateFile(outsideDir + "/secret.txt");
 
   std::string linkPath = sandboxDir + "/escape_link";
@@ -298,6 +314,9 @@ TEST_F(DatashareAdapterImplTest,
        OpenDataShareUriForRead_AllowSymlinkWithinSandbox) {
   DataStorageFixture fix;
   std::string sandboxDir = fix.MakeSandboxDir();
+  if (sandboxDir.empty()) {
+    GTEST_SKIP() << "sandbox dir unavailable on this environment";
+  }
   fix.CreateFile(sandboxDir + "/real_file.txt");
 
   std::string linkPath = sandboxDir + "/safe_link";
@@ -392,4 +411,116 @@ TEST_F(DatashareAdapterImplTest, OpenDataShareUriForRead_RejectNulEncodedUri) {
     .Times(0);
 
   EXPECT_EQ(adapter_->OpenDataShareUriForRead(uri), -1);
+}
+
+// Cover ConvertUriToValidPath empty-uri early-return branch
+TEST_F(DatashareAdapterImplTest, GetRealPath_EmptyUri) {
+  EXPECT_CALL(MockDatashareCommonEventSupport::GetInstance(),
+              GetPathFromUriMock(testing::_, testing::_, testing::_))
+    .Times(0);
+
+  EXPECT_TRUE(adapter_->GetRealPath(std::string()).empty());
+  EXPECT_EQ(adapter_->OpenDataShareUriForRead(std::string()), -1);
+}
+
+// Cover ERR_OK but null result pointer branch of ConvertUriToValidPath
+TEST_F(DatashareAdapterImplTest, GetRealPath_NullResultOnSuccess) {
+  EXPECT_CALL(MockDatashareCommonEventSupport::GetInstance(),
+              GetPathFromUriMock(testing::StrEq(validUri_.c_str()),
+                                validUri_.length(), testing::_))
+    .WillOnce(testing::Invoke([](const char*, unsigned int, char** out) {
+      *out = nullptr;
+      return ERR_OK;
+    }));
+  EXPECT_TRUE(adapter_->GetRealPath(validUri_).empty());
+}
+
+// Cover empty converted path branch after successful conversion
+TEST_F(DatashareAdapterImplTest, GetRealPath_EmptyConvertedPath) {
+  EXPECT_CALL(MockDatashareCommonEventSupport::GetInstance(),
+              GetPathFromUriMock(testing::StrEq(validUri_.c_str()),
+                                validUri_.length(), testing::_))
+    .WillOnce(testing::Invoke([](const char*, unsigned int, char** out) {
+      *out = strdup("");
+      return ERR_OK;
+    }));
+  EXPECT_TRUE(adapter_->GetRealPath(validUri_).empty());
+}
+
+// Cover second whitelist prefix /storage/ accepted by HasAllowedRealPathPrefix
+TEST_F(DatashareAdapterImplTest, GetRealPath_AcceptStoragePrefix) {
+  const std::string expectedPath = "/storage/Users/currentUser/docs/file.txt";
+
+  EXPECT_CALL(MockDatashareCommonEventSupport::GetInstance(),
+              GetPathFromUriMock(testing::StrEq(validUri_.c_str()),
+                                validUri_.length(), testing::_))
+    .WillOnce(testing::Invoke([&](const char*, unsigned int, char** out) {
+      *out = strdup(expectedPath.c_str());
+      return ERR_OK;
+    }));
+
+  // Prefix is whitelisted but the path does not exist here, symlink
+  // resolution keeps it unchanged and the whitelist check still passes.
+  std::string result = adapter_->GetRealPath(validUri_);
+  EXPECT_EQ(result, expectedPath);
+}
+
+// Cover parent-component detection for leading "../" component
+TEST_F(DatashareAdapterImplTest, GetRealPath_RejectLeadingParentComponent) {
+  const std::string traversalPath = "/data/storage/../secret.txt";
+
+  EXPECT_CALL(MockDatashareCommonEventSupport::GetInstance(),
+              GetPathFromUriMock(testing::StrEq(validUri_.c_str()),
+                                validUri_.length(), testing::_))
+    .WillOnce(testing::Invoke([&](const char*, unsigned int, char** out) {
+      *out = strdup(traversalPath.c_str());
+      return ERR_OK;
+    }));
+  EXPECT_TRUE(adapter_->GetRealPath(validUri_).empty());
+}
+
+// Cover parent-component detection for trailing "/.." component
+TEST_F(DatashareAdapterImplTest, GetRealPath_RejectTrailingParentComponent) {
+  const std::string traversalPath = "/storage/Users/..";
+
+  EXPECT_CALL(MockDatashareCommonEventSupport::GetInstance(),
+              GetPathFromUriMock(testing::StrEq(validUri_.c_str()),
+                                validUri_.length(), testing::_))
+    .WillOnce(testing::Invoke([&](const char*, unsigned int, char** out) {
+      *out = strdup(traversalPath.c_str());
+      return ERR_OK;
+    }));
+  EXPECT_TRUE(adapter_->GetRealPath(validUri_).empty());
+}
+
+// Cover non-parent ".." occurrences like "a..b" that must be accepted,
+// exercising the false side of the pos==0/preceding-slash check
+TEST_F(DatashareAdapterImplTest, GetRealPath_AcceptDotDotInName) {
+  const std::string safePath = "/data/storage/el2/base/files/a..b.txt";
+
+  EXPECT_CALL(MockDatashareCommonEventSupport::GetInstance(),
+              GetPathFromUriMock(testing::StrEq(validUri_.c_str()),
+                                validUri_.length(), testing::_))
+    .WillOnce(testing::Invoke([&](const char*, unsigned int, char** out) {
+      *out = strdup(safePath.c_str());
+      return ERR_OK;
+    }));
+  EXPECT_EQ(adapter_->GetRealPath(validUri_), safePath);
+}
+
+// Cover ResolveSymlinksForExistingPrefix all-missing fallback branch where
+// no prefix of the path exists and the original path is returned as-is
+TEST_F(DatashareAdapterImplTest, ResolveSymlinksForExistingPrefix_AllMissing) {
+  const std::string path = "/no/such/prefix/at/all/file.txt";
+  EXPECT_EQ(DatashareAdapterImpl::ResolveSymlinksForExistingPrefix(path),
+            path);
+}
+
+// Cover ResolveSymlinksForExistingPrefix root-only existing prefix, the
+// deepest fallback iteration that still resolves via "/"
+TEST_F(DatashareAdapterImplTest,
+       ResolveSymlinksForExistingPrefix_OnlyRootExists) {
+  const std::string path = "/no_such_dir/file.txt";
+  EXPECT_EQ(DatashareAdapterImpl::ResolveSymlinksForExistingPrefix(path),
+            path);
 }

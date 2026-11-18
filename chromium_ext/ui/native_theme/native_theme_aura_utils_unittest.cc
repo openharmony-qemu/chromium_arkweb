@@ -179,12 +179,14 @@ TEST_F(NativeThemeAuraUtilsTest, GetPartSize_001) {
   native_theme_aura_utils_->native_theme_aura_->set_use_overlay_scrollbar(true);
   const int button_width =
       native_theme_aura_->GetVerticalScrollbarButtonSize().width();
+  // Minimum length is 48 because the stroke width is 0 with
+  // ARKWEB_SCROLLBAR enabled.
   EXPECT_EQ(native_theme_aura_utils_->GetPartSize(part, state, extra_params),
-            gfx::Size(52, button_width));
+            gfx::Size(48, button_width));
 
   part = NativeTheme::kScrollbarVerticalThumb;
   EXPECT_EQ(native_theme_aura_utils_->GetPartSize(part, state, extra_params),
-            gfx::Size(button_width, 52));
+            gfx::Size(button_width, 48));
 
   part = NativeTheme::kScrollbarHorizontalTrack;
   native_theme_aura_utils_->GetPartSize(part, state, extra_params);
@@ -205,6 +207,28 @@ TEST_F(NativeThemeAuraUtilsTest, GetPartSize_001) {
 
   part = NativeTheme::kScrollbarHorizontalThumb;
   native_theme_aura_utils_->GetPartSize(part, state, extra_params);
+}
+
+TEST_F(NativeThemeAuraUtilsTest, PaintOverlayScrollbarThumb_PCDeviceWithRatio) {
+  base::ohos::SetPixelRatio(2.0f);
+  base::ohos::SysInfoUtilsMock::mockIsPcDevice = true;
+  auto& system_properties_mock = base::ohos::SysInfoUtilsMock::GetInstance();
+  EXPECT_CALL(system_properties_mock, IsPcDevice())
+      .WillRepeatedly(Return(true));
+
+  cc::RecordPaintCanvas canvas;
+  gfx::Rect rect(10, 20, 100, 200);
+  SkColor scrollbar_color = SK_ColorLTGRAY;
+  SkColor thumb_color;
+  cc::PaintFlags fill_flags;
+  for (const auto part : {NativeTheme::kScrollbarVerticalThumb,
+                          NativeTheme::kScrollbarHorizontalThumb}) {
+    native_theme_aura_utils_->PaintOverlayScrollbarThumb(
+        &canvas, rect, scrollbar_color, part, thumb_color, fill_flags);
+    EXPECT_EQ(thumb_color, SK_ColorTRANSPARENT);
+  }
+  EXPECT_TRUE(canvas.HasRecordedDrawOps());
+  base::ohos::SysInfoUtilsMock::mockIsPcDevice = false;
 }
 
 TEST_F(NativeThemeAuraUtilsTest, GetNinePatchAperture_001) {

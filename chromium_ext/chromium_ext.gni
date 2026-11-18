@@ -1217,6 +1217,8 @@ if (is_arkweb_ext) {
 
 arkweb_third_party_blink_common_event_test_sources = [ "//arkweb/chromium_ext/third_party/blink/common/event/input_event_ohos_unittest.cc" ]
 
+arkweb_third_party_blink_common_web_preferences_test_sources = [ "//arkweb/chromium_ext/third_party/blink/common/web_preferences_mojom_traits_for_include_unittest.cc" ]
+
 arkweb_third_party_blink_common_event_sources = [
   "//arkweb/chromium_ext/third_party/blink/common/event/input_event_ohos.cc",
   "//arkweb/chromium_ext/third_party/blink/common/event/input_event_ohos.h",
