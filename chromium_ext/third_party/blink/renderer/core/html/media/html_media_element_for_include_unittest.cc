@@ -1085,4 +1085,201 @@ TEST_P(HTMLMediaElementTest, IncludeTestNotifyMemoryLevelWithPlayer) {
 }
 #endif  // ARKWEB_MEDIA_MEMORY_PRESSURE
 
+#if BUILDFLAG(ARKWEB_CUSTOM_VIDEO_PLAYER)
+TEST_P(HTMLMediaElementTest, IncludeTestPageConstraintInitialScale) {
+  Media()->is_first_scale_ = false;
+  Media()->resolved_scale_ = 0.5f;
+  float scale = 1.0f;
+  ASSERT_NO_FATAL_FAILURE(scale = Media()->PageConstraintInitialScale(
+                              Media()->GetDocument()));
+  EXPECT_GT(scale, 0.0f);
+
+  Media()->is_first_scale_ = true;
+  Media()->resolved_scale_ = 2.0f;
+  ASSERT_NO_FATAL_FAILURE(scale = Media()->PageConstraintInitialScale(
+                              Media()->GetDocument()));
+  EXPECT_GT(scale, 0.0f);
+}
+
+TEST_P(HTMLMediaElementTest, IncludeTestIsUsedCustomVideoPlayer) {
+  Media()->should_create_custom_renderer_ = true;
+  Media()->GetDocument().GetSettings()->SetCustomVideoPlayerEnabled(true);
+  EXPECT_TRUE(Media()->IsUsedCustomVideoPlayer());
+  Media()->GetDocument().GetSettings()->SetCustomVideoPlayerEnabled(false);
+  EXPECT_FALSE(Media()->IsUsedCustomVideoPlayer());
+}
+
+TEST_P(HTMLMediaElementTest, IncludeTestOnLayerRectChangeWithObservers) {
+  gfx::Rect new_rect(400, 300, 200, 100);
+  Media()->layer_rect_ = gfx::Rect(0, 0, 1, 1);
+  ASSERT_NO_FATAL_FAILURE(Media()->OnLayerRectChange(new_rect));
+  test::RunPendingTasks();
+}
+#endif  // ARKWEB_CUSTOM_VIDEO_PLAYER
+
+#if BUILDFLAG(ARKWEB_VIDEO_ASSISTANT)
+TEST_P(HTMLMediaElementTest, IncludeTestRequestExitFullscreenIfNeeded1) {
+  // No fullscreen element in document - early return branch.
+  ASSERT_NO_FATAL_FAILURE(Media()->RequestExitFullscreenIfNeeded());
+}
+
+TEST_P(HTMLMediaElementTest, IncludeTestRequestExitFullscreenIfNeeded2) {
+  if (GetParam() != MediaTestParam::kVideo) {
+    return;
+  }
+  auto* video = To<HTMLVideoElement>(Media());
+  video->GetDocument().body()->AppendChild(video);
+  Media()->GetDocument().GetSettings()->SetCustomMediaPlayerEnabled(false);
+  SimulateEnterFullscreen(video);
+  // Fullscreen element is this element - element == this branch.
+  ASSERT_NO_FATAL_FAILURE(Media()->RequestExitFullscreenIfNeeded());
+  SimulateExitFullscreen(video);
+}
+
+TEST_P(HTMLMediaElementTest, IncludeTestRequestExitFullscreenIfNeeded3) {
+  if (GetParam() != MediaTestParam::kVideo) {
+    return;
+  }
+  auto* other_video =
+      MakeGarbageCollected<HTMLVideoElement>(Media()->GetDocument());
+  Media()->GetDocument().body()->AppendChild(other_video);
+  Media()->GetDocument().GetSettings()->SetCustomMediaPlayerEnabled(true);
+  SimulateEnterFullscreen(other_video);
+  // Fullscreen element is another video without player - exit fullscreen.
+  ASSERT_NO_FATAL_FAILURE(Media()->RequestExitFullscreenIfNeeded());
+  test::RunPendingTasks();
+  SimulateExitFullscreen(other_video);
+}
+#endif  // ARKWEB_VIDEO_ASSISTANT
+
+#if BUILDFLAG(ARKWEB_MEDIA_CAPABILITIES_ENHANCE)
+TEST_P(HTMLMediaElementTest, DFX_TestAddErrorCodeToMessage) {
+  std::string result;
+  ASSERT_NO_FATAL_FAILURE(
+      result = Media()->AddErrorCodeToMessage(
+          WebMediaPlayer::kNetworkStateFormatError, String("msg")));
+  EXPECT_NE(result.find("msg"), std::string::npos);
+
+  WaitForPlayer();
+  ASSERT_NO_FATAL_FAILURE(
+      result = Media()->AddErrorCodeToMessage(
+          WebMediaPlayer::kNetworkStateDecodeError, String("msg")));
+  EXPECT_NE(result.find("msg"), std::string::npos);
+}
+
+TEST_P(HTMLMediaElementTest, DFX_TestReportMediaLoadingErrorMessageClear) {
+  ASSERT_NO_FATAL_FAILURE(Media()->ReportMediaLoadingErrorMessage(
+      "Network Error", WebMediaPlayer::kNetworkStateNetworkError,
+      String("custom message"), false));
+}
+
+TEST_P(HTMLMediaElementTest, DFX_TestReportMediaLoadingErrorMessageNotClear) {
+  ASSERT_NO_FATAL_FAILURE(Media()->ReportMediaLoadingErrorMessage(
+      "Format Error", WebMediaPlayer::kNetworkStateFormatError, String(),
+      true));
+  ASSERT_NO_FATAL_FAILURE(Media()->ReportMediaLoadingErrorMessage(
+      "Others", WebMediaPlayer::kNetworkStateDecodeError, String(), true));
+}
+
+TEST_P(HTMLMediaElementTest, DFX_TestMediaLoadingFailedSourceElementPath) {
+  auto* source =
+      MakeGarbageCollected<HTMLSourceElement>(Media()->GetDocument());
+  source->setAttribute(html_names::kSrcAttr, AtomicString("http://test1/"));
+  source->setAttribute(html_names::kTypeAttr, AtomicString("video/test1"));
+  Media()->AppendChild(source);
+  Media()->load_state_ = HTMLMediaElement::kLoadingFromSourceElement;
+  Media()->ready_state_ = HTMLMediaElement::kHaveNothing;
+  Media()->current_source_node_ = source;
+  ASSERT_NO_FATAL_FAILURE(
+      Media()->MediaLoadingFailed(WebMediaPlayer::kNetworkStateFormatError,
+                                  String("failed")));
+  test::RunPendingTasks();
+}
+
+TEST_P(HTMLMediaElementTest, DFX_TestMediaLoadingFailedSourceElementNoNode) {
+  Media()->load_state_ = HTMLMediaElement::kLoadingFromSourceElement;
+  Media()->ready_state_ = HTMLMediaElement::kHaveNothing;
+  Media()->current_source_node_ = nullptr;
+  ASSERT_NO_FATAL_FAILURE(
+      Media()->MediaLoadingFailed(WebMediaPlayer::kNetworkStateFormatError,
+                                  String("failed")));
+  test::RunPendingTasks();
+}
+
+TEST_P(HTMLMediaElementTest, DFX_TestMediaLoadingFailedNetworkErrorPath) {
+  Media()->load_state_ = HTMLMediaElement::kLoadingFromSrcAttr;
+  Media()->ready_state_ = HTMLMediaElement::kHaveMetadata;
+  Media()->is_logger_export_ = true;
+  ASSERT_NO_FATAL_FAILURE(
+      Media()->MediaLoadingFailed(WebMediaPlayer::kNetworkStateNetworkError,
+                                  String("custom message")));
+  test::RunPendingTasks();
+}
+
+TEST_P(HTMLMediaElementTest, DFX_TestMediaLoadingFailedDecodeErrorPath) {
+  Media()->load_state_ = HTMLMediaElement::kLoadingFromSrcAttr;
+  Media()->ready_state_ = HTMLMediaElement::kHaveMetadata;
+  ASSERT_NO_FATAL_FAILURE(
+      Media()->MediaLoadingFailed(WebMediaPlayer::kNetworkStateDecodeError,
+                                  String("custom message")));
+  test::RunPendingTasks();
+}
+
+TEST_P(HTMLMediaElementTest, DFX_TestMediaLoadingFailedEmptyMessagePath) {
+  Media()->load_state_ = HTMLMediaElement::kLoadingFromSrcAttr;
+  Media()->ready_state_ = HTMLMediaElement::kHaveMetadata;
+  ASSERT_NO_FATAL_FAILURE(
+      Media()->MediaLoadingFailed(WebMediaPlayer::kNetworkStateFormatError,
+                                  String()));
+  test::RunPendingTasks();
+}
+#endif // ARKWEB_MEDIA_CAPABILITIES_ENHANCE
+
+#if BUILDFLAG(ARKWEB_MEDIA_CAST)
+TEST_P(HTMLMediaElementTest, IncludeTestPullUpCastBackGround) {
+  ASSERT_NO_FATAL_FAILURE(Media()->PullUpCastBackGround(String("device")));
+  test::RunPendingTasks();
+}
+
+TEST_P(HTMLMediaElementTest, IncludeTestNotifyRemoteExitFullScreen) {
+  ASSERT_NO_FATAL_FAILURE(Media()->NotifyRemoteExitFullScreen());
+}
+
+TEST_P(HTMLMediaElementTest, IncludeTestMediaCastStoppedAndBackGround) {
+  ASSERT_NO_FATAL_FAILURE(Media()->MediaCastStopped());
+  test::RunPendingTasks();
+  ASSERT_NO_FATAL_FAILURE(Media()->PullUpCastBackGround(String("device")));
+  ASSERT_NO_FATAL_FAILURE(Media()->MediaCastStopped());
+}
+
+TEST_P(HTMLMediaElementTest, IncludeTestHandleStopMediaCast) {
+  ASSERT_NO_FATAL_FAILURE(Media()->HandleStopMediaCast());
+}
+
+TEST_P(HTMLMediaElementTest, IncludeTestUpdateUiPlayStateAndPosition) {
+  ASSERT_NO_FATAL_FAILURE(Media()->UpdateUiPlayState(true));
+  ASSERT_NO_FATAL_FAILURE(Media()->UpdateUiPlayState(false));
+  ASSERT_NO_FATAL_FAILURE(Media()->UpdateUiPlayPosition(1000));
+}
+
+TEST_P(HTMLMediaElementTest, IncludeTestGetMediaCastCurrentTime) {
+  double result = -1.0;
+  auto callback = base::BindOnce(
+      [](double* out, double current_time) { *out = current_time; }, &result);
+  ASSERT_NO_FATAL_FAILURE(
+      Media()->GetMediaCastCurrentTime(std::move(callback)));
+  EXPECT_NE(result, -1.0);
+}
+#endif  // ARKWEB_MEDIA_CAST
+
+#if BUILDFLAG(ARKWEB_PIP)
+TEST_P(HTMLMediaElementTest, IncludeTestPipEnableNullCallback) {
+  // Null callback with no player - callback branch is skipped.
+  ASSERT_NO_FATAL_FAILURE(
+      Media()->PipEnable(false, HTMLMediaElement::PipEnableCallback()));
+  WaitForPlayer();
+  ASSERT_NO_FATAL_FAILURE(Media()->PipEnable(false, base::BindOnce([]() {})));
+}
+#endif  // ARKWEB_PIP
+
 }  // namespace blink

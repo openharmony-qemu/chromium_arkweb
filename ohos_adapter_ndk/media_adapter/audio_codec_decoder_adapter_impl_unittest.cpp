@@ -1392,5 +1392,307 @@ TEST_F(AudioCodecDecoderAdapterImplTest, AudioCodecDecoderAdapterImpl_GetDecoder
         std::unique_lock<std::mutex> lock(mtx);
     }
 }
+/**
+ * @tc.name: AudioCodecDecoderAdapterImpl_GetOutputFormatDec_Unconfigured_032.
+ * @tc.desc: test GetOutputFormatDec when decoder is created but not configured, output description is null.
+ * @tc.type: FUNC.
+ */
+TEST_F(AudioCodecDecoderAdapterImplTest, AudioCodecDecoderAdapterImpl_GetOutputFormatDec_Unconfigured_032)
+{
+    std::string mimetype = std::string(OH_AVCODEC_MIMETYPE_AUDIO_MPEG);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->CreateAudioDecoderByMime(mimetype),
+        AudioDecoderAdapterCode::DECODER_OK);
+    // Decoder created but not configured: output description is unavailable, avFormat null branch.
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->GetOutputFormatDec(format_),
+        AudioDecoderAdapterCode::DECODER_ERROR);
+}
+
+/**
+ * @tc.name: AudioCodecDecoderAdapterImpl_Prepare_SetParameter_Unconfigured_033.
+ * @tc.desc: test PrepareDecoder/SetParameterDecoder before ConfigureDecoder, errCode not ok branch.
+ * @tc.type: FUNC.
+ */
+TEST_F(AudioCodecDecoderAdapterImplTest, AudioCodecDecoderAdapterImpl_Prepare_SetParameter_Unconfigured_033)
+{
+    std::string mimetype = std::string(OH_AVCODEC_MIMETYPE_AUDIO_MPEG);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->CreateAudioDecoderByMime(mimetype),
+        AudioDecoderAdapterCode::DECODER_OK);
+    format_->SetSampleRate(44100);
+    format_->SetChannelCount(2);
+    // Prepare/SetParameter in unconfigured state returns non-ok error code.
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->PrepareDecoder(), AudioDecoderAdapterCode::DECODER_ERROR);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->SetParameterDecoder(format_),
+        AudioDecoderAdapterCode::DECODER_ERROR);
+}
+
+/**
+ * @tc.name: AudioCodecDecoderAdapterImpl_Stop_Flush_Reset_Unconfigured_034.
+ * @tc.desc: test StopDecoder/FlushDecoder/ResetDecoder in unconfigured state, errCode not ok branch.
+ * @tc.type: FUNC.
+ */
+TEST_F(AudioCodecDecoderAdapterImplTest, AudioCodecDecoderAdapterImpl_Stop_Flush_Reset_Unconfigured_034)
+{
+    std::string mimetype = std::string(OH_AVCODEC_MIMETYPE_AUDIO_MPEG);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->CreateAudioDecoderByMime(mimetype),
+        AudioDecoderAdapterCode::DECODER_OK);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->StopDecoder(), AudioDecoderAdapterCode::DECODER_ERROR);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->FlushDecoder(), AudioDecoderAdapterCode::DECODER_ERROR);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->ResetDecoder(), AudioDecoderAdapterCode::DECODER_ERROR);
+}
+
+/**
+ * @tc.name: AudioCodecDecoderAdapterImpl_ConfigureDecoder_AfterStart_035.
+ * @tc.desc: test ConfigureDecoder in started state, OH_AudioCodec_Configure returns error.
+ * @tc.type: FUNC.
+ */
+TEST_F(AudioCodecDecoderAdapterImplTest, AudioCodecDecoderAdapterImpl_ConfigureDecoder_AfterStart_035)
+{
+    std::string mimetype = std::string(OH_AVCODEC_MIMETYPE_AUDIO_MPEG);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->CreateAudioDecoderByMime(mimetype),
+        AudioDecoderAdapterCode::DECODER_OK);
+    format_->SetSampleRate(44100);
+    format_->SetChannelCount(2);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->ConfigureDecoder(format_), AudioDecoderAdapterCode::DECODER_OK);
+    std::shared_ptr<AudioDecoderCallbackAdapter> callback = std::make_shared<AudioDecoderCallbackAdapterMock>();
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->SetCallbackDec(callback), AudioDecoderAdapterCode::DECODER_OK);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->PrepareDecoder(), AudioDecoderAdapterCode::DECODER_OK);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->StartDecoder(), AudioDecoderAdapterCode::DECODER_OK);
+    // Reconfigure while running hits the configure error branch.
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->ConfigureDecoder(format_), AudioDecoderAdapterCode::DECODER_ERROR);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->StopDecoder(), AudioDecoderAdapterCode::DECODER_OK);
+}
+
+/**
+ * @tc.name: AudioCodecDecoderAdapterImpl_AddAudioDecoder_NullCodec_036.
+ * @tc.desc: test AddAudioDecoder with a decoder whose inner OH_AVCodec is null.
+ * @tc.type: FUNC.
+ */
+TEST_F(AudioDecoderCallbackImplTest, AudioCodecDecoderAdapterImpl_AddAudioDecoder_NullCodec_036)
+{
+    std::shared_ptr<AudioCodecDecoderAdapterImpl> decoder = std::make_shared<AudioCodecDecoderAdapterImpl>();
+    EXPECT_NE(decoder, nullptr);
+    EXPECT_EQ(decoder->GetAVCodec(), nullptr);
+    // AddAudioDecoder with null inner codec should be ignored (second operand of ||).
+    AudioDecoderCallbackManager::AddAudioDecoder(decoder.get());
+    EXPECT_EQ(AudioDecoderCallbackManager::FindAudioDecoder(nullptr), nullptr);
+}
+
+/**
+ * @tc.name: AudioCodecDecoderAdapterImpl_GetParamFromAVFormat_NullAvFormat_037.
+ * @tc.desc: test GetParamFromAVFormat with null avFormat, early return branch.
+ * @tc.type: FUNC.
+ */
+TEST_F(AudioCodecDecoderAdapterImplTest, AudioCodecDecoderAdapterImpl_GetParamFromAVFormat_NullAvFormat_037)
+{
+    // avFormat null triggers early return without modifying the target format.
+    AudioCodecDecoderAdapterImpl_->GetParamFromAVFormat(nullptr, format_);
+    EXPECT_EQ(format_->GetSampleRate(), 0);
+    EXPECT_EQ(format_->GetChannelCount(), 0);
+    EXPECT_EQ(format_->GetAACIsAdts(), false);
+}
+
+/**
+ * @tc.name: AudioCodecDecoderAdapterImpl_ReleaseOutputBufferDec_Unstarted_038.
+ * @tc.desc: test ReleaseOutputBufferDec with output buffer present but codec not started.
+ * @tc.type: FUNC.
+ */
+TEST_F(AudioCodecDecoderAdapterImplTest, AudioCodecDecoderAdapterImpl_ReleaseOutputBufferDec_Unstarted_038)
+{
+    std::string mimetype = std::string(OH_AVCODEC_MIMETYPE_AUDIO_MPEG);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->CreateAudioDecoderByMime(mimetype),
+        AudioDecoderAdapterCode::DECODER_OK);
+    constexpr int32_t MEMSIZE = 1024;
+    OH_AVBuffer* buffer = OH_AVBuffer_Create(MEMSIZE);
+    ASSERT_NE(buffer, nullptr);
+    AudioCodecDecoderAdapterImpl_->SetOutputBuffer(0, buffer);
+    // GetBufferAttr succeeds, FreeOutputBuffer fails on an unstarted codec.
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->ReleaseOutputBufferDec(0),
+        AudioDecoderAdapterCode::DECODER_ERROR);
+    OH_AVBuffer_Destroy(buffer);
+}
+
+/**
+ * @tc.name: AudioCodecDecoderAdapterImpl_ConfigureDecoder_InvalidParams_039.
+ * @tc.desc: test ConfigureDecoder with invalid sample rate/channel count, errCode not ok branch.
+ * @tc.type: FUNC.
+ */
+TEST_F(AudioCodecDecoderAdapterImplTest, AudioCodecDecoderAdapterImpl_ConfigureDecoder_InvalidParams_039)
+{
+    std::string mimetype = std::string(OH_AVCODEC_MIMETYPE_AUDIO_MPEG);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->CreateAudioDecoderByMime(mimetype),
+        AudioDecoderAdapterCode::DECODER_OK);
+    format_->SetSampleRate(-1);
+    format_->SetChannelCount(-1);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->ConfigureDecoder(format_), AudioDecoderAdapterCode::DECODER_ERROR);
+}
+
+/**
+ * @tc.name: AudioCodecDecoderAdapterImpl_SetParameterDecoder_InvalidParams_040.
+ * @tc.desc: test SetParameterDecoder with invalid params after start, errCode not ok branch.
+ * @tc.type: FUNC.
+ */
+TEST_F(AudioCodecDecoderAdapterImplTest, AudioCodecDecoderAdapterImpl_SetParameterDecoder_InvalidParams_040)
+{
+    std::string mimetype = std::string(OH_AVCODEC_MIMETYPE_AUDIO_MPEG);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->CreateAudioDecoderByMime(mimetype),
+        AudioDecoderAdapterCode::DECODER_OK);
+    format_->SetSampleRate(44100);
+    format_->SetChannelCount(2);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->ConfigureDecoder(format_), AudioDecoderAdapterCode::DECODER_OK);
+    std::shared_ptr<AudioDecoderCallbackAdapter> callback = std::make_shared<AudioDecoderCallbackAdapterMock>();
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->SetCallbackDec(callback), AudioDecoderAdapterCode::DECODER_OK);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->PrepareDecoder(), AudioDecoderAdapterCode::DECODER_OK);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->StartDecoder(), AudioDecoderAdapterCode::DECODER_OK);
+    format_->SetSampleRate(-1);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->SetParameterDecoder(format_),
+        AudioDecoderAdapterCode::DECODER_ERROR);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->StopDecoder(), AudioDecoderAdapterCode::DECODER_OK);
+}
+
+/**
+ * @tc.name: AudioCodecDecoderAdapterImpl_ReleaseDecoder_WhileStarted_041.
+ * @tc.desc: test ReleaseDecoder while decoder is running, destroy error branch.
+ * @tc.type: FUNC.
+ */
+TEST_F(AudioCodecDecoderAdapterImplTest, AudioCodecDecoderAdapterImpl_ReleaseDecoder_WhileStarted_041)
+{
+    std::string mimetype = std::string(OH_AVCODEC_MIMETYPE_AUDIO_MPEG);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->CreateAudioDecoderByMime(mimetype),
+        AudioDecoderAdapterCode::DECODER_OK);
+    format_->SetSampleRate(44100);
+    format_->SetChannelCount(2);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->ConfigureDecoder(format_), AudioDecoderAdapterCode::DECODER_OK);
+    std::shared_ptr<AudioDecoderCallbackAdapter> callback = std::make_shared<AudioDecoderCallbackAdapterMock>();
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->SetCallbackDec(callback), AudioDecoderAdapterCode::DECODER_OK);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->PrepareDecoder(), AudioDecoderAdapterCode::DECODER_OK);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->StartDecoder(), AudioDecoderAdapterCode::DECODER_OK);
+    // Destroy a running codec: decoder_ is reset and error branch is exercised.
+    (void)AudioCodecDecoderAdapterImpl_->ReleaseDecoder();
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->GetAVCodec(), nullptr);
+}
+
+/**
+ * @tc.name: AudioCodecDecoderAdapterImpl_Destructor_WhileStarted_042.
+ * @tc.desc: test destructor of a running decoder, destroy error branch.
+ * @tc.type: FUNC.
+ */
+TEST_F(AudioCodecDecoderAdapterImplTest, AudioCodecDecoderAdapterImpl_Destructor_WhileStarted_042)
+{
+    {
+        std::shared_ptr<AudioCodecDecoderAdapterImpl> decoder = std::make_shared<AudioCodecDecoderAdapterImpl>();
+        std::string mimetype = std::string(OH_AVCODEC_MIMETYPE_AUDIO_MPEG);
+        EXPECT_EQ(decoder->CreateAudioDecoderByMime(mimetype), AudioDecoderAdapterCode::DECODER_OK);
+        std::shared_ptr<AudioDecoderFormatAdapter> format = std::make_shared<AudioDecoderFormatAdapterMock>();
+        format->SetSampleRate(44100);
+        format->SetChannelCount(2);
+        EXPECT_EQ(decoder->ConfigureDecoder(format), AudioDecoderAdapterCode::DECODER_OK);
+        std::shared_ptr<AudioDecoderCallbackAdapter> callback = std::make_shared<AudioDecoderCallbackAdapterMock>();
+        EXPECT_EQ(decoder->SetCallbackDec(callback), AudioDecoderAdapterCode::DECODER_OK);
+        EXPECT_EQ(decoder->PrepareDecoder(), AudioDecoderAdapterCode::DECODER_OK);
+        EXPECT_EQ(decoder->StartDecoder(), AudioDecoderAdapterCode::DECODER_OK);
+        EXPECT_NE(decoder->GetAVCodec(), nullptr);
+    }
+    // Reaching here without crash means destructor handled the running decoder.
+}
+
+/**
+ * @tc.name: AudioCodecDecoderAdapterImpl_QueueInputBufferDec_Success_043.
+ * @tc.desc: test QueueInputBufferDec success path with a codec-provided input buffer.
+ * @tc.type: FUNC.
+ */
+TEST_F(AudioCodecDecoderAdapterImplTest, AudioCodecDecoderAdapterImpl_QueueInputBufferDec_Success_043)
+{
+    std::string mimetype = std::string(OH_AVCODEC_MIMETYPE_AUDIO_MPEG);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->CreateAudioDecoderByMime(mimetype),
+        AudioDecoderAdapterCode::DECODER_OK);
+    format_->SetSampleRate(44100);
+    format_->SetChannelCount(2);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->ConfigureDecoder(format_), AudioDecoderAdapterCode::DECODER_OK);
+    std::shared_ptr<AudioDecoderCallbackAdapter> callback = std::make_shared<AudioDecoderCallbackAdapterMock>();
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->SetCallbackDec(callback), AudioDecoderAdapterCode::DECODER_OK);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->PrepareDecoder(), AudioDecoderAdapterCode::DECODER_OK);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->StartDecoder(), AudioDecoderAdapterCode::DECODER_OK);
+    std::this_thread::sleep_for(std::chrono::milliseconds(WAIT_FOR_BUFFER_TIMEOUT));
+    if (!AudioCodecDecoderAdapterImpl_->inputBuffers_.empty()) {
+        uint32_t index = AudioCodecDecoderAdapterImpl_->inputBuffers_.begin()->first;
+        uint8_t data[16] = {0};
+        EXPECT_EQ(AudioCodecDecoderAdapterImpl_->QueueInputBufferDec(index, 1000, data, sizeof(data),
+            nullptr, false, BufferFlag::CODEC_BUFFER_FLAG_NONE), AudioDecoderAdapterCode::DECODER_OK);
+    }
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->StopDecoder(), AudioDecoderAdapterCode::DECODER_OK);
+}
+
+/**
+ * @tc.name: AudioCodecDecoderAdapterImpl_ReleaseOutputBufferDec_Success_044.
+ * @tc.desc: test ReleaseOutputBufferDec success path with a codec-provided output buffer.
+ * @tc.type: FUNC.
+ */
+TEST_F(AudioCodecDecoderAdapterImplTest, AudioCodecDecoderAdapterImpl_ReleaseOutputBufferDec_Success_044)
+{
+    std::string mimetype = std::string(OH_AVCODEC_MIMETYPE_AUDIO_MPEG);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->CreateAudioDecoderByMime(mimetype),
+        AudioDecoderAdapterCode::DECODER_OK);
+    format_->SetSampleRate(44100);
+    format_->SetChannelCount(2);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->ConfigureDecoder(format_), AudioDecoderAdapterCode::DECODER_OK);
+    std::shared_ptr<AudioDecoderCallbackAdapter> callback = std::make_shared<AudioDecoderCallbackAdapterMock>();
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->SetCallbackDec(callback), AudioDecoderAdapterCode::DECODER_OK);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->PrepareDecoder(), AudioDecoderAdapterCode::DECODER_OK);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->StartDecoder(), AudioDecoderAdapterCode::DECODER_OK);
+    std::this_thread::sleep_for(std::chrono::milliseconds(WAIT_FOR_BUFFER_TIMEOUT));
+    if (!AudioCodecDecoderAdapterImpl_->outputBuffers_.empty()) {
+        uint32_t index = AudioCodecDecoderAdapterImpl_->outputBuffers_.begin()->first;
+        EXPECT_EQ(AudioCodecDecoderAdapterImpl_->ReleaseOutputBufferDec(index),
+            AudioDecoderAdapterCode::DECODER_OK);
+    }
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->StopDecoder(), AudioDecoderAdapterCode::DECODER_OK);
+}
+
+/**
+ * @tc.name: AudioCodecDecoderAdapterImpl_GetParamFromAVFormat_AacIsAdts_045.
+ * @tc.desc: test GetParamFromAVFormat with AAC_IS_ADTS set, true branch of aacIsAdts check.
+ * @tc.type: FUNC.
+ */
+TEST_F(AudioCodecDecoderAdapterImplTest, AudioCodecDecoderAdapterImpl_GetParamFromAVFormat_AacIsAdts_045)
+{
+    OH_AVFormat* avFormat = OH_AVFormat_Create();
+    ASSERT_NE(avFormat, nullptr);
+    OH_AVFormat_SetIntValue(avFormat, OH_MD_KEY_AUD_SAMPLE_RATE, 44100);
+    OH_AVFormat_SetIntValue(avFormat, OH_MD_KEY_AUD_CHANNEL_COUNT, 2);
+    OH_AVFormat_SetIntValue(avFormat, OH_MD_KEY_AAC_IS_ADTS, 1);
+    AudioCodecDecoderAdapterImpl_->GetParamFromAVFormat(avFormat, format_);
+    EXPECT_EQ(format_->GetSampleRate(), 44100);
+    EXPECT_EQ(format_->GetChannelCount(), 2);
+    EXPECT_EQ(format_->GetAACIsAdts(), true);
+    OH_AVFormat_Destroy(avFormat);
+}
+
+/**
+ * @tc.name: AudioCodecDecoderAdapterImpl_SetBufferCencInfo_InvalidKeyId_046.
+ * @tc.desc: test encrypted queue with invalid key id length, key id/iv set error branch.
+ * @tc.type: FUNC.
+ */
+TEST_F(AudioCodecDecoderAdapterImplTest, AudioCodecDecoderAdapterImpl_SetBufferCencInfo_InvalidKeyId_046)
+{
+    std::string mimetype = std::string(OH_AVCODEC_MIMETYPE_AUDIO_MPEG);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->CreateAudioDecoderByMime(mimetype),
+        AudioDecoderAdapterCode::DECODER_OK);
+    std::shared_ptr<AudioCencInfoAdapterImpl> cencInfo = std::make_shared<AudioCencInfoAdapterImpl>();
+    uint8_t keyId[16] = {0};
+    uint8_t iv[16] = {0};
+    cencInfo->SetAlgo(0);
+    cencInfo->SetKeyId(keyId);
+    cencInfo->SetKeyIdLen(0);
+    cencInfo->SetIv(iv);
+    cencInfo->SetIvLen(0);
+    cencInfo->SetEncryptedBlockCount(0);
+    cencInfo->SetSkippedBlockCount(0);
+    cencInfo->SetFirstEncryptedOffset(0);
+    cencInfo->SetClearHeaderLens({});
+    cencInfo->SetPayLoadLens({});
+    cencInfo->SetMode(0);
+    EXPECT_EQ(AudioCodecDecoderAdapterImpl_->QueueInputBufferDec(0, 0, nullptr, 0, cencInfo, true,
+        BufferFlag::CODEC_BUFFER_FLAG_NONE), AudioDecoderAdapterCode::DECODER_ERROR);
+}
 } // namespace NWeb
 } // namespace OHOS
