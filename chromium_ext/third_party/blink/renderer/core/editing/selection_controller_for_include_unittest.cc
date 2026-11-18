@@ -2627,3 +2627,284 @@ TEST_F(SelectionControllerForIncludeTest, HandleEmptyLineTest_NullPos) {
   auto pos_ = blink::SelectionControllerUtils::HandleEmptyLine(top, pos, 1);
   EXPECT_EQ(pos, pos_);
 }
+
+#if BUILDFLAG(ARKWEB_UNITTESTS)
+
+#if BUILDFLAG(ARKWEB_EXT_FREE_COPY)
+TEST_F(SelectionControllerForIncludeTest,
+       ShowSelectionByLastLongPressHitTestResult_SelectionUnavailable) {
+  SetHtmlInnerHTML(R"HTML(
+    <body><div id='selectable'>This is a sample text.</div></body>
+  )HTML");
+  GetDocument().UpdateStyleAndLayout(DocumentUpdateReason::kTest);
+
+  GetFrame().Detach(FrameDetachType::kRemove);
+
+  bool result = GetFrame()
+                    .GetEventHandler()
+                    .GetSelectionController()
+                    .ShowSelectionByLastLongPressHitTestResult();
+  EXPECT_FALSE(result);
+}
+
+TEST_F(SelectionControllerForIncludeTest,
+       ShowSelectionByLastLongPressHitTestResult_NullInnerNode) {
+  SetHtmlInnerHTML(R"HTML(
+    <body><div id='selectable'>This is a sample text.</div></body>
+  )HTML");
+  GetDocument().UpdateStyleAndLayout(DocumentUpdateReason::kTest);
+
+  HitTestResult hit_test_result;
+  SetLongPress(hit_test_result);
+
+  bool result = GetFrame()
+                    .GetEventHandler()
+                    .GetSelectionController()
+                    .ShowSelectionByLastLongPressHitTestResult();
+  EXPECT_FALSE(result);
+}
+#endif  // BUILDFLAG(ARKWEB_EXT_FREE_COPY)
+
+TEST_F(SelectionControllerForIncludeTest,
+       SelectClosestWordFromLiveLink_NullURLElement) {
+  SetHtmlInnerHTML(R"HTML(
+    <body><div id='plain'>plain text</div></body>
+  )HTML");
+  GetDocument().UpdateStyleAndLayout(DocumentUpdateReason::kTest);
+
+  Node* text = GetDocument().getElementById(AtomicString("plain"))->firstChild();
+  ASSERT_NE(text, nullptr);
+  ASSERT_NE(text->GetLayoutObject(), nullptr);
+
+  HitTestResult hit_test_result;
+  hit_test_result.SetInnerNode(text);
+
+  bool result = GetFrame()
+                    .GetEventHandler()
+                    .GetSelectionController()
+                    .SelectClosestWordFromLiveLink(hit_test_result);
+  EXPECT_FALSE(result);
+}
+
+TEST_F(SelectionControllerForIncludeTest,
+       HandleGestureTapIfSelectionExist_NoSelection) {
+  SetBodyContent("<div id='sample' contenteditable>sample text</div>");
+
+  blink::WebMouseEvent single_click(
+      blink::WebMouseEvent::Type::kMouseDown, 0,
+      blink::WebInputEvent::GetStaticTimeStampForTests());
+  single_click.SetFrameScale(1);
+  single_click.button = blink::WebMouseEvent::Button::kLeft;
+  single_click.click_count = 1;
+  single_click.SetModifiers(
+      blink::WebInputEvent::Modifiers::kIsCompatibilityEventForTouch);
+
+  HitTestLocation location((gfx::Point(5, 5)));
+  HitTestResult result;
+  const MouseEventWithHitTestResults event_(single_click, location, result);
+
+  bool result_ = GetFrame()
+                     .GetEventHandler()
+                     .GetSelectionController()
+                     .HandleGestureTapIfSelectionExist(event_);
+  EXPECT_FALSE(result_);
+}
+
+TEST_F(SelectionControllerForIncludeTest,
+       HandleGestureTapIfSelectionExist_CollapsedSelectionNotRange) {
+  SetBodyContent("<div id='sample' contenteditable>sample text</div>");
+  Node* top = GetDocument().getElementById(AtomicString("sample"))->firstChild();
+  ASSERT_NE(top, nullptr);
+
+  SetNonDirectionalSelectionIfNeeded(
+      SelectionInFlatTree::Builder()
+          .Collapse(PositionInFlatTree(top, 1))
+          .Build(),
+      TextGranularity::kCharacter);
+
+  blink::WebMouseEvent single_click(
+      blink::WebMouseEvent::Type::kMouseDown, 0,
+      blink::WebInputEvent::GetStaticTimeStampForTests());
+  single_click.SetFrameScale(1);
+  single_click.button = blink::WebMouseEvent::Button::kLeft;
+  single_click.click_count = 1;
+  single_click.SetModifiers(
+      blink::WebInputEvent::Modifiers::kIsCompatibilityEventForTouch);
+
+  HitTestLocation location((gfx::Point(5, 5)));
+  HitTestResult result;
+  const MouseEventWithHitTestResults event_(single_click, location, result);
+
+  bool result_ = GetFrame()
+                     .GetEventHandler()
+                     .GetSelectionController()
+                     .HandleGestureTapIfSelectionExist(event_);
+  EXPECT_FALSE(result_);
+}
+
+TEST_F(SelectionControllerForIncludeTest,
+       HandleGestureTapIfSelectionExist_NotFromTouch) {
+  SetBodyContent("<div id='sample' contenteditable>sample text</div>");
+  Node* top = GetDocument().getElementById(AtomicString("sample"))->firstChild();
+  ASSERT_NE(top, nullptr);
+
+  SetNonDirectionalSelectionIfNeeded(
+      SelectionInFlatTree::Builder()
+          .Collapse(PositionInFlatTree(top, 0))
+          .Extend(PositionInFlatTree(top, 6))
+          .Build(),
+      TextGranularity::kCharacter);
+
+  blink::WebMouseEvent single_click(
+      blink::WebMouseEvent::Type::kMouseDown, 0,
+      blink::WebInputEvent::GetStaticTimeStampForTests());
+  single_click.SetFrameScale(1);
+  single_click.button = blink::WebMouseEvent::Button::kLeft;
+  single_click.click_count = 1;
+
+  HitTestLocation location((gfx::Point(5, 5)));
+  HitTestResult result;
+  const MouseEventWithHitTestResults event_(single_click, location, result);
+
+  bool result_ = GetFrame()
+                     .GetEventHandler()
+                     .GetSelectionController()
+                     .HandleGestureTapIfSelectionExist(event_);
+  EXPECT_FALSE(result_);
+}
+
+TEST_F(SelectionControllerForIncludeTest,
+       SetDataDetectorHitTest_NonLiveLinkNode) {
+  SetHtmlInnerHTML(R"HTML(
+    <body><div id='plain'>plain text</div></body>
+  )HTML");
+  GetDocument().UpdateStyleAndLayout(DocumentUpdateReason::kTest);
+
+  Node* text = GetDocument().getElementById(AtomicString("plain"))->firstChild();
+  ASSERT_NE(text, nullptr);
+  ASSERT_NE(text->GetLayoutObject(), nullptr);
+
+  WebMouseEvent mouse_event(WebInputEvent::Type::kMouseDown,
+                            WebInputEvent::kIsCompatibilityEventForTouch,
+                            WebInputEvent::GetStaticTimeStampForTests());
+  mouse_event.SetFrameScale(1);
+  HitTestLocation location((gfx::Point(0, 0)));
+
+  HitTestResult hit_test_result;
+  hit_test_result.SetInnerNode(text);
+  const MouseEventWithHitTestResults event_(mouse_event, location,
+                                            hit_test_result);
+
+  GetFrame().GetEventHandler().GetSelectionController().SetDataDetectorHitTest(
+      event_);
+  EXPECT_TRUE(Selection().GetSelectionInDOMTree().IsNone());
+}
+
+TEST_F(SelectionControllerForIncludeTest,
+       HandleArkWebAISelectionExt_NullInnerNode) {
+  SetHtmlInnerHTML(R"HTML(
+    <body><div id='sample' contenteditable='true'>sample text</div></body>
+  )HTML");
+  UpdateAllLifecyclePhasesForTest();
+
+  HitTestResult hit_test_result;
+  const PositionInFlatTreeWithAffinity pos_with_affinity;
+
+  SelectionInFlatTree selection =
+      SelectionControllerUtils::HandleArkWebAISelectionExt(
+          &Controller(), hit_test_result, nullptr, pos_with_affinity, false,
+          false);
+  EXPECT_TRUE(selection.IsNone());
+}
+
+TEST_F(SelectionControllerForIncludeTest,
+       HandleArkWebAISelectionExt_DoubleClickWhitespaceRecursion) {
+  SetHtmlInnerHTML(R"HTML(
+    <body>
+      <div id='sample' contenteditable='true'>
+        <span id='content'>abc</span><span id='blank'>   </span>
+      </div>
+    </body>
+  )HTML");
+  UpdateAllLifecyclePhasesForTest();
+
+  Node* blank =
+      GetDocument().getElementById(AtomicString("blank"))->firstChild();
+  ASSERT_NE(blank, nullptr);
+  ASSERT_TRUE(blank->textContent().ContainsOnlyWhitespaceOrEmpty());
+
+  HitTestResult hit_test_result;
+  hit_test_result.SetInnerNode(blank);
+
+  const PositionInFlatTree pos(blank, 0);
+  const PositionInFlatTreeWithAffinity pos_with_affinity(
+      pos, TextAffinity::kDownstream);
+
+  SelectionInFlatTree selection =
+      SelectionControllerUtils::HandleArkWebAISelectionExt(
+          &Controller(), hit_test_result, blank, pos_with_affinity, true,
+          false);
+  EXPECT_TRUE(selection.IsNone() || selection.IsRange());
+}
+
+TEST_F(SelectionControllerForIncludeTest,
+       MaxOffsetTrimTailWhiteSpace_NoTrailingWhitespace) {
+  String str = "abc";
+  unsigned len = 3;
+  EXPECT_EQ(SelectionControllerUtils::MaxOffsetTrimTailWhiteSpace(str, len),
+            2u);
+}
+
+TEST_F(SelectionControllerForIncludeTest,
+       UpdateAnchorIfWhiteSpace_PreviousSiblingNotEditable) {
+  SetHtmlInnerHTML(R"HTML(
+    <body>
+      <div id='sample' contenteditable='true'>
+        <span contenteditable='false'>locked</span><span id='blank'>   </span>
+      </div>
+    </body>
+  )HTML");
+
+  Node* blank =
+      GetDocument().getElementById(AtomicString("blank"))->firstChild();
+  ASSERT_NE(blank, nullptr);
+
+  const PositionInFlatTree pos(blank, 0);
+  Node* result = SelectionControllerUtils::UpdateAnchorIfWhiteSpace(blank, pos);
+  EXPECT_EQ(result, pos.AnchorNode());
+}
+
+TEST_F(SelectionControllerForIncludeTest,
+       UpdateAnchorIfWhiteSpace_NullPosition) {
+  SetHtmlInnerHTML(R"HTML(
+    <body><div id='sample' contenteditable='true'>sample</div></body>
+  )HTML");
+  Node* sample =
+      GetDocument().getElementById(AtomicString("sample"))->firstChild();
+  ASSERT_NE(sample, nullptr);
+
+  const PositionInFlatTree pos;
+  Node* result = SelectionControllerUtils::UpdateAnchorIfWhiteSpace(sample, pos);
+  EXPECT_EQ(result, nullptr);
+}
+
+TEST_F(SelectionControllerForIncludeTest,
+       HandleEmptyLine_WhitespaceEditablePreviousSibling) {
+  SetHtmlInnerHTML(R"HTML(
+    <body>
+      <div id='sample' contenteditable='true'>
+        <span id='prev'>content</span><span id='blank'>   </span>
+      </div>
+    </body>
+  )HTML");
+
+  Node* blank =
+      GetDocument().getElementById(AtomicString("blank"))->firstChild();
+  ASSERT_NE(blank, nullptr);
+
+  const PositionInFlatTree pos(blank, 0);
+  PositionInFlatTree result =
+      SelectionControllerUtils::HandleEmptyLine(blank, pos, 64);
+  EXPECT_NE(pos, result);
+}
+#endif  // BUILDFLAG(ARKWEB_UNITTESTS)

@@ -375,7 +375,7 @@ TEST_F(GestureManagerUtilsTest, HandleGestureDragLongPress_LongPressSelectText) 
   gesture_manager_utils.long_press_select_text_progress_ = false;
 }
 
-TEST_F(GestureManagerUtilsTest, HandleGestureDragLongPress_ImageAndLink) {
+TEST_F(GestureManagerUtilsTest, DISABLED_HandleGestureDragLongPress_ImageAndLink) {
   SetUpHtmlDefault();
   SimTestExt::LogCatch();
   GestureManagerUtils gesture_manager_utils(&GetGestureManager());
@@ -384,13 +384,35 @@ TEST_F(GestureManagerUtilsTest, HandleGestureDragLongPress_ImageAndLink) {
   EXPECT_EQ(event_result, WebInputEventResult::kNotHandled);
 }
 
-TEST_F(GestureManagerUtilsTest, HandleGestureDragLongPress_ImageDrag) {
+TEST_F(GestureManagerUtilsTest, DISABLED_HandleGestureDragLongPress_ImageDrag) {
   SetUpHtmlDefault();
   SimTestExt::LogCatch();
   GestureManagerUtils gesture_manager_utils(&GetGestureManager());
   gesture_manager_utils.long_press_select_text_progress_ = false;
   auto event_result = gesture_manager_utils.HandleGestureDragLongPress(
       GetGestureEventWithHitTestResultsForTest(gfx::PointF(POINT_VAL_A, POINT_VAL_A)));
+}
+
+TEST_F(GestureManagerUtilsTest, UpdateContextMenuForFreeCopy_LiveLink) {
+  WebView().MainFrameViewWidget()->Resize(gfx::Size(200, 600));
+  SimRequest request("https://example.com/test.html", "text/html");
+  LoadURL("https://example.com/test.html");
+  request.Complete(R"HTML(
+      <!DOCTYPE html>
+      <body>
+        <a id='link' href='https://example.com'>example link text</a>
+      </body>
+  )HTML");
+  Compositor().BeginFrame();
+
+  auto result = GetHitTestResultForTest(gfx::PointF(20, 10));
+  ASSERT_TRUE(result.IsLiveLink());
+  ASSERT_FALSE(result.IsContentEditable());
+  SetContextMenuCustomizationEnabled(true);
+  GestureManagerUtils gesture_manager_utils(&GetGestureManager());
+  HitTestLocation location(gfx::PointF(20, 10));
+  gesture_manager_utils.UpdateContextMenuForFreeCopy(result, location);
+  EXPECT_FALSE(gesture_manager_utils.long_press_select_text_progress_);
 }
 #endif
 

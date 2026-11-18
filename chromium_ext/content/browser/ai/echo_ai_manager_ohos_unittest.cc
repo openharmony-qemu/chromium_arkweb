@@ -71,8 +71,12 @@ class MockWebContentsDelegate : public WebContentsDelegate {
     uuid_ = uuid;
     input_ = input;
     if (callback) {
-      std::move(callback).Run(AISessionResultType::SUCCESS, "");
+      std::move(callback).Run(create_session_result_, "");
     }
+  }
+
+  void SetCreateSessionResult(AISessionResultType result) {
+    create_session_result_ = result;
   }
 
   void OnExecuteAIAction(AISessionType type,
@@ -95,6 +99,7 @@ class MockWebContentsDelegate : public WebContentsDelegate {
   bool on_destroy_ai_session_called_ = false;
   AISessionType type_;
   AISessionType destroy_type_;
+  AISessionResultType create_session_result_ = AISessionResultType::SUCCESS;
   std::string uuid_;
   std::string input_;
 };
@@ -1509,6 +1514,127 @@ TEST_F(EchoAIManagerOHOSTest,
 
   EXPECT_TRUE(client.on_result_called_);
   EXPECT_FALSE(client.on_error_called_);
+}
+
+TEST_F(EchoAIManagerOHOSTest, CreateWriter_DelegateCreateSessionFails) {
+  delegate_->SetCreateSessionResult(AISessionResultType::FAILURE);
+  auto options = blink::mojom::AIWriterCreateOptions::New(
+      std::nullopt, blink::mojom::AIWriterTone::kNeutral,
+      blink::mojom::AIWriterFormat::kPlainText,
+      blink::mojom::AIWriterLength::kMedium,
+      std::vector<AILanguageCodePtr>(), std::vector<AILanguageCodePtr>(),
+      AILanguageCode::New("en"));
+
+  MockAIManagerCreateWriterClient client;
+  CreateWriter(client.BindRemote(), std::move(options));
+
+  EXPECT_FALSE(client.on_result_called_);
+  EXPECT_TRUE(client.on_error_called_);
+  EXPECT_EQ(client.error_,
+            blink::mojom::AIManagerCreateClientError::kUnableToCreateSession);
+}
+
+TEST_F(EchoAIManagerOHOSTest, CreateSummarizer_DelegateCreateSessionFails) {
+  delegate_->SetCreateSessionResult(AISessionResultType::FAILURE);
+  auto options = blink::mojom::AISummarizerCreateOptions::New(
+      std::nullopt, blink::mojom::AISummarizerType::kTLDR,
+      blink::mojom::AISummarizerFormat::kPlainText,
+      blink::mojom::AISummarizerLength::kShort,
+      std::vector<AILanguageCodePtr>(), std::vector<AILanguageCodePtr>(),
+      AILanguageCode::New("en"));
+
+  MockAIManagerCreateSummarizerClient client;
+  CreateSummarizer(client.BindRemote(), std::move(options));
+
+  EXPECT_FALSE(client.on_result_called_);
+  EXPECT_TRUE(client.on_error_called_);
+  EXPECT_EQ(client.error_,
+            blink::mojom::AIManagerCreateClientError::kUnableToCreateSession);
+}
+
+TEST_F(EchoAIManagerOHOSTest, CreateRewriter_DelegateCreateSessionFails) {
+  delegate_->SetCreateSessionResult(AISessionResultType::FAILURE);
+  auto options = blink::mojom::AIRewriterCreateOptions::New(
+      std::nullopt, blink::mojom::AIRewriterTone::kAsIs,
+      blink::mojom::AIRewriterFormat::kPlainText,
+      blink::mojom::AIRewriterLength::kAsIs,
+      std::vector<AILanguageCodePtr>(), std::vector<AILanguageCodePtr>(),
+      AILanguageCode::New("en"));
+
+  MockAIManagerCreateRewriterClient client;
+  CreateRewriter(client.BindRemote(), std::move(options));
+
+  EXPECT_FALSE(client.on_result_called_);
+  EXPECT_TRUE(client.on_error_called_);
+  EXPECT_EQ(client.error_,
+            blink::mojom::AIManagerCreateClientError::kUnableToCreateSession);
+}
+
+TEST_F(EchoAIManagerOHOSTest, CreateProofreader_DelegateCreateSessionFails) {
+  delegate_->SetCreateSessionResult(AISessionResultType::FAILURE);
+  std::vector<AILanguageCodePtr> codes;
+  codes.push_back(AILanguageCode::New("en"));
+  auto options = blink::mojom::AIProofreaderCreateOptions::New(
+      true, true, AILanguageCode::New("en"), std::move(codes));
+
+  MockAIManagerCreateProofreaderClient client;
+  CreateProofreader(client.BindRemote(), std::move(options));
+
+  EXPECT_FALSE(client.on_result_called_);
+  EXPECT_TRUE(client.on_error_called_);
+  EXPECT_EQ(client.error_,
+            blink::mojom::AIManagerCreateClientError::kUnableToCreateSession);
+}
+
+TEST_F(EchoAIManagerOHOSTest, CreateLanguageModel_DelegateCreateSessionFails) {
+  delegate_->SetCreateSessionResult(AISessionResultType::FAILURE);
+  auto options = AILanguageModelCreateOptions::New(
+      nullptr, std::vector<AILanguageModelPromptPtr>(),
+      std::vector<AILanguageModelExpectedPtr>(),
+      std::vector<AILanguageModelExpectedPtr>());
+
+  MockAIManagerCreateLanguageModelClient client;
+  CreateLanguageModel(client.BindRemote(), std::move(options));
+
+  EXPECT_FALSE(client.on_result_called_);
+  EXPECT_TRUE(client.on_error_called_);
+  EXPECT_EQ(client.error_,
+            blink::mojom::AIManagerCreateClientError::kUnableToCreateSession);
+}
+
+TEST_F(EchoAIManagerOHOSTest, CreateTranslator_DelegateCreateSessionFails) {
+  delegate_->SetCreateSessionResult(AISessionResultType::FAILURE);
+  auto options = blink::mojom::TranslatorCreateOptions::New(
+      blink::mojom::TranslatorLanguageCode::New("en"),
+      blink::mojom::TranslatorLanguageCode::New("zh"), mojo::NullRemote());
+
+  MockTranslationManagerCreateTranslatorClient client;
+  CreateTranslator(client.BindRemote(), std::move(options), false);
+
+  EXPECT_TRUE(client.on_result_called_);
+  ASSERT_TRUE(client.result_);
+  ASSERT_TRUE(client.result_->is_error());
+  EXPECT_EQ(client.result_->get_error(),
+            blink::mojom::CreateTranslatorError::kFailedToCreateTranslator);
+}
+
+TEST_F(EchoAIManagerOHOSTest,
+       CreateLanguageDetector_DelegateCreateSessionFails) {
+  delegate_->SetCreateSessionResult(AISessionResultType::FAILURE);
+  bool callback_called = false;
+  mojo::PendingRemote<blink::mojom::AILanguageDetector> detector_remote;
+
+  CreateLanguageDetector(base::BindOnce(
+      [](bool* called,
+         mojo::PendingRemote<blink::mojom::AILanguageDetector>* out,
+         mojo::PendingRemote<blink::mojom::AILanguageDetector> result) {
+        *called = true;
+        *out = std::move(result);
+      },
+      &callback_called, &detector_remote));
+
+  EXPECT_TRUE(callback_called);
+  EXPECT_FALSE(detector_remote.is_valid());
 }
 
 }  // namespace content

@@ -73,8 +73,12 @@ class MockWebContentsDelegate : public WebContentsDelegate {
     uuid_ = uuid;
     input_ = input;
     if (callback) {
-      std::move(callback).Run(AISessionResultType::SUCCESS, "");
+      std::move(callback).Run(create_session_result_, "");
     }
+  }
+
+  void SetCreateSessionResult(AISessionResultType result) {
+    create_session_result_ = result;
   }
 
   void OnExecuteAIAction(AISessionType type,
@@ -101,6 +105,7 @@ class MockWebContentsDelegate : public WebContentsDelegate {
   AISessionType type_;
   AISessionType execute_type_;
   AISessionType destroy_type_;
+  AISessionResultType create_session_result_ = AISessionResultType::SUCCESS;
   std::string uuid_;
   std::string input_;
   std::string execute_uuid_;
@@ -1021,6 +1026,25 @@ TEST_F(EchoAILanguageModelOHOSTest, ForkWithPromptsAndExpectedCopies) {
 
   EXPECT_TRUE(client.on_result_called_);
   EXPECT_TRUE(client.info_);
+}
+
+TEST_F(EchoAILanguageModelOHOSTest, Fork_DelegateCreateSessionFails) {
+  EchoAILanguageModelOHOS model(
+      web_contents(), base::BindOnce([](bool) {}), nullptr,
+      base::flat_set<AILanguageModelPromptType>{
+          AILanguageModelPromptType::kText},
+      std::vector<AILanguageModelExpectedPtr>(),
+      std::vector<AILanguageModelExpectedPtr>(),
+      std::vector<AILanguageModelPromptPtr>(), 0);
+
+  delegate_->SetCreateSessionResult(AISessionResultType::FAILURE);
+  MockAIManagerCreateLanguageModelClient client;
+  CallFork(model, client.BindRemote());
+
+  EXPECT_FALSE(client.on_result_called_);
+  EXPECT_TRUE(client.on_error_called_);
+  EXPECT_EQ(client.error_,
+            blink::mojom::AIManagerCreateClientError::kUnableToCreateSession);
 }
 
 }  // namespace content
