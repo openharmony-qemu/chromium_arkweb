@@ -735,4 +735,158 @@ TEST_F(DragControllerTest, GetVisibleRectToUIInRootFrameWithScaleAndScroll) {
   EXPECT_GE(result.height(), 0);
 }
 
+TEST_F(DragControllerTest, DragLinkCheckSrcAndTypeWithNullDragState) {
+  SetBodyInnerHTML(R"HTML(
+    <a id='drag' href='https://foobarbaz.com'>foobarbaz</a>
+  )HTML");
+  ASSERT_TRUE(GetFrame().GetPage());
+  auto& controller = GetFrame().GetPage()->GetDragController();
+  controller.SetDragInitState(true);
+  controller.ContextDestroyed();
+  EXPECT_FALSE(controller.DragLinkCheckSrcAndType());
+}
+
+TEST_F(DragControllerTest, StartDragLinkEffectsWithElement) {
+  SetBodyInnerHTML(R"HTML(
+    <a id='drag' href='https://foobarbaz.com'>foobarbaz</a>
+  )HTML");
+  ASSERT_TRUE(GetFrame().GetPage());
+  auto& controller = GetFrame().GetPage()->GetDragController();
+  Element* drag = GetDocument().getElementById(AtomicString("drag"));
+  ASSERT_NE(drag, nullptr);
+  auto& drag_state = controller.GetDragState();
+  drag_state.drag_type_ = kDragSourceActionLink;
+  drag_state.drag_src_ = drag;
+  controller.SetDragInitState(true);
+  controller.StartDragLinkEffects();
+  EXPECT_TRUE(drag->getAttribute(html_names::kStyleAttr).Contains("color: gray"));
+}
+
+TEST_F(DragControllerTest, RestoreDragLinkEffectsWithElement) {
+  SetBodyInnerHTML(R"HTML(
+    <a id='drag' href='https://foobarbaz.com' style='color: gray;'>foobarbaz</a>
+  )HTML");
+  ASSERT_TRUE(GetFrame().GetPage());
+  auto& controller = GetFrame().GetPage()->GetDragController();
+  Element* drag = GetDocument().getElementById(AtomicString("drag"));
+  ASSERT_NE(drag, nullptr);
+  auto& drag_state = controller.GetDragState();
+  drag_state.drag_type_ = kDragSourceActionLink;
+  drag_state.drag_src_ = drag;
+  controller.SetDragInitState(true);
+  controller.RestoreDragLinkEffects();
+  EXPECT_FALSE(drag->getAttribute(html_names::kStyleAttr).Contains("color: gray"));
+}
+
+TEST_F(DragControllerTest, StartDragTextEffectsWithImageElement) {
+  SetBodyInnerHTML(R"HTML(
+    <img id='drag' src="data:image/png;base64,)HTML" +
+                     String(BASE64_RED_IMAGE_DATA_3_3) +
+                     R"HTML(" width="100%" height="auto">
+  )HTML");
+  ASSERT_TRUE(GetFrame().GetPage());
+  auto& controller = GetFrame().GetPage()->GetDragController();
+  Element* drag = GetDocument().getElementById(AtomicString("drag"));
+  ASSERT_NE(drag, nullptr);
+  auto& drag_state = controller.GetDragState();
+  drag_state.drag_type_ = kDragSourceActionImage;
+  drag_state.drag_src_ = drag;
+  controller.SetDragInitState(true);
+  EXPECT_TRUE(controller.IsInImageDraging());
+  controller.StartDragTextEffects();
+  EXPECT_TRUE(controller.IsInImageDraging());
+}
+
+TEST_F(DragControllerTest, RestoreDragTextEffectsWithImageElement) {
+  SetBodyInnerHTML(R"HTML(
+    <img id='drag' src="data:image/png;base64,)HTML" +
+                     String(BASE64_RED_IMAGE_DATA_3_3) +
+                     R"HTML(" width="100%" height="auto">
+  )HTML");
+  ASSERT_TRUE(GetFrame().GetPage());
+  auto& controller = GetFrame().GetPage()->GetDragController();
+  Element* drag = GetDocument().getElementById(AtomicString("drag"));
+  ASSERT_NE(drag, nullptr);
+  auto& drag_state = controller.GetDragState();
+  drag_state.drag_type_ = kDragSourceActionImage;
+  drag_state.drag_src_ = drag;
+  controller.SetDragInitState(true);
+  controller.RestoreDragTextEffects();
+  EXPECT_TRUE(controller.IsInImageDraging());
+}
+
+TEST_F(DragControllerTest, StartDragImageEffectsWithNonImageElement) {
+  SetBodyInnerHTML(R"HTML(
+    <a id='drag' href='https://foobarbaz.com'>foobarbaz</a>
+  )HTML");
+  ASSERT_TRUE(GetFrame().GetPage());
+  auto& controller = GetFrame().GetPage()->GetDragController();
+  Element* drag = GetDocument().getElementById(AtomicString("drag"));
+  ASSERT_NE(drag, nullptr);
+  auto& drag_state = controller.GetDragState();
+  drag_state.drag_src_ = drag;
+  controller.StartDragImageEffects();
+  EXPECT_FALSE(drag->getAttribute(html_names::kStyleAttr).Contains("filter"));
+}
+
+TEST_F(DragControllerTest, StartDragImageEffectsWithOpacityStyle) {
+  SetBodyInnerHTML(R"HTML(
+    <img id='drag' src="data:image/png;base64,)HTML" +
+                     String(BASE64_RED_IMAGE_DATA_3_3) +
+                     R"HTML(" style='opacity: 0.5;' width="100%" height="auto">
+  )HTML");
+  ASSERT_TRUE(GetFrame().GetPage());
+  auto& controller = GetFrame().GetPage()->GetDragController();
+  Element* drag = GetDocument().getElementById(AtomicString("drag"));
+  ASSERT_NE(drag, nullptr);
+  auto& drag_state = controller.GetDragState();
+  drag_state.drag_src_ = drag;
+  controller.StartDragImageEffects();
+  String style = drag->getAttribute(html_names::kStyleAttr);
+  EXPECT_TRUE(style.Contains("opacity: 0.5"));
+  EXPECT_FALSE(style.Contains("filter"));
+}
+
+TEST_F(DragControllerTest, RestoreDragImageEffectsWithNonImageElement) {
+  SetBodyInnerHTML(R"HTML(
+    <a id='drag' href='https://foobarbaz.com'>foobarbaz</a>
+  )HTML");
+  ASSERT_TRUE(GetFrame().GetPage());
+  auto& controller = GetFrame().GetPage()->GetDragController();
+  Element* drag = GetDocument().getElementById(AtomicString("drag"));
+  ASSERT_NE(drag, nullptr);
+  auto& drag_state = controller.GetDragState();
+  drag_state.drag_src_ = drag;
+  controller.RestoreDragImageEffects();
+  EXPECT_FALSE(drag->getAttribute(html_names::kStyleAttr).Contains("filter"));
+}
+
+TEST_F(DragControllerTest, RestoreDragImageEffectsWithStartedEffects) {
+  SetBodyInnerHTML(R"HTML(
+    <img id='drag' src="data:image/png;base64,)HTML" +
+                     String(BASE64_RED_IMAGE_DATA_3_3) +
+                     R"HTML(" width="100%" height="auto">
+  )HTML");
+  ASSERT_TRUE(GetFrame().GetPage());
+  auto& controller = GetFrame().GetPage()->GetDragController();
+  Element* drag = GetDocument().getElementById(AtomicString("drag"));
+  ASSERT_NE(drag, nullptr);
+  auto& drag_state = controller.GetDragState();
+  drag_state.drag_src_ = drag;
+  controller.StartDragImageEffects();
+  controller.RestoreDragImageEffects();
+  EXPECT_FALSE(drag->getAttribute(html_names::kStyleAttr).Contains("filter"));
+}
+
+TEST_F(DragControllerTest, IsDragEnabledWithNullDragSrc) {
+  SetBodyInnerHTML(R"HTML(
+    <a id='drag' href='https://foobarbaz.com'>foobarbaz</a>
+  )HTML");
+  ASSERT_TRUE(GetFrame().GetPage());
+  auto& controller = GetFrame().GetPage()->GetDragController();
+  auto& drag_state = controller.GetDragState();
+  drag_state.drag_src_ = nullptr;
+  EXPECT_FALSE(controller.IsDragEnabled());
+}
+
 }

@@ -1866,6 +1866,185 @@ TEST_F(CommandActionDOMHelperTest, ExecuteFocus_ContentEditablePlaintextOnly) {
   EXPECT_EQ(GetDocument().FocusedElement(), el);
 }
 
+
+TEST_F(CommandActionDOMHelperTest, FindElementById_DocumentNull) {
+  SetBodyContent("<input id='name' type='text'>");
+  Element* const input = GetDocument().getElementById(AtomicString("name"));
+  ASSERT_NE(nullptr, input);
+  const std::string valid_id = ElementId(*input);
+  ASSERT_FALSE(valid_id.empty());
+
+  int32_t error_code = static_cast<int32_t>(WebCommandErrorCode::FAILED);
+  EXPECT_EQ(nullptr, CommandActionDOMHelper::FindElementById(
+                         WebFrame(), nullptr, valid_id, &error_code));
+  EXPECT_EQ(static_cast<int32_t>(WebCommandErrorCode::PAGE_NOT_READY),
+            error_code);
+}
+
+TEST_F(CommandActionDOMHelperTest, ExecuteSelect_MultipleSelect_NegativeIndex) {
+  SetBodyContent(
+      "<select id='color' multiple>"
+      "<option value='red'>Red</option>"
+      "</select>");
+  EXPECT_EQ(
+      static_cast<int32_t>(WebCommandErrorCode::SELECT_INDEX_OUT_OF_RANGE),
+      CommandActionDOMHelper::ExecuteSelect(
+          &GetDocument(), "//select[@id='color']", {-1}, {}));
+}
+
+TEST_F(CommandActionDOMHelperTest, ExecuteFocus_ButtonNoSuppressClicks) {
+  SetBodyContent("<button id='btn'>submit</button>");
+  auto* const button = GetDocument().getElementById(AtomicString("btn"));
+  ASSERT_NE(nullptr, button);
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteFocus(
+      &GetDocument(), "//button[@id='btn']", false);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+  EXPECT_EQ(GetDocument().FocusedElement(), button);
+}
+
+TEST_F(CommandActionDOMHelperTest,
+       ExecuteFocus_ContentEditablePlaintextOnlySuppressKeyboard) {
+  SetBodyContent("<div id='editor' contenteditable='plaintext-only'>hi</div>");
+  auto* const el = GetDocument().getElementById(AtomicString("editor"));
+  ASSERT_NE(nullptr, el);
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteFocus(
+      &GetDocument(), "//div[@id='editor']", true);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+  EXPECT_EQ(GetDocument().FocusedElement(), el);
+  EXPECT_EQ(el->getAttribute(html_names::kContenteditableAttr),
+            "plaintext-only");
+  EXPECT_FALSE(el->hasAttribute(html_names::kTabindexAttr));
+}
+
+TEST_F(CommandActionDOMHelperTest,
+       ExecuteFocus_ContentEditableWithTabindexNoSuppress) {
+  SetBodyContent(
+      "<div id='editor' contenteditable='true' tabindex='0'>hello</div>");
+  auto* const el = GetDocument().getElementById(AtomicString("editor"));
+  ASSERT_NE(nullptr, el);
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteFocus(
+      &GetDocument(), "//div[@id='editor']", false);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+  EXPECT_EQ(GetDocument().FocusedElement(), el);
+}
+
+TEST_F(CommandActionDOMHelperTest, ExecuteInputInsert_FocusedNonEditable) {
+  SetBodyContent("<div id='static' tabindex='0'>text</div>");
+  auto* const el = GetDocument().getElementById(AtomicString("static"));
+  ASSERT_NE(nullptr, el);
+  GetDocument().SetFocusedElement(el, FocusParams(SelectionBehaviorOnFocus::kNone,
+                                                  mojom::blink::FocusType::kNone,
+                                                  nullptr));
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteInputInsert(
+      &GetDocument(), "hello", 0);
+  EXPECT_EQ(result,
+            static_cast<int32_t>(WebCommandErrorCode::ELEMENT_TYPE_MISMATCH));
+}
+
+TEST_F(CommandActionDOMHelperTest, ExecuteAutoFill_NodeIdNotFoundEmptyXPath) {
+  SetBodyContent("<input id='target' type='text'>");
+  int32_t result = CommandActionDOMHelper::ExecuteAutoFill(
+      &GetDocument(), "", 2147483647, "hello", 0, 0);
+  EXPECT_EQ(result,
+            static_cast<int32_t>(WebCommandErrorCode::ELEMENT_NOT_FOUND));
+}
+
+TEST_F(CommandActionDOMHelperTest, ExecuteScroll_TargetIsDocumentElement) {
+  SetBodyContent("<div id='target'>content</div>");
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteScroll(
+      &GetDocument(), "//html", "top", 0);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+}
+
+TEST_F(CommandActionDOMHelperTest, ExecuteScroll_BodyIsScrollContainer) {
+  GetDocument().body()->setAttribute(
+      html_names::kStyleAttr,
+      AtomicString("overflow:scroll;height:50px;display:block"));
+  SetBodyContent(
+      "<div style='height:1000px'><div id='target'>content</div></div>");
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteScroll(
+      &GetDocument(), "//div[@id='target']", "top", 0);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+}
+
+TEST_F(CommandActionDOMHelperTest, ExecuteScroll_TargetIsBody) {
+  SetBodyContent("<div>content</div>");
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteScroll(
+      &GetDocument(), "//body", "top", 0);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+}
+
+TEST_F(CommandActionDOMHelperTest, ExecuteInputSetCursor_ContentEditableEmpty) {
+  SetBodyContent("<div id='editor' contenteditable='true'></div>");
+  auto* const el = GetDocument().getElementById(AtomicString("editor"));
+  ASSERT_NE(nullptr, el);
+  GetDocument().SetFocusedElement(el, FocusParams(SelectionBehaviorOnFocus::kNone,
+                                                  mojom::blink::FocusType::kNone,
+                                                  nullptr));
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteInputSetCursor(
+      &GetDocument(), 0);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+}
+
+TEST_F(CommandActionDOMHelperTest,
+       ExecuteInputSetCursor_ContentEditableOnlyElementChild) {
+  SetBodyContent("<div id='editor' contenteditable='true'><br></div>");
+  auto* const el = GetDocument().getElementById(AtomicString("editor"));
+  ASSERT_NE(nullptr, el);
+  GetDocument().SetFocusedElement(el, FocusParams(SelectionBehaviorOnFocus::kNone,
+                                                  mojom::blink::FocusType::kNone,
+                                                  nullptr));
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteInputSetCursor(
+      &GetDocument(), 5);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+}
+
+TEST_F(CommandActionDOMHelperTest,
+       ExecuteAutoFill_ResolvedByNodeId_InsertTextarea) {
+  SetBodyContent("<textarea id='target'>abc</textarea>");
+  auto* const textarea = To<HTMLTextAreaElement>(
+      GetDocument().getElementById(AtomicString("target")));
+  ASSERT_NE(nullptr, textarea);
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteAutoFill(
+      &GetDocument(), "", textarea->GetDomNodeId(), "XYZ", 1, 1);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+  EXPECT_EQ("aXYZbc", textarea->Value());
+}
+
+TEST_F(CommandActionDOMHelperTest, ExecuteAutoFill_InsertInputIndexClamp) {
+  SetBodyContent("<input id='target' type='text' value='hi'>");
+  auto* const input = To<HTMLInputElement>(
+      GetDocument().getElementById(AtomicString("target")));
+  ASSERT_NE(nullptr, input);
+  int32_t result = CommandActionDOMHelper::ExecuteAutoFill(
+      &GetDocument(), "//input[@id='target']", 0, " world", 100, 1);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+  EXPECT_EQ("hi world", input->Value());
+}
+
+TEST_F(CommandActionDOMHelperTest,
+       ExecuteAutoFill_OverwriteTextareaByNodeId) {
+  SetBodyContent("<textarea id='target'>old</textarea>");
+  auto* const textarea = To<HTMLTextAreaElement>(
+      GetDocument().getElementById(AtomicString("target")));
+  ASSERT_NE(nullptr, textarea);
+  UpdateAllLifecyclePhasesForTest();
+  int32_t result = CommandActionDOMHelper::ExecuteAutoFill(
+      &GetDocument(), "", textarea->GetDomNodeId(), "new", 0, 0);
+  EXPECT_EQ(result, static_cast<int32_t>(WebCommandErrorCode::SUCCESS));
+  EXPECT_EQ("new", textarea->Value());
+}
+
 }  // namespace blink
 
 #endif  // BUILDFLAG(ARKWEB_INPUT_EVENTS)
