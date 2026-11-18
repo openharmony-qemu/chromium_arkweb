@@ -23,6 +23,8 @@
 #include "base/time/time.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
+extern "C" __attribute__((weak)) int __llvm_profile_write_file(void);
+
 namespace base {
 namespace ohos {
 
@@ -243,6 +245,9 @@ TEST_F(InvisibleRenderingThrottlerTest,
   EXPECT_EQ(throttler_.throttle_info_map_[1].state,
             RenderingThrottleState::NORMAL);
   EXPECT_TRUE(throttler_.throttle_info_map_[1].visible);
+    if (__llvm_profile_write_file) {
+      __llvm_profile_write_file();
+    }
 }
 
 }  // namespace ohos
