@@ -537,7 +537,7 @@ TEST_F(FlingBoosterTest, ShouldLimitFlingVelocity_MixedSignBothExceed) {
   EXPECT_EQ(velocity.y(), -5000);
 }
 
-// Branch: ShouldLimitFlingVelocity with vx exactly at max -> no clamp for x
+// Branch: ShouldLimitFlingVelocity with vx exactly at max -> no clamp for x.
 TEST_F(FlingBoosterTest, ShouldLimitFlingVelocity_XAtMaxNoClamp) {
   ScopedFlingGlobalState scoped_global_state;
   Vector2dF max_fling_velocity_{5000, 5000};
@@ -548,7 +548,7 @@ TEST_F(FlingBoosterTest, ShouldLimitFlingVelocity_XAtMaxNoClamp) {
   EXPECT_EQ(velocity.y(), 5000);
 }
 
-// Branch: ShouldLimitFlingVelocity with vy exactly at max -> no clamp for y
+// Branch: ShouldLimitFlingVelocity with vy exactly at max -> no clamp for y.
 TEST_F(FlingBoosterTest, ShouldLimitFlingVelocity_YAtMaxNoClamp) {
   ScopedFlingGlobalState scoped_global_state;
   Vector2dF max_fling_velocity_{5000, 5000};
@@ -557,6 +557,29 @@ TEST_F(FlingBoosterTest, ShouldLimitFlingVelocity_YAtMaxNoClamp) {
   ShouldLimitFlingVelocity(velocity, max_fling_velocity_);
   EXPECT_EQ(velocity.x(), 5000);
   EXPECT_EQ(velocity.y(), 5000);
+}
+
+// Branch: ScaleVelocity with negative dominant y velocity scales
+// only the y component by 1.5 (high-velocity default scale)
+TEST_F(FlingBoosterTest, ScaleVelocityNegativeVelocityYDefaultScale) {
+  testing::NiceMock<OHOS::NWeb::MockOhosAdapterHelper> helper;
+  testing::NiceMock<OHOS::NWeb::MockSystemPropertiesAdapter> system_properties;
+  EXPECT_CALL(helper, GetSystemPropertiesInstance())
+      .WillRepeatedly(ReturnRef(system_properties));
+  EXPECT_CALL(system_properties,
+              GetBoolParameter("web.instructionOptimize.enable", false))
+      .WillOnce(Return(false));
+  EXPECT_CALL(system_properties, GetScrollVelocityScale())
+      .WillOnce(Return("0"));
+  ScopedOhosAdapterHelperOverride scoped_helper(helper);
+  base::test::ScopedCommandLine scoped_command_line;
+  scoped_command_line.GetProcessCommandLine()->AppendSwitch(
+      switches::kDisableLowEndDeviceMode);
+  WebGestureEvent fling_start = CreateFlingStart(Vector2dF(-100, -2000));
+
+  Vector2dF velocity(-100, -2000);
+  ScaleVelocity(fling_start, velocity);
+  EXPECT_EQ(velocity, Vector2dF(-100, -3000));
 }
 
 }  // namespace test

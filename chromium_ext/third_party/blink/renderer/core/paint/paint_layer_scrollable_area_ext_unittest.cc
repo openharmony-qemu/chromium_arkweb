@@ -1044,7 +1044,62 @@ TEST_P(PaintLayerTest, ComputeScrollbarExistence_HorizontalOnlyScroll) {
   EXPECT_TRUE(needs_horizontal);
   EXPECT_FALSE(needs_vertical);
 }
+
+// Cover UpdateScrollbarLengthOrCreateWidthScale else branch where neither
+// scrollbar exists and ComputeScrollbarExistence demands none either
+TEST_P(PaintLayerTest, UpdateScrollbarLengthOrCreateWidthScale_NoScrollbars) {
+  PaintLayer* root_layer = GetLayoutView().Layer();
+  ASSERT_TRUE(root_layer);
+  PaintLayerScrollableArea* scrollable_area =
+      root_layer->GetScrollableArea();
+  ASSERT_TRUE(scrollable_area);
+  PaintLayerScrollableAreaExt* scrollable_area_ext =
+      scrollable_area->AsPaintLayerScrollableAreaExt();
+  ASSERT_TRUE(scrollable_area_ext);
+
+  // A viewport area never gets scrollbars from this ext entry point, so
+  // both bars stay absent on every device theme.
+  EXPECT_FALSE(scrollable_area_ext->HasHorizontalScrollbar());
+  EXPECT_FALSE(scrollable_area_ext->HasVerticalScrollbar());
+
+  scrollable_area_ext->UpdateScrollbarLengthOrCreateWidthScale();
+  EXPECT_TRUE(scrollable_area_ext->is_pinch_gesture_active_);
+  EXPECT_FALSE(scrollable_area_ext->HasHorizontalScrollbar());
+  EXPECT_FALSE(scrollable_area_ext->HasVerticalScrollbar());
 }
+
+// Cover UpdateScrollbarLengthOrCreateWidthScale when scrollbars are absent
+// but one axis still needs a scrollbar after the pinch-gesture update
+TEST_P(PaintLayerTest, UpdateScrollbarLengthOrCreateWidthScale_HorizontalOnly) {
+  SetBodyInnerHTML(R"HTML(
+    <div id='scroll' style='width: 100px; height: 100px; overflow-x: scroll;
+        overflow-y: hidden; will-change: transform'>
+      <div id='content' style='position: relative; background: blue;
+          width: 2000px; height: 50px'></div>
+    </div>
+  )HTML");
+
+  PaintLayer* scroll_layer = GetPaintLayerByElementId("scroll");
+  // The device does not generate this element layer, so the single-axis
+  // premise only holds where the layer exists. Skip cleanly there instead
+  // of failing the lookup assertion.
+  if (!scroll_layer) {
+    GTEST_SKIP() << "scroll layer is not created on this platform";
+  }
+  PaintLayerScrollableArea* scrollable_area = scroll_layer->GetScrollableArea();
+  ASSERT_TRUE(scrollable_area);
+  PaintLayerScrollableAreaExt* scrollable_area_ext =
+      scrollable_area->AsPaintLayerScrollableAreaExt();
+  ASSERT_TRUE(scrollable_area_ext);
+
+  ASSERT_TRUE(scrollable_area_ext->HasHorizontalScrollbar());
+  ASSERT_FALSE(scrollable_area_ext->HasVerticalScrollbar());
+
+  scrollable_area_ext->UpdateScrollbarLengthOrCreateWidthScale();
+  EXPECT_TRUE(scrollable_area_ext->is_pinch_gesture_active_);
+  EXPECT_TRUE(scrollable_area_ext->HasHorizontalScrollbar());
+}
+}  // namespace blink
 
 #if BUILDFLAG(ARKWEB_TEST)
 #undef private

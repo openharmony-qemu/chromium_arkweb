@@ -76,6 +76,18 @@ class NativeScrollerOhosPropertyTest : public testing::Test {
 };
 
 TEST(NativeScrollerOhosTest, ParameterizedFlingTest) {
+  // Install a mocked adapter helper so GetScrollFriction is deterministic.
+  // On a real device the system scroll friction may differ from the 0.75
+  // default the expectations below are derived from, which makes the
+  // velocity and delta assertions fail. An empty mocked string keeps the
+  // default friction on every environment.
+  testing::NiceMock<OHOS::NWeb::MockOhosAdapterHelper> helper;
+  testing::NiceMock<OHOS::NWeb::MockSystemPropertiesAdapter> properties;
+  ON_CALL(helper, GetSystemPropertiesInstance())
+      .WillByDefault(testing::ReturnRef(properties));
+  ON_CALL(properties, GetScrollFriction()).WillByDefault(testing::Return(""));
+  OHOS::NWeb::OhosAdapterHelper::SetInstance(&helper);
+
   for (const auto& test_case : kTestCases) {
     SCOPED_TRACE(test_case.description);
 
@@ -118,6 +130,8 @@ TEST(NativeScrollerOhosTest, ParameterizedFlingTest) {
     cumulative_delta += current_scroll_delta;
     EXPECT_NEAR(cumulative_delta.y(), test_case.expected_final_delta_y, 1);
   }
+
+  OHOS::NWeb::OhosAdapterHelper::SetInstance(nullptr);
 }
 
 TEST(NativeScrollerOhosTest, ConvertNativeScrollerDeviceSource) {
@@ -182,7 +196,15 @@ TEST(NativeScrollerOhosTest, FlingTouchscreenDevice) {
   EXPECT_GT(current_velocity.y(), 0);
 }
 
+// Branch coverage: low velocity below the abort threshold aborts the fling
+// immediately. With pixel_ratio=1 the velocity threshold is 120, so the
+// initial velocity of 100 always satisfies the abort condition and the
+// first Advance reports the animation as finished.
 TEST(NativeScrollerOhosTest, FlingLowVelocity) {
+  GestureConfiguration* configuration = GestureConfiguration::GetInstance();
+  const float original_pixel_ratio = configuration->virtual_pixel_ratio();
+  configuration->set_virtual_pixel_ratio(1.0f);
+
   auto scroller = std::make_unique<NativeScrollerOhos>();
   gfx::Vector2dF velocity(0, 100);
   scroller->Fling(0, 0, velocity.x(), velocity.y(), INT_MIN,
@@ -196,7 +218,9 @@ TEST(NativeScrollerOhosTest, FlingLowVelocity) {
 
   gfx::Vector2dF current_velocity;
   gfx::Vector2dF current_scroll_delta;
-  EXPECT_TRUE(curve->Advance(0.25, current_velocity, current_scroll_delta));
+  EXPECT_FALSE(curve->Advance(0.25, current_velocity, current_scroll_delta));
+
+  configuration->set_virtual_pixel_ratio(original_pixel_ratio);
 }
 
 TEST(NativeScrollerOhosTest, FlingNegativeVelocity) {
