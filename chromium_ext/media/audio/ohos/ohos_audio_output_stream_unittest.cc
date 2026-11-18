@@ -20,6 +20,7 @@
 #include <memory>
 #include <utility>
 
+#include "arkweb/build/features/features.h"
 #include "base/test/task_environment.h"
 #include "base/test/test_mock_time_task_runner.h"
 #include "content/browser/media/session/media_session_impl.h"
@@ -34,12 +35,13 @@
 #include "content/test/test_web_contents.h"
 #include "media/audio/audio_io.h"
 #include "media/audio/audio_thread.h"
+#include "media/audio/ohos/ohos_audio_manager.h"
+#include "media/audio/ohos/ohos_audio_output_callback.h"
+#include "media/base/audio_bus.h"
 #include "media/base/audio_parameters.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "ui/gl/init/gl_factory.h"
-
-#include "media/base/audio_bus.h"
 
 using namespace testing;
 using namespace content;
@@ -428,6 +430,7 @@ TEST_F(OHOSAudioOutputStreamTest, OnSuspend006) {
   stream_->Open();
   stream_->isDestroyed_ = false;
   stream_->running_ = true;
+  stream_->isSuspended_ = true;
   SetSessionFocusState(content::MediaSessionImpl::State::SUSPENDED);
   auto observer =
       new MockMediaSessionPlayerObserver(media::MediaContentType::kPersistent);
@@ -448,6 +451,7 @@ TEST_F(OHOSAudioOutputStreamTest, OnSuspend007) {
   stream_->Open();
   stream_->isDestroyed_ = false;
   stream_->running_ = true;
+  stream_->isSuspended_ = true;
   SetSessionFocusState(content::MediaSessionImpl::State::SUSPENDED);
   stream_->OnSuspend();
   std::string log_output = testing::internal::GetCapturedStderr();
@@ -457,8 +461,8 @@ TEST_F(OHOSAudioOutputStreamTest, OnSuspend007) {
 TEST_F(OHOSAudioOutputStreamTest, OneShotMediaPlayerStopped001) {
   testing::internal::CaptureStderr();
   auto params = AudioParameters(
-    AudioParameters::Format::AUDIO_PCM_LINEAR,
-    ChannelLayoutConfig::FromLayout<CHANNEL_LAYOUT_MONO>(), 8000, 160);
+      AudioParameters::Format::AUDIO_PCM_LINEAR,
+      ChannelLayoutConfig::FromLayout<CHANNEL_LAYOUT_MONO>(), 8000, 160);
   stream_->OneShotMediaPlayerStopped(params);
   std::string log_output = testing::internal::GetCapturedStderr();
   EXPECT_EQ(log_output.find("main_task_runner is nullptr"), std::string::npos);
@@ -609,11 +613,22 @@ TEST_F(OHOSAudioOutputStreamTest, SuspendOtherMediaSession002) {
   testing::internal::CaptureStderr();
   stream_->audioExclusive_ = true;
   stream_->parameters_.set_sample_rate(0);
+  // Seed a valid foreign stream (different render process/frame ids) so the
+  // iteration finds another web's audio to suspend. Own parameters_ stay
+  // invalid (sample rate 0), which also skips the preload/muted check.
+  AudioParameters foreign(
+      AudioParameters::Format::AUDIO_PCM_LINEAR,
+      ChannelLayoutConfig::FromLayout<CHANNEL_LAYOUT_MONO>(), 8000, 160);
+  foreign.set_render_process_id(stream_->parameters_.render_process_id() + 1);
+  foreign.set_render_frame_id(stream_->parameters_.render_frame_id() + 1);
+  OHOSAudioOutputStream::audioParameterSet_.clear();
+  OHOSAudioOutputStream::audioParameterSet_.emplace_back(foreign);
   stream_->SuspendOtherMediaSession();
   std::string log_output = testing::internal::GetCapturedStderr();
   EXPECT_NE(
       log_output.find("MediaSession is suspending the audio in other web."),
       std::string::npos);
+  OHOSAudioOutputStream::audioParameterSet_.clear();
 }
 
 TEST_F(OHOSAudioOutputStreamTest, SuspendOtherMediaSession003) {
@@ -1039,7 +1054,7 @@ TEST_F(OHOSAudioOutputStreamTest, OnWriteData003) {
   std::string log_output = testing::internal::GetCapturedStderr();
   EXPECT_NE(log_output.find("OnWriteData failed, callback_ is nullptr"),
             std::string::npos);
-  delete[] buffer;          
+  delete[] buffer;
 }
 
 TEST_F(OHOSAudioOutputStreamTest, OnWriteData004) {
@@ -1295,12 +1310,14 @@ TEST_F(OHOSAudioOutputStreamTest, SuspendOtherMediaSession004) {
   OHOSAudioOutputStream::audioParameterSet_.emplace_back(stream_->parameters_);
   stream_->SuspendOtherMediaSession();
   std::string log_output = testing::internal::GetCapturedStderr();
-  EXPECT_NE(log_output.find("skip mediaSession control because of same audioparameters"),
+  EXPECT_NE(log_output.find(
+                "skip mediaSession control because of same audioparameters"),
             std::string::npos);
   OHOSAudioOutputStream::audioParameterSet_.clear();
 }
 
-// SuspendOtherMediaSession: GetInterruptMode=true, IsPreloadOrMutedMediaMode=true (no suspend)
+// SuspendOtherMediaSession: GetInterruptMode=true,
+// IsPreloadOrMutedMediaMode=true (no suspend)
 TEST_F(OHOSAudioOutputStreamTest, SuspendOtherMediaSession005) {
   testing::internal::CaptureStderr();
   stream_->audioExclusive_ = true;
@@ -1319,8 +1336,9 @@ TEST_F(OHOSAudioOutputStreamTest, SuspendOtherMediaSession005) {
   OHOSAudioOutputStream::audioParameterSet_.emplace_back(other_params);
   stream_->SuspendOtherMediaSession();
   std::string log_output = testing::internal::GetCapturedStderr();
-  EXPECT_EQ(log_output.find("MediaSession is suspending the audio in other web."),
-            std::string::npos);
+  EXPECT_EQ(
+      log_output.find("MediaSession is suspending the audio in other web."),
+      std::string::npos);
   OHOSAudioOutputStream::audioParameterSet_.clear();
 }
 
@@ -1331,7 +1349,8 @@ TEST_F(OHOSAudioOutputStreamTest, InitRender005) {
       AudioParameters::Format::AUDIO_PCM_LINEAR,
       ChannelLayoutConfig::FromLayout<CHANNEL_LAYOUT_MONO>(), 8000, 160);
   playback_params.set_latency_tag(AudioLatency::Type::kPlayback);
-  auto playback_stream = std::make_unique<OHOSAudioOutputStream>(nullptr, playback_params, false);
+  auto playback_stream =
+      std::make_unique<OHOSAudioOutputStream>(nullptr, playback_params, false);
   EXPECT_TRUE(playback_stream->InitRender());
   std::string log_output = testing::internal::GetCapturedStderr();
   EXPECT_EQ(log_output.find(
@@ -1350,7 +1369,8 @@ TEST_F(OHOSAudioOutputStreamTest, SetUpAudioSilentState011) {
   EXPECT_TRUE(stream_->isSilentMode_);
 }
 
-// SetUpAudioSilentState with kInteractive latency_tag, valid WebContents not audible
+// SetUpAudioSilentState with kInteractive latency_tag, valid WebContents not
+// audible
 TEST_F(OHOSAudioOutputStreamTest, SetUpAudioSilentState012) {
   stream_->Open();
   stream_->isSilentMode_ = true;
@@ -1367,11 +1387,114 @@ TEST_F(OHOSAudioOutputStreamTest, IsPreloadOrMutedMediaMode008) {
   EXPECT_TRUE(stream_->isSilentMode_);
 }
 
-// IsPreloadOrMutedMediaMode with kInteractive latency_tag without audio_renderer_
+// IsPreloadOrMutedMediaMode with kInteractive latency_tag without
+// audio_renderer_
 TEST_F(OHOSAudioOutputStreamTest, IsPreloadOrMutedMediaMode009) {
   stream_->audio_renderer_ = nullptr;
   stream_->parameters_.set_latency_tag(AudioLatency::Type::kInteractive);
   EXPECT_EQ(stream_->IsPreloadOrMutedMediaMode(), false);
   EXPECT_FALSE(stream_->isSilentMode_);
+}
+
+namespace {
+
+class MockAudioThreadForClose : public AudioThread {
+ public:
+  void Stop() {}
+  bool IsHung() const { return false; }
+  base::SingleThreadTaskRunner* GetTaskRunner() {
+    return base::SingleThreadTaskRunner::GetCurrentDefault().get();
+  }
+  base::SingleThreadTaskRunner* GetWorkerTaskRunner() {
+    return base::SingleThreadTaskRunner::GetCurrentDefault().get();
+  }
+};
+
+class MockOHOSAudioManagerForClose : public OHOSAudioManager {
+ public:
+  MockOHOSAudioManagerForClose()
+      : OHOSAudioManager(std::make_unique<MockAudioThreadForClose>(), nullptr) {
+  }
+  MOCK_METHOD(void,
+              ReleaseOutputStream,
+              (AudioOutputStream * stream),
+              (override));
+};
+
+}  // namespace
+
+// Close stops the stream, closes the dump file and delegates the release to
+// the audio manager.
+TEST_F(OHOSAudioOutputStreamTest, Close_ReleasesViaManager) {
+  MockOHOSAudioManagerForClose manager;
+  OHOSAudioOutputStream stream(&manager, params_, false);
+  EXPECT_CALL(manager, ReleaseOutputStream(&stream)).Times(1);
+  stream.Close();
+}
+
+// Flush is a no-op for this stream (flushed upon Start by design).
+TEST_F(OHOSAudioOutputStreamTest, Flush001) {
+  stream_->Flush();
+  EXPECT_FALSE(stream_->running_);
+}
+
+// GetInterruptMode reports the exclusive-audio flag which defaults to false.
+TEST_F(OHOSAudioOutputStreamTest, GetInterruptMode001) {
+  EXPECT_FALSE(stream_->GetInterruptMode());
+}
+
+// Prepare evaluates the exclusive-audio mode from the focus controller; out
+// of a session (no players) the flag stays false and no interrupt mode is
+// requested.
+TEST_F(OHOSAudioOutputStreamTest, Prepare003) {
+  testing::internal::CaptureStderr();
+  stream_->Prepare(stream_->parameters_);
+  std::string log_output = testing::internal::GetCapturedStderr();
+  EXPECT_NE(log_output.find("OHOSAudioOutputStream::Prepare"),
+            std::string::npos);
+  EXPECT_FALSE(stream_->GetInterruptMode());
+}
+
+// OnInterruptStop on a stopped stream (running_ false) exits early through
+// the "playback is stopped" path without reporting an error.
+TEST_F(OHOSAudioOutputStreamTest, OnInterruptStop001) {
+  MockAudioSourceCallback callback;
+  stream_->callback_ = &callback;
+  EXPECT_CALL(callback, OnError(_)).Times(0);
+  testing::internal::CaptureStderr();
+  stream_->OnInterruptStop();
+  std::string log_output = testing::internal::GetCapturedStderr();
+  EXPECT_NE(log_output.find("playback is stopped"), std::string::npos);
+}
+
+// ShouldHandleInterruptStopAsRenderError: outside a PC device or without a
+// one-shot player session the interrupt stop is not treated as an error.
+TEST_F(OHOSAudioOutputStreamTest, ShouldHandleInterruptStopAsRenderError001) {
+  EXPECT_FALSE(stream_->ShouldHandleInterruptStopAsRenderError());
+  stream_->parameters_.set_latency_tag(AudioLatency::Type::kInteractive);
+  EXPECT_FALSE(stream_->ShouldHandleInterruptStopAsRenderError());
+}
+
+// ReportError forwards the error to the audio source callback and stops the
+// stream.
+TEST_F(OHOSAudioOutputStreamTest, ReportError003) {
+  MockAudioSourceCallback callback;
+  stream_->callback_ = &callback;
+  stream_->running_ = true;
+  EXPECT_CALL(
+      callback,
+      OnError(
+          ::media::AudioOutputStream::AudioSourceCallback::ErrorType::kUnknown))
+      .Times(1);
+  stream_->ReportError();
+  EXPECT_FALSE(stream_->running_);
+}
+
+// ReportError without a callback only stops the stream (no crash).
+TEST_F(OHOSAudioOutputStreamTest, ReportError004) {
+  stream_->callback_ = nullptr;
+  stream_->running_ = true;
+  stream_->ReportError();
+  EXPECT_FALSE(stream_->running_);
 }
 }  // namespace media

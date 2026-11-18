@@ -445,6 +445,7 @@ bool OhosInterfaceMock::bAVCastControllerGetPlaybackState = false;
 
 bool MockAudioCommonEventSupport::start = false;
 bool MockAudioCommonEventSupport::stop = false;
+bool MockAudioCommonEventSupport::pause = false;
 bool MockAudioCommonEventSupport::release = false;
 bool MockAudioCommonEventSupport::getFrameSizeInCallback = false;
 bool MockAudioCommonEventSupport::getTimestamp = false;
@@ -689,6 +690,13 @@ OH_AudioStream_Result __wrap_OH_AudioCapturer_Stop(OH_AudioCapturer *capturer) {
         return MockAudioCommonEventSupport::GetInstance().OH_AudioCapturer_Stop(capturer);
     }
     return __real_OH_AudioCapturer_Stop(capturer);
+}
+
+OH_AudioStream_Result __wrap_OH_AudioCapturer_Pause(OH_AudioCapturer *capturer) {
+    if (MockAudioCommonEventSupport::pause) {
+        return MockAudioCommonEventSupport::GetInstance().OH_AudioCapturer_Pause(capturer);
+    }
+    return __real_OH_AudioCapturer_Pause(capturer);
 }
 
 OH_AudioStream_Result __wrap_OH_AudioCapturer_Release(OH_AudioCapturer *capturer) {

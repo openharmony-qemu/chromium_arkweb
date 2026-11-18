@@ -491,6 +491,7 @@ public:
 
   MOCK_METHOD(OH_AudioStream_Result, OH_AudioCapturer_Start, (OH_AudioCapturer *capturer));
   MOCK_METHOD(OH_AudioStream_Result, OH_AudioCapturer_Stop, (OH_AudioCapturer *capturer));
+  MOCK_METHOD(OH_AudioStream_Result, OH_AudioCapturer_Pause, (OH_AudioCapturer *capturer));
   MOCK_METHOD(OH_AudioStream_Result, OH_AudioCapturer_Release, (OH_AudioCapturer *capturer));
   MOCK_METHOD(OH_AudioStream_Result, OH_AudioCapturer_GetFrameSizeInCallback,
       (OH_AudioCapturer * capturer, int32_t *frameSize));
@@ -518,6 +519,7 @@ public:
 
   static bool start;
   static bool stop;
+  static bool pause;
   static bool release;
   static bool getFrameSizeInCallback;
   static bool getTimestamp;
@@ -604,6 +606,7 @@ extern "C" {
 
     OH_AudioStream_Result __real_OH_AudioCapturer_Start(OH_AudioCapturer *capturer);
     OH_AudioStream_Result __real_OH_AudioCapturer_Stop(OH_AudioCapturer *capturer);
+    OH_AudioStream_Result __real_OH_AudioCapturer_Pause(OH_AudioCapturer *capturer);
     OH_AudioStream_Result __real_OH_AudioCapturer_Release(OH_AudioCapturer *capturer);
     OH_AudioStream_Result __real_OH_AudioCapturer_GetFrameSizeInCallback(
         OH_AudioCapturer *capturer, int32_t *frameSize);

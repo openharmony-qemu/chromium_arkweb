@@ -189,6 +189,7 @@ config("mock_ndk_api_config") {
     "-Wl,--wrap=OH_BatteryInfo_GetPluggedType",
     "-Wl,--wrap=OH_AudioCapturer_Start",
     "-Wl,--wrap=OH_AudioCapturer_Stop",
+    "-Wl,--wrap=OH_AudioCapturer_Pause",
     "-Wl,--wrap=OH_AudioCapturer_Release",
     "-Wl,--wrap=OH_AudioCapturer_GetFrameSizeInCallback",
     "-Wl,--wrap=OH_AudioCapturer_GetTimestamp",

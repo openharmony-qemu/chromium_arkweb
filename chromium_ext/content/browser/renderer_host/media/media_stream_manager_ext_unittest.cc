@@ -386,6 +386,30 @@ TEST_F(MediaStreamManagerTest, StopScreenCapture006) {
   run_loop.Run();
   base::RunLoop().RunUntilIdle();
 }
+
+// Non-IO thread path of SetScreenCapturePickerShow: posted back to IO, must
+// not crash.
+TEST_F(MediaStreamManagerTest, SetScreenCapturePickerShow003) {
+  GetUIThreadTaskRunner({})->PostTask(
+      FROM_HERE, base::BindOnce(
+                     [](MediaStreamManagerExt* manager) {
+                       manager->SetScreenCapturePickerShow();
+                     },
+                     media_stream_manager_->AsMediaStreamManagerExt()));
+  base::RunLoop().RunUntilIdle();
+}
+
+// Non-IO thread path of DisableSessionReuse: posted back to IO, must not
+// crash.
+TEST_F(MediaStreamManagerTest, DisableSessionReuse003) {
+  GetUIThreadTaskRunner({})->PostTask(
+      FROM_HERE, base::BindOnce(
+                     [](MediaStreamManagerExt* manager) {
+                       manager->DisableSessionReuse();
+                     },
+                     media_stream_manager_->AsMediaStreamManagerExt()));
+  base::RunLoop().RunUntilIdle();
+}
 #endif  // defined(ARKWEB_EX_SCREEN_CAPTURE)
 
 #if BUILDFLAG(ARKWEB_WEBRTC)
