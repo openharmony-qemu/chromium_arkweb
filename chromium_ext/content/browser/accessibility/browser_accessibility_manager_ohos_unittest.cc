@@ -1347,3 +1347,269 @@ TEST_F(BrowserAccessibilityManagerOhosTest, ReplaceSelectedText_NoDelegate) {
   ASSERT_NE(node, nullptr);
   EXPECT_NO_FATAL_FAILURE(manager->ReplaceSelectedText(*node, "value"));
 }
+
+TEST_F(BrowserAccessibilityManagerOhosTest,
+       MoveAccessibilityFocus_InvalidOldId_SkipsClear) {
+  ui::AXNodeData root;
+  root.id = 18000;
+  root.role = ax::mojom::Role::kRootWebArea;
+  root.child_ids = {18001};
+
+  ui::AXNodeData button;
+  button.id = 18001;
+  button.role = ax::mojom::Role::kButton;
+
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(root, button);
+  auto manager = std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+      update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+
+  EXPECT_NO_FATAL_FAILURE(manager->MoveAccessibilityFocus(99999, 18001));
+}
+
+TEST_F(BrowserAccessibilityManagerOhosTest,
+       MoveAccessibilityFocus_InvalidNewId_ReturnsEarly) {
+  ui::AXNodeData root;
+  root.id = 18100;
+  root.role = ax::mojom::Role::kRootWebArea;
+  root.child_ids = {18101};
+
+  ui::AXNodeData button;
+  button.id = 18101;
+  button.role = ax::mojom::Role::kButton;
+
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(root, button);
+  auto manager = std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+      update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+
+  EXPECT_NO_FATAL_FAILURE(manager->MoveAccessibilityFocus(18101, 99999));
+}
+
+TEST_F(BrowserAccessibilityManagerOhosTest,
+       MoveAccessibilityFocus_NewIdIsRoot_SkipsInlineTextBoxes) {
+  ui::AXNodeData root;
+  root.id = 18200;
+  root.role = ax::mojom::Role::kRootWebArea;
+  root.child_ids = {18201};
+
+  ui::AXNodeData button;
+  button.id = 18201;
+  button.role = ax::mojom::Role::kButton;
+
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(root, button);
+  auto manager = std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+      update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+
+  int64_t root_id = manager->GetRootAccessibilityId();
+  ASSERT_NE(root_id, kInvalidAccessibilityId);
+  EXPECT_NO_FATAL_FAILURE(manager->MoveAccessibilityFocus(18201, root_id));
+}
+
+TEST_F(BrowserAccessibilityManagerOhosTest,
+       FireGeneratedEvent_ValueInTextFieldChanged_FocusedTextField) {
+  ui::AXNodeData root;
+  root.id = 18300;
+  root.role = ax::mojom::Role::kRootWebArea;
+  root.child_ids = {18301};
+
+  ui::AXNodeData textfield;
+  textfield.id = 18301;
+  textfield.role = ax::mojom::Role::kTextField;
+  textfield.SetValue("abc");
+
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(root, textfield);
+  update.tree_data.focus_id = 18301;
+  auto manager = std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+      update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  manager->eventDispatcher_ = nullptr;
+
+  ui::BrowserAccessibility* node = manager->GetFromID(18301);
+  ASSERT_NE(node, nullptr);
+  ASSERT_EQ(manager->GetFocus(), node);
+  ASSERT_NO_FATAL_FAILURE(manager->FireGeneratedEvent(
+      AXEventGenerator::Event::VALUE_IN_TEXT_FIELD_CHANGED, node->node()));
+}
+
+TEST_F(BrowserAccessibilityManagerOhosTest,
+       FireGeneratedEvent_NameChanged_FocusedTextField_NoEvent) {
+  ui::AXNodeData root;
+  root.id = 18400;
+  root.role = ax::mojom::Role::kRootWebArea;
+  root.child_ids = {18401};
+
+  ui::AXNodeData textfield;
+  textfield.id = 18401;
+  textfield.role = ax::mojom::Role::kTextField;
+  textfield.SetValue("abc");
+
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(root, textfield);
+  update.tree_data.focus_id = 18401;
+  auto manager = std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+      update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  manager->eventDispatcher_ = nullptr;
+
+  ui::BrowserAccessibility* node = manager->GetFromID(18401);
+  ASSERT_NE(node, nullptr);
+  ASSERT_EQ(manager->GetFocus(), node);
+  ASSERT_NO_FATAL_FAILURE(manager->FireGeneratedEvent(
+      AXEventGenerator::Event::NAME_CHANGED, node->node()));
+}
+
+TEST_F(BrowserAccessibilityManagerOhosTest,
+       FireGeneratedEvent_DocumentSelectionChanged_WithFocusObject) {
+  ui::AXNodeData root;
+  root.id = 18500;
+  root.role = ax::mojom::Role::kRootWebArea;
+  root.child_ids = {18501};
+
+  ui::AXNodeData button;
+  button.id = 18501;
+  button.role = ax::mojom::Role::kButton;
+
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(root, button);
+  update.tree_data.sel_anchor_object_id = 18501;
+  update.tree_data.sel_focus_object_id = 18501;
+  auto manager = std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+      update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  manager->eventDispatcher_ = nullptr;
+
+  ui::BrowserAccessibility* node = manager->GetFromID(18501);
+  ASSERT_NE(node, nullptr);
+  ASSERT_NO_FATAL_FAILURE(manager->FireGeneratedEvent(
+      AXEventGenerator::Event::DOCUMENT_SELECTION_CHANGED, node->node()));
+}
+
+TEST_F(BrowserAccessibilityManagerOhosTest,
+       FireGeneratedEvent_LiveRegionNodeChanged_Assertive) {
+  ui::AXNodeData root;
+  root.id = 18600;
+  root.role = ax::mojom::Role::kRootWebArea;
+  root.child_ids = {18601};
+
+  ui::AXNodeData live_node;
+  live_node.id = 18601;
+  live_node.role = ax::mojom::Role::kStaticText;
+  live_node.SetName(u"Live region content");
+  live_node.AddStringAttribute(ax::mojom::StringAttribute::kLiveStatus,
+                               "assertive");
+
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(root, live_node);
+  auto manager = std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+      update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  manager->eventDispatcher_ = nullptr;
+
+  ui::BrowserAccessibility* node = manager->GetFromID(18601);
+  ASSERT_NE(node, nullptr);
+  ASSERT_NO_FATAL_FAILURE(manager->FireGeneratedEvent(
+      AXEventGenerator::Event::LIVE_REGION_NODE_CHANGED, node->node()));
+}
+
+TEST_F(BrowserAccessibilityManagerOhosTest,
+       FireGeneratedEvent_LiveRegionChanged_PoliteBranch) {
+  ui::AXNodeData root;
+  root.id = 18700;
+  root.role = ax::mojom::Role::kRootWebArea;
+  root.child_ids = {18701};
+
+  ui::AXNodeData live_node;
+  live_node.id = 18701;
+  live_node.role = ax::mojom::Role::kStaticText;
+  live_node.SetName(u"Live region content");
+  live_node.AddStringAttribute(ax::mojom::StringAttribute::kLiveStatus,
+                               "polite");
+
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(root, live_node);
+  auto manager = std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+      update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  manager->eventDispatcher_ = nullptr;
+
+  ui::BrowserAccessibility* node = manager->GetFromID(18701);
+  ASSERT_NE(node, nullptr);
+  ASSERT_NO_FATAL_FAILURE(manager->FireGeneratedEvent(
+      AXEventGenerator::Event::LIVE_REGION_CHANGED, node->node()));
+}
+
+TEST_F(BrowserAccessibilityManagerOhosTest,
+       FireGeneratedEvent_LiveRegionChanged_OffAndFocused) {
+  ui::AXNodeData root;
+  root.id = 18800;
+  root.role = ax::mojom::Role::kRootWebArea;
+  root.child_ids = {18801};
+
+  ui::AXNodeData live_node;
+  live_node.id = 18801;
+  live_node.role = ax::mojom::Role::kStaticText;
+  live_node.SetName(u"Live region content");
+
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(root, live_node);
+  update.tree_data.focus_id = 18801;
+  auto manager = std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+      update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  manager->eventDispatcher_ = nullptr;
+
+  ui::BrowserAccessibility* node = manager->GetFromID(18801);
+  ASSERT_NE(node, nullptr);
+  ASSERT_EQ(manager->GetFocus(), node);
+  ASSERT_NO_FATAL_FAILURE(manager->FireGeneratedEvent(
+      AXEventGenerator::Event::LIVE_REGION_CHANGED, node->node()));
+}
+
+TEST_F(BrowserAccessibilityManagerOhosTest,
+       FireGeneratedEvent_LiveRegionChanged_AssertiveBranch) {
+  ui::AXNodeData root;
+  root.id = 18900;
+  root.role = ax::mojom::Role::kRootWebArea;
+  root.child_ids = {18901};
+
+  ui::AXNodeData live_node;
+  live_node.id = 18901;
+  live_node.role = ax::mojom::Role::kStaticText;
+  live_node.SetName(u"Live region content");
+  live_node.AddStringAttribute(ax::mojom::StringAttribute::kLiveStatus,
+                               "assertive");
+
+  ui::AXTreeUpdate update = ui::MakeAXTreeUpdateForTesting(root, live_node);
+  auto manager = std::make_unique<ui::BrowserAccessibilityManagerOHOS>(
+      update, node_id_delegate_, test_browser_accessibility_delegate_.get());
+  manager->eventDispatcher_ = nullptr;
+
+  ui::BrowserAccessibility* node = manager->GetFromID(18901);
+  ASSERT_NE(node, nullptr);
+  ASSERT_NO_FATAL_FAILURE(manager->FireGeneratedEvent(
+      AXEventGenerator::Event::LIVE_REGION_CHANGED, node->node()));
+}
+
+TEST_F(AccessibilityEventDispatcherTest,
+       EnqueueEvent_AnnounceNotInterrupt_PostsDelayedTask) {
+  const int32_t event_type = static_cast<int32_t>(
+      OHOS::NWeb::AccessibilityEventType::ANNOUNCE_FOR_ACCESSIBILITY_NOT_INTERRUPT);
+  std::unordered_map<int32_t, int32_t> delays = {{event_type, 200}};
+  std::unordered_set<int32_t> view_independent_events;
+  AccessibilityEventDispatcher dispatcher(delays, view_independent_events,
+                                          manager_);
+  const int64_t uuid = dispatcher.Uuid(123, event_type);
+
+  dispatcher.EnqueueEvent(123, event_type, "announce");
+
+  ASSERT_EQ(dispatcher.pendingEvents_.size(), 1u);
+  EXPECT_TRUE(dispatcher.pendingEvents_[uuid].IsValid());
+  EXPECT_NE(dispatcher.eventLastFiredTimes_.find(uuid),
+            dispatcher.eventLastFiredTimes_.end());
+}
+
+TEST_F(AccessibilityEventDispatcherTest,
+       EnqueueEvent_Announce_PostsDelayedTask) {
+  const int32_t event_type = static_cast<int32_t>(
+      OHOS::NWeb::AccessibilityEventType::ANNOUNCE_FOR_ACCESSIBILITY);
+  std::unordered_map<int32_t, int32_t> delays = {{event_type, 200}};
+  std::unordered_set<int32_t> view_independent_events;
+  AccessibilityEventDispatcher dispatcher(delays, view_independent_events,
+                                          manager_);
+  const int64_t uuid = dispatcher.Uuid(123, event_type);
+
+  dispatcher.EnqueueEvent(123, event_type, "announce");
+
+  ASSERT_EQ(dispatcher.pendingEvents_.size(), 1u);
+  EXPECT_TRUE(dispatcher.pendingEvents_[uuid].IsValid());
+  EXPECT_NE(dispatcher.eventLastFiredTimes_.find(uuid),
+            dispatcher.eventLastFiredTimes_.end());
+}
