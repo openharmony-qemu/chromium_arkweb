@@ -1102,6 +1102,77 @@ TEST_F(PasteboardClientAdapterImplTest, HIGH_SetImgData_NullptrImageData) {
     EXPECT_EQ(result, false);
 }
 
+// Covers the buffer size mismatch early-return in SetImgData where
+// stride * height exceeds the reported data size.
+TEST_F(PasteboardClientAdapterImplTest, HIGH_SetImgData_BufferSizeMismatch)
+{
+    std::shared_ptr<PasteDataRecordAdapterImpl> record =
+        std::make_shared<PasteDataRecordAdapterImpl>(
+            nullptr, std::shared_ptr<OH_UdmfData>());
+    ASSERT_NE(record, nullptr);
+
+    std::shared_ptr<MockClipBoardImageDataAdapter> image =
+        std::make_shared<MockClipBoardImageDataAdapter>();
+    static uint32_t pixels[16];
+    image->SetData(pixels);
+    // 8 * 4 pixels need 8 * 4 * 4 = 128 bytes, the adapter reports only 16.
+    image->SetWidth(8);
+    image->SetHeight(4);
+    image->SetDataSize(16);
+    image->SetRowBytes(32);
+    image->SetColorType(ClipBoardImageColorType::COLOR_TYPE_BGRA_8888);
+    image->SetAlphaType(ClipBoardImageAlphaType::ALPHA_TYPE_OPAQUE);
+
+    bool result = record->SetImgData(image);
+    EXPECT_EQ(result, false);
+}
+
+// Covers the dataSize == 0 early-return in SetImgData.
+TEST_F(PasteboardClientAdapterImplTest, HIGH_SetImgData_ZeroDataSize)
+{
+    std::shared_ptr<PasteDataRecordAdapterImpl> record =
+        std::make_shared<PasteDataRecordAdapterImpl>(
+            nullptr, std::shared_ptr<OH_UdmfData>());
+    ASSERT_NE(record, nullptr);
+
+    std::shared_ptr<MockClipBoardImageDataAdapter> image =
+        std::make_shared<MockClipBoardImageDataAdapter>();
+    static uint32_t pixels[16];
+    image->SetData(pixels);
+    image->SetWidth(4);
+    image->SetHeight(4);
+    image->SetDataSize(0);
+    image->SetRowBytes(16);
+    image->SetColorType(ClipBoardImageColorType::COLOR_TYPE_BGRA_8888);
+    image->SetAlphaType(ClipBoardImageAlphaType::ALPHA_TYPE_OPAQUE);
+
+    bool result = record->SetImgData(image);
+    EXPECT_EQ(result, false);
+}
+
+// Covers the dataSize == SIZE_MAX early-return in SetImgData.
+TEST_F(PasteboardClientAdapterImplTest, HIGH_SetImgData_SizeMaxDataSize)
+{
+    std::shared_ptr<PasteDataRecordAdapterImpl> record =
+        std::make_shared<PasteDataRecordAdapterImpl>(
+            nullptr, std::shared_ptr<OH_UdmfData>());
+    ASSERT_NE(record, nullptr);
+
+    std::shared_ptr<MockClipBoardImageDataAdapter> image =
+        std::make_shared<MockClipBoardImageDataAdapter>();
+    static uint32_t pixels[16];
+    image->SetData(pixels);
+    image->SetWidth(4);
+    image->SetHeight(4);
+    image->SetDataSize(SIZE_MAX);
+    image->SetRowBytes(16);
+    image->SetColorType(ClipBoardImageColorType::COLOR_TYPE_BGRA_8888);
+    image->SetAlphaType(ClipBoardImageAlphaType::ALPHA_TYPE_OPAQUE);
+
+    bool result = record->SetImgData(image);
+    EXPECT_EQ(result, false);
+}
+
 TEST_F(PasteboardClientAdapterImplTest, MEDIUM_SetUri_EmptyUri) {
     std::shared_ptr<PasteDataRecordAdapter> record =
         PasteDataRecordAdapter::NewRecord("text/html");

@@ -777,6 +777,20 @@ TEST_P(VisualViewportTest, TriggerUpdate_ValidViewportNoCrash) {
   SUCCEED();
 }
 
+// Branch: a remote main frame leaves GetDocument() null, so the function
+// must take the !document early return without touching the frame tree
+TEST_P(VisualViewportTest, TriggerUpdate_RemoteFrameNullDocument) {
+  helper_.InitializeRemote();
+  ASSERT_NE(WebView(), nullptr);
+  ASSERT_NE(WebView()->GetPage(), nullptr);
+
+  VisualViewport& visual_viewport = WebView()->GetPage()->GetVisualViewport();
+  auto utils =
+      MakeGarbageCollected<ArkWebVisualViewportUtils>(&visual_viewport);
+  utils->TriggerUpdateAfterLayoutForNonOverlayScrollbar();
+  SUCCEED();
+}
+
 #endif
 }  // namespace
 }  // namespace blink

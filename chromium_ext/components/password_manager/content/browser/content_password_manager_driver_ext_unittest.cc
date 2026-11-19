@@ -14,7 +14,13 @@
  */
 
 #include "arkweb/chromium_ext/components/password_manager/content/browser/content_password_manager_driver_ext.h"
+#include "base/functional/bind.h"
+#include "components/autofill/content/browser/test_autofill_client_injector.h"
+#include "components/autofill/content/browser/test_content_autofill_client.h"
+#include "components/autofill/content/common/mojom/autofill_agent.mojom.h"
 #include "components/password_manager/core/browser/stub_password_manager_client.h"
+#include "mojo/public/cpp/bindings/associated_receiver.h"
+#include "third_party/blink/public/common/associated_interfaces/associated_interface_provider.h"
 
 namespace password_manager {
 
@@ -340,5 +346,172 @@ TEST_F(ContentPasswordManagerDriverTest,
   ASSERT_NO_FATAL_FAILURE(driver.SendParsedPasswordFormToRenderer(fill_data));
   base::RunLoop().RunUntilIdle();
 }
+
+// Verifies the three-argument FillAccountSuggestion overload. It goes
+// through PasswordAutofillManager, so it must not reach the renderer-side
+// PasswordAutofillAgent. Only the no-crash behavior is asserted because
+// PasswordAutofillManager is a concrete member of the driver. The call is
+// made through the ext type because the base pointer only sees the
+// two-argument virtual overload and the harness has no committed URL,
+// so the cross-origin guard drops the request.
+TEST_F(ContentPasswordManagerDriverTest, FillAccountSuggestionWithUrl) {
+  ContentPasswordManagerDriverExt driver(main_rfh(),
+                                         &password_manager_client_);
+  ASSERT_NO_FATAL_FAILURE(driver.FillAccountSuggestion(
+      GURL("https://foo.com/"), u"user", u"pass"));
+  base::RunLoop().RunUntilIdle();
+}
+
+#if BUILDFLAG(ARKWEB_PASSWORD_AUTOFILL)
+namespace {
+
+// Minimal fake that only records FillAccountSuggestion calls. All other
+// mojom::AutofillAgent methods have empty default implementations.
+class RecordingAutofillAgent : public autofill::mojom::AutofillAgent {
+ public:
+  void BindPendingReceiver(mojo::ScopedInterfaceEndpointHandle handle) {
+    receivers_.Add(this, mojo::PendingAssociatedReceiver<
+                             autofill::mojom::AutofillAgent>(
+                             std::move(handle)));
+  }
+
+  void FillAccountSuggestion(const std::u16string& username,
+                             const std::u16string& password) override {
+    usernames_.push_back(username);
+    passwords_.push_back(password);
+  }
+
+  const std::vector<std::u16string>& usernames() { return usernames_; }
+  const std::vector<std::u16string>& passwords() { return passwords_; }
+
+ private:
+  // autofill::mojom::AutofillAgent. The methods below are unused in these
+  // tests and keep the agent non-abstract with no-op behavior.
+  void TriggerFormExtraction() override {}
+  void TriggerFormExtractionWithResponse(
+      TriggerFormExtractionWithResponseCallback callback) override {}
+  void ApplyFieldsAction(
+      ::autofill::mojom::FormActionType action_type,
+      ::autofill::mojom::ActionPersistence action_persistence,
+      const std::vector<::autofill::FormFieldData::FillData>& fields)
+      override {}
+  void ApplyFieldAction(::autofill::mojom::FieldActionType action_type,
+                        ::autofill::mojom::ActionPersistence action_persistence,
+                        ::autofill::FieldRendererId field,
+                        const std::u16string& value) override {}
+  void ExtractFormWithField(
+      ::autofill::FieldRendererId field_id,
+      ExtractFormWithFieldCallback callback) override {}
+  void ExtractLabeledTextNodeValue(
+      const std::u16string& value_regex,
+      const std::u16string& label_regex,
+      uint32_t number_of_ancestor_levels_to_search,
+      ExtractLabeledTextNodeValueCallback callback) override {}
+  void FieldTypePredictionsAvailable(
+      const std::vector<::autofill::FormDataPredictions>& forms) override {}
+  void ExposeDomNodeIds() override {}
+  void ClearPreviewedForm() override {}
+  void TriggerSuggestions(
+      ::autofill::FieldRendererId field,
+      ::autofill::mojom::AutofillSuggestionTriggerSource trigger_source)
+      override {}
+  void SetSuggestionAvailability(
+      ::autofill::FieldRendererId field,
+      ::autofill::mojom::AutofillSuggestionAvailability suggestion_availability)
+      override {}
+  void AcceptDataListSuggestion(::autofill::FieldRendererId field,
+                                const std::u16string& value) override {}
+  void PreviewPasswordSuggestion(const std::u16string& username,
+                                 const std::u16string& password) override {}
+  void PreviewPasswordGenerationSuggestion(
+      const std::u16string& password) override {}
+  void GetPotentialLastFourCombinationsForStandaloneCvc(
+      GetPotentialLastFourCombinationsForStandaloneCvcCallback callback)
+      override {}
+  void DispatchEmailVerifiedEvent(::autofill::FieldRendererId field_id,
+                                  const std::string& presentation_token)
+      override {}
+
+  std::vector<std::u16string> usernames_;
+  std::vector<std::u16string> passwords_;
+  mojo::AssociatedReceiverSet<autofill::mojom::AutofillAgent> receivers_;
+};
+
+// Fixture that installs an autofill::ContentAutofillClient on the harness
+// WebContents, so ContentAutofillDriver::GetForRenderFrameHost finds a
+// ContentAutofillDriverFactory instead of dereferencing a null client.
+class ContentPasswordManagerDriverAutofillTest
+    : public ContentPasswordManagerDriverTest {
+ public:
+  void SetUp() override {
+    ContentPasswordManagerDriverTest::SetUp();
+    web_contents()->GetPrimaryMainFrame()->GetRemoteAssociatedInterfaces()
+        ->OverrideBinderForTesting(
+            autofill::mojom::AutofillAgent::Name_,
+            base::BindRepeating(&RecordingAutofillAgent::BindPendingReceiver,
+                                base::Unretained(&autofill_agent_)));
+    // DriverForFrame drops requests for frames that are not live, so the
+    // main frame is marked live here. InitializeRenderFrameIfNeeded avoids
+    // a navigation, which would create a RenderWidgetHost and make
+    // isolated device runs exit with a non-zero code.
+    content::RenderFrameHostTester::For(main_rfh())
+        ->InitializeRenderFrameIfNeeded();
+  }
+
+ protected:
+  autofill::TestAutofillClientInjector<autofill::TestContentAutofillClient>
+      autofill_client_injector_;
+  RecordingAutofillAgent autofill_agent_;
+};
+
+}  // namespace
+
+// Verifies that the two-argument FillAccountSuggestion overload forwards
+// the credentials to the AutofillAgent of the frame. The fixture installs
+// an AutofillClient so GetForRenderFrameHost returns a live driver.
+TEST_F(ContentPasswordManagerDriverAutofillTest,
+       FillAccountSuggestionForwardsToAutofillAgent) {
+  ContentPasswordManagerDriverExt driver(main_rfh(),
+                                         &password_manager_client_);
+  ASSERT_NO_FATAL_FAILURE(driver.FillAccountSuggestion(u"user", u"pass"));
+  base::RunLoop().RunUntilIdle();
+  ASSERT_EQ(autofill_agent_.usernames().size(), 1u);
+  EXPECT_EQ(autofill_agent_.usernames()[0], u"user");
+  EXPECT_EQ(autofill_agent_.passwords()[0], u"pass");
+}
+
+// Verifies that the three-argument FillAccountSuggestion overload
+// forwards to the AutofillAgent when the requested URL is same-origin
+// with the last committed URL.
+TEST_F(ContentPasswordManagerDriverAutofillTest,
+       FillAccountSuggestionSameOriginForwards) {
+  content::RenderFrameHostImpl::From(main_rfh())
+      ->SetLastCommittedUrl(GURL("https://foo.com/login"));
+
+  ContentPasswordManagerDriverExt driver(main_rfh(),
+                                         &password_manager_client_);
+  ASSERT_NO_FATAL_FAILURE(driver.FillAccountSuggestion(
+      GURL("https://foo.com/"), u"user", u"pass"));
+  base::RunLoop().RunUntilIdle();
+  ASSERT_EQ(autofill_agent_.usernames().size(), 1u);
+  EXPECT_EQ(autofill_agent_.usernames()[0], u"user");
+  EXPECT_EQ(autofill_agent_.passwords()[0], u"pass");
+}
+
+// Verifies that the three-argument FillAccountSuggestion overload drops
+// cross-origin requests without touching the AutofillAgent.
+TEST_F(ContentPasswordManagerDriverAutofillTest,
+       FillAccountSuggestionCrossOriginDropped) {
+  content::RenderFrameHostImpl::From(main_rfh())
+      ->SetLastCommittedUrl(GURL("https://foo.com/login"));
+
+  ContentPasswordManagerDriverExt driver(main_rfh(),
+                                         &password_manager_client_);
+  ASSERT_NO_FATAL_FAILURE(driver.FillAccountSuggestion(
+      GURL("https://bar.com/"), u"user", u"pass"));
+  base::RunLoop().RunUntilIdle();
+  EXPECT_TRUE(autofill_agent_.usernames().empty());
+}
+#endif  // BUILDFLAG(ARKWEB_PASSWORD_AUTOFILL)
 
 }
