@@ -19,6 +19,7 @@
 
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
+#include "base/strings/string_number_conversions.h"
 #include "content/browser/child_process_security_policy_impl.h"
 #include "content/browser/gpu/gpu_process_host.h"
 #include "content/browser/web_contents/web_contents_impl.h"
@@ -37,6 +38,17 @@
 #include "net/http/http_request_headers.h"
 #include "services/network/public/mojom/network_context.mojom.h"
 #include "services/network/public/mojom/restricted_cookie_manager.mojom.h"
+
+
+// NDK window symbols for the teardown cache purge, declared locally because
+// chromium_ext targets have no OH sysroot headers (same as
+// ohos_media_player_bridge.cc).
+extern "C" {
+typedef struct NativeWindow OHNativeWindow;
+int32_t OH_NativeWindow_CreateNativeWindowFromSurfaceId(uint64_t surfaceId, OHNativeWindow **window);
+int32_t OH_NativeWindow_CleanCache(OHNativeWindow* window);
+int32_t OH_NativeWindow_NativeObjectUnreference(void* obj);
+}
 
 namespace content {
 
@@ -279,6 +291,32 @@ OHOSCustomMediaPlayerRenderer::~OHOSCustomMediaPlayerRenderer() {
     }
     media_player_->Release();
   }
+
+  // dmabuf leak fix: webview surface_map_ pins this surface's ProducerSurface
+  // forever (int64 uniqueId vs int32 tracker id = no destroy path can hit it),
+  // so its proxy caches keep cloned dmabuf fds across reloads. Purge through
+  // the native window: reuse it (+1 ref), clean both caches, drop the ref.
+  // Never destroy the window itself - it is app-owned. Runs after Release()
+  // above: Release is the only signal telling the app to stop producing, so
+  // purging after it minimizes the in-flight refill window; a residual async
+  // refill is a declared small residue (solution_engine.md section 2.1/2.3).
+  if (cached_unique_surface_id_ != 0) {
+    OHNativeWindow* window = nullptr;
+    if (OH_NativeWindow_CreateNativeWindowFromSurfaceId(
+            cached_unique_surface_id_, &window) == 0 &&
+        window != nullptr) {
+      // ret != 0 is tolerated: the queue side may reject CleanCache during
+      // teardown while the local producer-side purge already ran.
+      int32_t ret = OH_NativeWindow_CleanCache(window);
+      int32_t unref_ret = OH_NativeWindow_NativeObjectUnreference(window);
+      LOG(INFO) << "Custom player surface cache cleaned, id="
+                << cached_unique_surface_id_ << ", ret=" << ret
+                << ", unref_ret=" << unref_ret;
+    } else {
+      LOG(WARNING) << "Custom player surface cache: create window failed, id="
+                      << cached_unique_surface_id_;
+    }
+  }
 }
 
 void OHOSCustomMediaPlayerRenderer::Initialize(
@@ -458,7 +496,10 @@ void OHOSCustomMediaPlayerRenderer::OnSurfaceIdRetrieved(
     std::move(init_cb_).Run(media::PIPELINE_ERROR_INITIALIZATION_FAILED);
     return;
   }
-
+  if (!base::StringToUint64(surface_id_string, &cached_unique_surface_id_)) {
+    cached_unique_surface_id_ = 0;
+    LOG(WARNING) << "Parse surface id failed: " << surface_id_string;
+  }
   media_player_ =
       web_contents_impl->AsWebContentsImplExt()->CreateCustomMediaPlayer(
           std::make_unique<CustomMediaPlayerListenerImpl>(
