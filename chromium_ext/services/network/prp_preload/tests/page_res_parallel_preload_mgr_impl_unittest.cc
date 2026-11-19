@@ -631,4 +631,77 @@ TEST_F(PRParallelPreloadMgrImplTest,
   EXPECT_TRUE(existing_callback_called);
 }
 
+TEST_F(PRParallelPreloadMgrImplTest, StartPageRejectsUseNoCacheAndNullHandle) {
+  PRParallelPreloadMgrImpl preload_mgr;
+  preload_mgr.is_inited_ = true;
+  auto url_request_context = BuildURLRequestContext();
+  int web_handle = 0;
+
+  bool null_handle_called = false;
+  preload_mgr.StartPage(
+      "page", net::NetworkAnonymizationKey(),
+      url_request_context->GetWeakPtr(), 0,
+      base::BindLambdaForTesting([&](const std::string& origin) {
+        null_handle_called = true;
+        EXPECT_EQ(origin, kCancelOrigin);
+      }),
+      false);
+  EXPECT_TRUE(null_handle_called);
+  EXPECT_TRUE(preload_mgr.prp_preload_info_map_.empty());
+
+  bool no_cache_called = false;
+  preload_mgr.StartPage(
+      "page", net::NetworkAnonymizationKey(),
+      url_request_context->GetWeakPtr(),
+      reinterpret_cast<uint64_t>(&web_handle),
+      base::BindLambdaForTesting([&](const std::string& origin) {
+        no_cache_called = true;
+        EXPECT_EQ(origin, kCancelOrigin);
+      }),
+      true);
+  EXPECT_TRUE(no_cache_called);
+  EXPECT_TRUE(preload_mgr.prp_preload_info_map_.empty());
+}
+
+TEST_F(PRParallelPreloadMgrImplTest, StartPageRejectsWhenMaxPageCountReached) {
+  PRParallelPreloadMgrImpl preload_mgr;
+  preload_mgr.is_inited_ = true;
+  auto url_request_context = BuildURLRequestContext();
+  for (size_t i = 0; i < 100; ++i) {
+    preload_mgr.prp_preload_info_map_["page" + std::to_string(i)].start_page_ =
+        true;
+  }
+
+  int web_handle = 0;
+  bool callback_called = false;
+  preload_mgr.StartPage(
+      "extra_page", net::NetworkAnonymizationKey(),
+      url_request_context->GetWeakPtr(),
+      reinterpret_cast<uint64_t>(&web_handle),
+      base::BindLambdaForTesting([&](const std::string& origin) {
+        callback_called = true;
+        EXPECT_EQ(origin, kCancelOrigin);
+      }),
+      false);
+  EXPECT_TRUE(callback_called);
+  EXPECT_EQ(preload_mgr.prp_preload_info_map_.size(), 100U);
+}
+
+TEST_F(PRParallelPreloadMgrImplTest, GetRequestLoaderFactoryWithoutFactory) {
+  PRParallelPreloadMgrImpl preload_mgr;
+  preload_mgr.is_inited_ = true;
+  preload_mgr.prp_preload_info_map_["page"].start_page_ = true;
+  preload_mgr.prp_preload_info_map_["page"].rp_preload_ctrler_ =
+      base::WrapRefCounted(new (std::nothrow) ResParallelPreloadCtrler(
+          "page", net::NetworkAnonymizationKey(), nullptr,
+          base::BindRepeating([](const std::string& origin) {})));
+
+  EXPECT_EQ(preload_mgr.GetRequestLoaderFactory("page").get(), nullptr);
+}
+
+TEST_F(PRParallelPreloadMgrImplTest, GetInstanceReturnsGlobalManager) {
+  PRParallelPreloadMgr& instance = PRParallelPreloadMgr::GetInstance();
+  EXPECT_EQ(&instance, &PRParallelPreloadMgr::GetInstance());
+}
+
 }  // namespace ohos_prp_preload
