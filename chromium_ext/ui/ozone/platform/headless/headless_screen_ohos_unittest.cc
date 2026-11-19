@@ -45,6 +45,8 @@
 #include "base/test/launcher/unit_test_launcher.h"
 #include "base/test/test_suite.h"
 
+extern "C" __attribute__((weak)) int __llvm_profile_write_file(void);
+
 using ::testing::_;
 using ::testing::Invoke;
 using ::testing::Return;
@@ -270,6 +272,13 @@ class HeadlessScreenOhosTest : public testing::Test {
   void TearDown() override {
     if (screen_) {
       screen_->RemoveObserver(&observer_);
+    }
+    // This suite runs via LaunchUnitTestsSerially(): every TEST body runs in
+    // its own child process, so the counters must be flushed per test from
+    // TearDown (the profile runtime's atexit path is not used by the
+    // launcher's exit). Requires LLVM_PROFILE_FILE to contain %p.
+    if (__llvm_profile_write_file) {
+      __llvm_profile_write_file();
     }
   }
 
@@ -1110,6 +1119,34 @@ TEST_F(HeadlessScreenOhosTest, OnDisplayChangeWithValidWeakPtr) {
       std::make_shared<HeadlessScreenListener>(
           screen_->weak_factory_.GetWeakPtr());
   screen_->OnDisplayChange(0);
+    if (__llvm_profile_write_file) {
+      __llvm_profile_write_file();
+    }
 }
+
+// Coverage-instrumented builds normally flush the LLVM counters from an
+// atexit handler in the profile runtime, but the test process exit path does
+// not run it. A global test environment dumps the whole accumulated counter
+// state once every test has finished, regardless of the order in which the
+// suites run. The weak symbol is null in non-instrumented builds, making
+// this a no-op.
+extern "C" __attribute__((weak)) int __llvm_profile_write_file(void);
+namespace {
+class CoverageFlushEnvironment : public testing::Environment {
+ public:
+  void TearDown() override {
+    if (__llvm_profile_write_file) {
+      __llvm_profile_write_file();
+    }
+  }
+};
+
+// Static initialization runs before main(), so the environment is
+// registered before RUN_ALL_TESTS() and TearDown() runs after every test.
+const bool kCoverageFlushRegistered = [] {
+  testing::AddGlobalTestEnvironment(new CoverageFlushEnvironment);
+  return true;
+}();
+}  // namespace
 
 }  // namespace ui
