@@ -24,8 +24,35 @@
 #include "arkweb/ohos_adapter_ndk/interfaces/mock/mock_ohos_adapter_helper.h"
 #include "arkweb/ohos_adapter_ndk/interfaces/mock/mock_system_properties_adapter.h"
 #include "arkweb/ohos_adapter_ndk/mock_ndk_api/include/mock_sys_info_util_ext.h"
+#include "base/base_switches.h"
+#include "base/command_line.h"
 
 using namespace OHOS::NWeb;
+
+// Coverage-instrumented builds normally flush the LLVM counters from an
+// atexit handler in the profile runtime, but the test process exit path does
+// not run it. A global test environment dumps the whole accumulated counter
+// state once every test has finished, regardless of the order in which the
+// suites run. The weak symbol is null in non-instrumented builds, making
+// this a no-op.
+extern "C" __attribute__((weak)) int __llvm_profile_write_file(void);
+namespace {
+class CoverageFlushEnvironment : public testing::Environment {
+ public:
+  void TearDown() override {
+    if (__llvm_profile_write_file) {
+      __llvm_profile_write_file();
+    }
+  }
+};
+
+// Static initialization runs before main(), so the environment is
+// registered before RUN_ALL_TESTS() and TearDown() runs after every test.
+const bool kCoverageFlushRegistered = [] {
+  testing::AddGlobalTestEnvironment(new CoverageFlushEnvironment);
+  return true;
+}();
+}  // namespace
 
 namespace {
 const float kMicroSecondPerSecond = 1000000.0;
@@ -1527,6 +1554,96 @@ TEST(SlidingObserverTest, StopSlidingTest13) {
   EXPECT_FALSE(observer.is_off_screen_);
   EXPECT_EQ(observer.sliding_frame_rate_, 0);
   EXPECT_EQ(observer.current_timestamp_, -1);
+}
+
+TEST(SlidingObserverTest, SlidingObserver003) {
+  MockOhosAdapterHelper* instance = new MockOhosAdapterHelper();
+  OhosAdapterHelper::SetInstance(instance);
+  MockSystemPropertiesAdapter adapter;
+
+  EXPECT_CALL(*instance, GetSystemPropertiesInstance()).WillOnce(testing::ReturnRef(adapter));
+  EXPECT_CALL(adapter, GetLTPOStrategy()).WillOnce(testing::Return(0));
+  SlidingObserver observer;
+  EXPECT_EQ(observer.strategy_, LTPOStrategy::DISABLED);
+  EXPECT_FALSE(observer.is_inited_);
+  OhosAdapterHelper::SetInstance(nullptr);
+  delete instance;
+}
+
+TEST(SlidingObserverTest, SlidingObserver004) {
+  MockOhosAdapterHelper* instance = new MockOhosAdapterHelper();
+  OhosAdapterHelper::SetInstance(instance);
+  MockSystemPropertiesAdapter adapter;
+
+  EXPECT_CALL(*instance, GetSystemPropertiesInstance()).WillOnce(testing::ReturnRef(adapter));
+  EXPECT_CALL(adapter, GetLTPOStrategy()).WillOnce(testing::Return(1));
+  base::CommandLine::ForCurrentProcess()->AppendSwitchASCII(
+      switches::kBundleName, "com.arkweb.ut");
+  SlidingObserver observer;
+  EXPECT_EQ(observer.strategy_, LTPOStrategy::APS_FLING);
+  EXPECT_TRUE(observer.is_inited_);
+  base::CommandLine::ForCurrentProcess()->RemoveSwitch(switches::kBundleName);
+  OhosAdapterHelper::SetInstance(nullptr);
+  delete instance;
+}
+
+TEST(SlidingObserverTest, GetInstance001) {
+  SlidingObserver& instance = SlidingObserver::GetInstance();
+  SlidingObserver& instance2 = SlidingObserver::GetInstance();
+  EXPECT_EQ(&instance, &instance2);
+}
+
+TEST(SlidingObserverTest, IsPdf001) {
+  SlidingObserver observer;
+  observer.SetIsPdf(true);
+  EXPECT_TRUE(observer.IsPdf());
+  EXPECT_TRUE(observer.use_pdf_rate_);
+  observer.SetIsPdf(false);
+  EXPECT_FALSE(observer.IsPdf());
+  EXPECT_FALSE(observer.use_pdf_rate_);
+}
+
+namespace {
+class FakeVSyncAdapterForTest : public VSyncAdapter {
+ public:
+  VSyncErrorCode RequestVsync(void* data, NWebVSyncCb cb) override {
+    return VSyncErrorCode::SUCCESS;
+  }
+  int64_t GetVSyncPeriod() override { return 0; }
+  void SetFrameRateLinkerEnable(bool enabled) override {}
+  void SetFramePreferredRate(int32_t preferredRate) override {}
+  void SetOnVsyncCallback(void (*callback)()) override {}
+  void SetScene(const std::string& sceneName, uint32_t state) override {
+    scene_name = sceneName;
+    scene_state = state;
+  }
+  void SetDVSyncSwitch(bool dvsyncSwitch) override {}
+
+  std::string scene_name;
+  uint32_t scene_state = 0;
+};
+}  // namespace
+
+TEST(SlidingObserverTest, SlidingObserverDestructor001) {
+  MockOhosAdapterHelper* instance = new MockOhosAdapterHelper();
+  OhosAdapterHelper::SetInstance(instance);
+  MockSystemPropertiesAdapter adapter;
+  FakeVSyncAdapterForTest vsync_adapter;
+
+  EXPECT_CALL(*instance, GetSystemPropertiesInstance()).WillOnce(testing::ReturnRef(adapter));
+  EXPECT_CALL(adapter, GetLTPOStrategy()).WillOnce(testing::Return(1));
+  EXPECT_CALL(*instance, GetVSyncAdapter()).WillOnce(testing::ReturnRef(vsync_adapter));
+  {
+    SlidingObserver observer;
+    EXPECT_EQ(observer.strategy_, LTPOStrategy::APS_FLING);
+  }
+  EXPECT_EQ(vsync_adapter.scene_name, "WEB_LIST_FLING");
+  EXPECT_EQ(vsync_adapter.scene_state, 2u);
+  OhosAdapterHelper::SetInstance(nullptr);
+  delete instance;
+    if (__llvm_profile_write_file) {
+      __llvm_profile_write_file();
+    }
 }
 
 }  // namespace ohos

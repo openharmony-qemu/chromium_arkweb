@@ -31,5 +31,13 @@ int FieldTrialListUtils::GetFieldTrialDescriptor() {
 #endif
 }
 
+// static
+void FieldTrialListUtils::InvalidateReadOnlyRegionForTesting() {
+  if (FieldTrialList::global_) {
+    FieldTrialList::global_->readonly_allocator_region_ =
+        ReadOnlySharedMemoryRegion();
+  }
+}
+
 #endif  // BUILDFLAG(IS_ARKWEB)
 }  // namespace base
