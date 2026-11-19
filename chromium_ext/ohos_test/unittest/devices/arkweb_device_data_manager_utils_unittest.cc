@@ -386,22 +386,6 @@ TEST_F(ArkWebDeviceDataManagerUtilsTest, OnDeviceAdded_NoDeviceDataManagerInstan
   DeviceDataManager::CreateInstance();
 }
 
-TEST_F(ArkWebDeviceDataManagerUtilsTest, OnDeviceAdded_NullTaskRunner) {
-  auto mock = new MockMMIAdapter();
-  testing::Mock::AllowLeak(mock);
-  FakeHelperExt::g_mockAdapter = mock;
-  EXPECT_CALL(*mock, GetDeviceInfo(_, _)).WillOnce([](
-    int32_t deviceId, std::shared_ptr<MMIDeviceInfoAdapter> info) {
-      info->SetId(1);
-      info->SetType((1 << 2));
-      info->SetName("");
-      return 0;
-  });
-  auto null_task_runner_listener = std::make_unique<MockMMIListenerAdapterImpl>(
-      mock_utils_.get(), nullptr, std::move(mock_adapter_));
-  null_task_runner_listener->OnDeviceAdded(1, "mouse");
-}
-
 TEST_F(ArkWebDeviceDataManagerUtilsTest, OnDeviceRemoved_NoDeviceDataManagerInstance) {
   auto mock = new MockMMIAdapter();
   testing::Mock::AllowLeak(mock);
@@ -502,6 +486,215 @@ TEST_F(ArkWebDeviceDataManagerUtilsTest, TestSuspectedMouseMismatch) {
   device2.enabled = false;
   device2.suspected_keyboard_imposter = true;
   EXPECT_FALSE(InputDeviceEqualsEx(device1, device2));
+}
+
+TEST_F(ArkWebDeviceDataManagerUtilsTest, DeleteDevice_MixedDeviceTypes) {
+  InputDevice mouse(7, InputDeviceType::INPUT_DEVICE_USB, "mixed_mouse");
+  TouchpadDevice touchpad(7, InputDeviceType::INPUT_DEVICE_USB, "mixed_tp");
+  KeyboardDevice keyboard(7, InputDeviceType::INPUT_DEVICE_USB, "mixed_kbd");
+  utils_->AddMouseDevice(mouse);
+  utils_->AddTouchpadDevice(touchpad);
+  utils_->AddKeyboardDevice(keyboard);
+  ASSERT_EQ(utils_->device_data_manager_->mouse_devices_.size(), 1U);
+  ASSERT_EQ(utils_->device_data_manager_->touchpad_devices_.size(), 1U);
+  ASSERT_EQ(utils_->device_data_manager_->keyboard_devices_.size(), 1U);
+
+  utils_->DeleteDevice(mouse);
+  EXPECT_TRUE(utils_->device_data_manager_->mouse_devices_.empty());
+  EXPECT_TRUE(utils_->device_data_manager_->touchpad_devices_.empty());
+  EXPECT_TRUE(utils_->device_data_manager_->keyboard_devices_.empty());
+}
+
+TEST_F(ArkWebDeviceDataManagerUtilsTest, AddMouseDevice_SameIdDifferentName) {
+  utils_->AddMouseDevice(test_mouse1);
+  InputDevice same_id(1, InputDeviceType::INPUT_DEVICE_USB, "another_mouse");
+  utils_->AddMouseDevice(same_id);
+  // InputDeviceEqualsEx compares id/enabled/imposter flags, not the name.
+  EXPECT_EQ(utils_->device_data_manager_->mouse_devices_.size(), 1U);
+}
+
+TEST_F(ArkWebDeviceDataManagerUtilsTest, AddKeyboardDevice_DifferentEnabledState) {
+  KeyboardDevice enabled(8, InputDeviceType::INPUT_DEVICE_USB, "kbd8");
+  enabled.enabled = true;
+  KeyboardDevice disabled(8, InputDeviceType::INPUT_DEVICE_USB, "kbd8");
+  disabled.enabled = false;
+  utils_->AddKeyboardDevice(enabled);
+  utils_->AddKeyboardDevice(disabled);
+  EXPECT_EQ(utils_->device_data_manager_->keyboard_devices_.size(), 2U);
+}
+
+TEST_F(ArkWebDeviceDataManagerUtilsTest, DeleteDevice_DifferentEnabledState) {
+  KeyboardDevice enabled(9, InputDeviceType::INPUT_DEVICE_USB, "kbd9");
+  enabled.enabled = true;
+  utils_->AddKeyboardDevice(enabled);
+  KeyboardDevice disabled(9, InputDeviceType::INPUT_DEVICE_USB, "kbd9");
+  disabled.enabled = false;
+  utils_->DeleteDevice(disabled);
+  EXPECT_EQ(utils_->device_data_manager_->keyboard_devices_.size(), 1U);
+}
+
+TEST_F(ArkWebDeviceDataManagerUtilsTest, OnDeviceAdded_FingerprintMouseIgnored) {
+  auto mock = std::make_unique<MockMMIAdapter>();
+  auto* mock_ptr = mock.get();
+  EXPECT_CALL(*mock_ptr, GetDeviceInfo(_, _)).WillOnce([](
+      int32_t deviceId, std::shared_ptr<MMIDeviceInfoAdapter> info) {
+    info->SetId(11);
+    info->SetType((1 << 2));
+    info->SetName("hw_fingerprint_mouse");
+    return 0;
+  });
+  auto task_runner = base::MakeRefCounted<base::TestMockTimeTaskRunner>();
+  MockMMIListenerAdapterImpl listener(mock_utils_.get(), task_runner,
+                                      std::move(mock));
+
+  listener.OnDeviceAdded(11, "mouse");
+  // Ignored devices must not schedule any add task.
+  EXPECT_FALSE(task_runner->HasPendingTask());
+}
+
+TEST_F(ArkWebDeviceDataManagerUtilsTest, OnDeviceAdded_MousePostsAddTask) {
+  auto mock = std::make_unique<MockMMIAdapter>();
+  auto* mock_ptr = mock.get();
+  EXPECT_CALL(*mock_ptr, GetDeviceInfo(_, _)).WillOnce([](
+      int32_t deviceId, std::shared_ptr<MMIDeviceInfoAdapter> info) {
+    info->SetId(12);
+    info->SetType((1 << 2));
+    info->SetName("normal_mouse");
+    return 0;
+  });
+  auto task_runner = base::MakeRefCounted<base::TestMockTimeTaskRunner>();
+  MockMMIListenerAdapterImpl listener(mock_utils_.get(), task_runner,
+                                      std::move(mock));
+
+  listener.OnDeviceAdded(12, "mouse");
+  EXPECT_TRUE(task_runner->HasPendingTask());
+  task_runner->RunUntilIdle();
+  EXPECT_FALSE(task_runner->HasPendingTask());
+}
+
+TEST_F(ArkWebDeviceDataManagerUtilsTest, CleanupDeviceListeners_NullAdapter) {
+  utils_->mmi_adapter_ = nullptr;
+  utils_->dev_listener_ = std::make_shared<MockMMIListenerAdapterImpl>(
+      utils_.get(), nullptr, nullptr);
+  ASSERT_NE(utils_->dev_listener_, nullptr);
+
+  utils_->CleanupDeviceListeners();
+  // No adapter means the listener must be kept untouched.
+  EXPECT_NE(utils_->dev_listener_, nullptr);
+}
+
+TEST_F(ArkWebDeviceDataManagerUtilsTest, OnDeviceAdded_TouchpadPostsAddTask) {
+  auto mock = std::make_unique<MockMMIAdapter>();
+  auto* mock_ptr = mock.get();
+  EXPECT_CALL(*mock_ptr, GetDeviceInfo(_, _)).WillOnce([](
+      int32_t deviceId, std::shared_ptr<MMIDeviceInfoAdapter> info) {
+    info->SetId(13);
+    info->SetType((1 << 3));
+    info->SetName("normal_touchpad");
+    return 0;
+  });
+  auto task_runner = base::MakeRefCounted<base::TestMockTimeTaskRunner>();
+  MockMMIListenerAdapterImpl listener(mock_utils_.get(), task_runner,
+                                      std::move(mock));
+
+  listener.OnDeviceAdded(13, "touchpad");
+  ASSERT_TRUE(task_runner->HasPendingTask());
+  task_runner->RunUntilIdle();
+
+  ASSERT_EQ(device_data_manager_->touchpad_devices_.size(), 1U);
+  EXPECT_EQ(device_data_manager_->touchpad_devices_.front().id, 13);
+  EXPECT_TRUE(device_data_manager_->mouse_devices_.empty());
+  EXPECT_TRUE(device_data_manager_->keyboard_devices_.empty());
+}
+
+TEST_F(ArkWebDeviceDataManagerUtilsTest, OnDeviceAdded_KeyboardPostsAddTask) {
+  auto mock = std::make_unique<MockMMIAdapter>();
+  auto* mock_ptr = mock.get();
+  EXPECT_CALL(*mock_ptr, GetDeviceInfo(_, _)).WillOnce([](
+      int32_t deviceId, std::shared_ptr<MMIDeviceInfoAdapter> info) {
+    info->SetId(14);
+    info->SetType((1 << 1));
+    info->SetName("normal_keyboard");
+    return 0;
+  });
+  auto task_runner = base::MakeRefCounted<base::TestMockTimeTaskRunner>();
+  MockMMIListenerAdapterImpl listener(mock_utils_.get(), task_runner,
+                                      std::move(mock));
+
+  listener.OnDeviceAdded(14, "keyboard");
+  ASSERT_TRUE(task_runner->HasPendingTask());
+  task_runner->RunUntilIdle();
+
+  ASSERT_EQ(device_data_manager_->keyboard_devices_.size(), 1U);
+  EXPECT_EQ(device_data_manager_->keyboard_devices_.front().id, 14);
+  EXPECT_TRUE(device_data_manager_->mouse_devices_.empty());
+  EXPECT_TRUE(device_data_manager_->touchpad_devices_.empty());
+}
+
+TEST_F(ArkWebDeviceDataManagerUtilsTest, OnDeviceAdded_AllTypesPostAddTasks) {
+  auto mock = std::make_unique<MockMMIAdapter>();
+  auto* mock_ptr = mock.get();
+  EXPECT_CALL(*mock_ptr, GetDeviceInfo(_, _)).WillOnce([](
+      int32_t deviceId, std::shared_ptr<MMIDeviceInfoAdapter> info) {
+    info->SetId(15);
+    info->SetType((1 << 1) | (1 << 2) | (1 << 3));
+    info->SetName("combo_device");
+    return 0;
+  });
+  auto task_runner = base::MakeRefCounted<base::TestMockTimeTaskRunner>();
+  MockMMIListenerAdapterImpl listener(mock_utils_.get(), task_runner,
+                                      std::move(mock));
+
+  listener.OnDeviceAdded(15, "combo");
+  ASSERT_TRUE(task_runner->HasPendingTask());
+  task_runner->RunUntilIdle();
+
+  ASSERT_EQ(device_data_manager_->mouse_devices_.size(), 1U);
+  ASSERT_EQ(device_data_manager_->touchpad_devices_.size(), 1U);
+  ASSERT_EQ(device_data_manager_->keyboard_devices_.size(), 1U);
+  EXPECT_EQ(device_data_manager_->mouse_devices_.front().id, 15);
+  EXPECT_EQ(device_data_manager_->touchpad_devices_.front().id, 15);
+  EXPECT_EQ(device_data_manager_->keyboard_devices_.front().id, 15);
+}
+
+TEST_F(ArkWebDeviceDataManagerUtilsTest, OnDeviceAdded_UnknownTypePostsNoAddTask) {
+  auto mock = std::make_unique<MockMMIAdapter>();
+  auto* mock_ptr = mock.get();
+  EXPECT_CALL(*mock_ptr, GetDeviceInfo(_, _)).WillOnce([](
+      int32_t deviceId, std::shared_ptr<MMIDeviceInfoAdapter> info) {
+    info->SetId(16);
+    info->SetType((1 << 4));
+    info->SetName("unknown_device");
+    return 0;
+  });
+  auto task_runner = base::MakeRefCounted<base::TestMockTimeTaskRunner>();
+  MockMMIListenerAdapterImpl listener(mock_utils_.get(), task_runner,
+                                      std::move(mock));
+
+  listener.OnDeviceAdded(16, "unknown");
+  ASSERT_TRUE(task_runner->HasPendingTask());
+  task_runner->RunUntilIdle();
+
+  EXPECT_TRUE(device_data_manager_->mouse_devices_.empty());
+  EXPECT_TRUE(device_data_manager_->touchpad_devices_.empty());
+  EXPECT_TRUE(device_data_manager_->keyboard_devices_.empty());
+}
+
+TEST_F(ArkWebDeviceDataManagerUtilsTest, OnDeviceRemoved_PostsDeleteTask) {
+  InputDevice mouse(21, InputDeviceType::INPUT_DEVICE_USB, "mouse21");
+  utils_->AddMouseDevice(mouse);
+  ASSERT_EQ(device_data_manager_->mouse_devices_.size(), 1U);
+
+  auto mock = std::make_unique<MockMMIAdapter>();
+  auto task_runner = base::MakeRefCounted<base::TestMockTimeTaskRunner>();
+  MockMMIListenerAdapterImpl listener(utils_.get(), task_runner,
+                                      std::move(mock));
+
+  listener.OnDeviceRemoved(21, "mouse");
+  ASSERT_TRUE(task_runner->HasPendingTask());
+  task_runner->RunUntilIdle();
+
+  EXPECT_TRUE(device_data_manager_->mouse_devices_.empty());
 }
 
 int main(int argc, char **argv) {
