@@ -172,6 +172,10 @@ class CONTENT_EXPORT OHOSCustomMediaPlayerRenderer
 
   int surface_id_ = -1;
 
+  // int64 surface uniqueId cached at CreateMediaPlayer(); 0 = unset. Never
+  // re-translate in the destructor: the gpu host may already be gone.
+  uint64_t cached_unique_surface_id_ = 0;
+
   gfx::Rect video_rect_;
 
   base::TimeDelta media_time_;
