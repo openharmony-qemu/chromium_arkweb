@@ -40,67 +40,30 @@ class MockIMFTextListenerAdapter : public IMFTextListenerAdapter {
   MOCK_METHOD(void, DeleteForward, (int32_t length), (override));
   MOCK_METHOD(void, DeleteBackward, (int32_t length), (override));
   MOCK_METHOD(void, SendKeyEventFromInputMethod, (), (override));
-  MOCK_METHOD(void,
-              SendKeyboardStatus,
-              (const IMFAdapterKeyboardStatus& keyboardStatus),
-              (override));
-  MOCK_METHOD(void,
-              SendFunctionKey,
-              (std::shared_ptr<IMFAdapterFunctionKeyAdapter> functionKey),
-              (override));
+  MOCK_METHOD(void, SendKeyboardStatus, (const IMFAdapterKeyboardStatus& keyboardStatus), (override));
+  MOCK_METHOD(void, SendFunctionKey, (std::shared_ptr<IMFAdapterFunctionKeyAdapter> functionKey), (override));
   MOCK_METHOD(void, SetKeyboardStatus, (bool status), (override));
-  MOCK_METHOD(void,
-              MoveCursor,
-              (const IMFAdapterDirection direction),
-              (override));
-  MOCK_METHOD(void,
-              HandleSetSelection,
-              (int32_t start, int32_t end),
-              (override));
+  MOCK_METHOD(void, MoveCursor, (const IMFAdapterDirection direction), (override));
+  MOCK_METHOD(void, HandleSetSelection, (int32_t start, int32_t end), (override));
   MOCK_METHOD(void, HandleExtendAction, (int32_t action), (override));
-  MOCK_METHOD(void,
-              HandleSelect,
-              (int32_t keyCode, int32_t cursorMoveSkip),
-              (override));
+  MOCK_METHOD(void, HandleSelect, (int32_t keyCode, int32_t cursorMoveSkip), (override));
   MOCK_METHOD(int32_t, GetTextIndexAtCursor, (), (override));
-  MOCK_METHOD(std::u16string,
-              GetLeftTextOfCursor,
-              (int32_t number),
-              (override));
-  MOCK_METHOD(std::u16string,
-              GetRightTextOfCursor,
-              (int32_t number),
-              (override));
-  MOCK_METHOD(int32_t,
-              SetPreviewText,
-              (const std::u16string& text, int32_t start, int32_t end),
-              (override));
+  MOCK_METHOD(std::u16string, GetLeftTextOfCursor, (int32_t number), (override));
+  MOCK_METHOD(std::u16string, GetRightTextOfCursor, (int32_t number), (override));
+  MOCK_METHOD(int32_t, SetPreviewText, (const std::u16string& text, int32_t start, int32_t end), (override));
   MOCK_METHOD(void, FinishTextPreview, (), (override));
   MOCK_METHOD(void, SetNeedUnderLine, (bool isNeedUnderline), (override));
-  MOCK_METHOD(void,
-              AutoFillWithIMFEvent,
-              (bool isUsername,
-               bool isOtherAccount,
-               bool isNewPassword,
-               const std::string& content),
+  MOCK_METHOD(void, AutoFillWithIMFEvent,
+              (bool isUsername, bool isOtherAccount, bool isNewPassword, const std::string& content),
               (override));
   MOCK_METHOD(void, KeyboardUpperRightCornerHide, (), (override));
 };
 
 class MockIMFTextConfigAdapter : public IMFTextConfigAdapter {
  public:
-  MOCK_METHOD(std::shared_ptr<IMFInputAttributeAdapter>,
-              GetInputAttribute,
-              (),
-              (override));
-  MOCK_METHOD(std::shared_ptr<IMFCursorInfoAdapter>,
-              GetCursorInfo,
-              (),
-              (override));
-  MOCK_METHOD(std::shared_ptr<IMFSelectionRangeAdapter>,
-              GetSelectionRange,
-              (),
-              (override));
+  MOCK_METHOD(std::shared_ptr<IMFInputAttributeAdapter>, GetInputAttribute, (), (override));
+  MOCK_METHOD(std::shared_ptr<IMFCursorInfoAdapter>, GetCursorInfo, (), (override));
+  MOCK_METHOD(std::shared_ptr<IMFSelectionRangeAdapter>, GetSelectionRange, (), (override));
   MOCK_METHOD(uint32_t, GetWindowId, (), (override));
   MOCK_METHOD(double, GetPositionY, (), (override));
   MOCK_METHOD(double, GetHeight, (), (override));
@@ -132,28 +95,20 @@ class IMFTextEditorProxyImplTest : public ::testing::Test {
 
 TEST_F(IMFTextEditorProxyImplTest, IMFAdapterFunctionKeyAdapterImpl_GetSetEnterKeyType) {
   EXPECT_EQ(key_adapter_->GetEnterKeyType(), IMFAdapterEnterKeyType::UNSPECIFIED);
-
   key_adapter_->SetEnterKeyType(IMFAdapterEnterKeyType::GO);
   EXPECT_EQ(key_adapter_->GetEnterKeyType(), IMFAdapterEnterKeyType::GO);
-
   key_adapter_->SetEnterKeyType(IMFAdapterEnterKeyType::SEARCH);
   EXPECT_EQ(key_adapter_->GetEnterKeyType(), IMFAdapterEnterKeyType::SEARCH);
-
   key_adapter_->SetEnterKeyType(IMFAdapterEnterKeyType::SEND);
   EXPECT_EQ(key_adapter_->GetEnterKeyType(), IMFAdapterEnterKeyType::SEND);
-
   key_adapter_->SetEnterKeyType(IMFAdapterEnterKeyType::NEXT);
   EXPECT_EQ(key_adapter_->GetEnterKeyType(), IMFAdapterEnterKeyType::NEXT);
-
   key_adapter_->SetEnterKeyType(IMFAdapterEnterKeyType::DONE);
   EXPECT_EQ(key_adapter_->GetEnterKeyType(), IMFAdapterEnterKeyType::DONE);
-
   key_adapter_->SetEnterKeyType(IMFAdapterEnterKeyType::PREVIOUS);
   EXPECT_EQ(key_adapter_->GetEnterKeyType(), IMFAdapterEnterKeyType::PREVIOUS);
-
   key_adapter_->SetEnterKeyType(IMFAdapterEnterKeyType::NEW_LINE);
   EXPECT_EQ(key_adapter_->GetEnterKeyType(), IMFAdapterEnterKeyType::NEW_LINE);
-
   key_adapter_->SetEnterKeyType(IMFAdapterEnterKeyType::NONE);
   EXPECT_EQ(key_adapter_->GetEnterKeyType(), IMFAdapterEnterKeyType::NONE);
 }
@@ -197,14 +152,11 @@ TEST_F(IMFTextEditorProxyImplTest, ohKeyboardStatusToAdapterKeyboardStatus) {
   IMFAdapterKeyboardStatus result = ohKeyboardStatusToAdapterKeyboardStatus(
       InputMethod_KeyboardStatus::IME_KEYBOARD_STATUS_HIDE);
   EXPECT_EQ(result, IMFAdapterKeyboardStatus::HIDE);
-  result = ohKeyboardStatusToAdapterKeyboardStatus(
-    InputMethod_KeyboardStatus::IME_KEYBOARD_STATUS_NONE);
+  result = ohKeyboardStatusToAdapterKeyboardStatus(InputMethod_KeyboardStatus::IME_KEYBOARD_STATUS_NONE);
   EXPECT_EQ(result, IMFAdapterKeyboardStatus::NONE);
-  result = ohKeyboardStatusToAdapterKeyboardStatus(
-    InputMethod_KeyboardStatus::IME_KEYBOARD_STATUS_SHOW);
+  result = ohKeyboardStatusToAdapterKeyboardStatus(InputMethod_KeyboardStatus::IME_KEYBOARD_STATUS_SHOW);
   EXPECT_EQ(result, IMFAdapterKeyboardStatus::SHOW);
-  result = ohKeyboardStatusToAdapterKeyboardStatus(
-    static_cast<InputMethod_KeyboardStatus>(999));
+  result = ohKeyboardStatusToAdapterKeyboardStatus(static_cast<InputMethod_KeyboardStatus>(999));
   EXPECT_EQ(result, IMFAdapterKeyboardStatus::NONE);
 }
 
@@ -331,13 +283,9 @@ TEST_F(IMFTextEditorProxyImplTest, SendKeyboardStatusFunc_AllStatus) {
       std::make_shared<MockIMFTextListenerAdapter>();
   IMFTextEditorProxyImpl::textListener_ =
       std::make_shared<IMFTextListenerAdapterImpl>(listener);
-
-  IMFTextEditorProxyImpl::SendKeyboardStatusFunc(
-      proxy, InputMethod_KeyboardStatus::IME_KEYBOARD_STATUS_NONE);
-  IMFTextEditorProxyImpl::SendKeyboardStatusFunc(
-      proxy, InputMethod_KeyboardStatus::IME_KEYBOARD_STATUS_SHOW);
-  IMFTextEditorProxyImpl::SendKeyboardStatusFunc(
-      proxy, static_cast<InputMethod_KeyboardStatus>(999));
+  IMFTextEditorProxyImpl::SendKeyboardStatusFunc(proxy, InputMethod_KeyboardStatus::IME_KEYBOARD_STATUS_NONE);
+  IMFTextEditorProxyImpl::SendKeyboardStatusFunc(proxy, InputMethod_KeyboardStatus::IME_KEYBOARD_STATUS_SHOW);
+  IMFTextEditorProxyImpl::SendKeyboardStatusFunc(proxy, static_cast<InputMethod_KeyboardStatus>(999));
   EXPECT_NE(IMFTextEditorProxyImpl::textListener_, nullptr);
 }
 
@@ -345,16 +293,14 @@ TEST_F(IMFTextEditorProxyImplTest, SendEnterKeyFunc_001) {
   InputMethod_TextEditorProxy* proxy = OH_TextEditorProxy_Create();
   ASSERT_NE(nullptr, proxy);
   IMFTextEditorProxyImpl::textListener_.reset();
-  IMFTextEditorProxyImpl::SendEnterKeyFunc(
-      proxy, InputMethod_EnterKeyType::IME_ENTER_KEY_UNSPECIFIED);
+  IMFTextEditorProxyImpl::SendEnterKeyFunc(proxy, InputMethod_EnterKeyType::IME_ENTER_KEY_UNSPECIFIED);
   EXPECT_EQ(IMFTextEditorProxyImpl::textListener_, nullptr);
   std::shared_ptr<MockIMFTextListenerAdapter> listener =
       std::make_shared<MockIMFTextListenerAdapter>();
   EXPECT_CALL(*listener, SendFunctionKey(testing::_)).Times(1);
   IMFTextEditorProxyImpl::textListener_ =
       std::make_shared<IMFTextListenerAdapterImpl>(listener);
-  IMFTextEditorProxyImpl::SendEnterKeyFunc(
-      proxy, InputMethod_EnterKeyType::IME_ENTER_KEY_UNSPECIFIED);
+  IMFTextEditorProxyImpl::SendEnterKeyFunc(proxy, InputMethod_EnterKeyType::IME_ENTER_KEY_UNSPECIFIED);
   IMFTextEditorProxyImpl::textListener_.reset();
 }
 
@@ -367,10 +313,8 @@ TEST_F(IMFTextEditorProxyImplTest, SendEnterKeyFunc_002) {
   IMFTextEditorProxyImpl::textListener_ =
       std::make_shared<IMFTextListenerAdapterImpl>(listener);
   EXPECT_CALL(*listener, SendFunctionKey(testing::_)).Times(2);
-  IMFTextEditorProxyImpl::SendEnterKeyFunc(
-      proxy, InputMethod_EnterKeyType::IME_ENTER_KEY_NONE);
-  IMFTextEditorProxyImpl::SendEnterKeyFunc(
-      proxy, InputMethod_EnterKeyType::IME_ENTER_KEY_GO);
+  IMFTextEditorProxyImpl::SendEnterKeyFunc(proxy, InputMethod_EnterKeyType::IME_ENTER_KEY_NONE);
+  IMFTextEditorProxyImpl::SendEnterKeyFunc(proxy, InputMethod_EnterKeyType::IME_ENTER_KEY_GO);
   IMFTextEditorProxyImpl::textListener_.reset();
 }
 
@@ -383,10 +327,8 @@ TEST_F(IMFTextEditorProxyImplTest, SendEnterKeyFunc_003) {
   IMFTextEditorProxyImpl::textListener_ =
       std::make_shared<IMFTextListenerAdapterImpl>(listener);
   EXPECT_CALL(*listener, SendFunctionKey(testing::_)).Times(2);
-  IMFTextEditorProxyImpl::SendEnterKeyFunc(
-      proxy, InputMethod_EnterKeyType::IME_ENTER_KEY_SEARCH);
-  IMFTextEditorProxyImpl::SendEnterKeyFunc(
-      proxy, InputMethod_EnterKeyType::IME_ENTER_KEY_SEND);
+  IMFTextEditorProxyImpl::SendEnterKeyFunc(proxy, InputMethod_EnterKeyType::IME_ENTER_KEY_SEARCH);
+  IMFTextEditorProxyImpl::SendEnterKeyFunc(proxy, InputMethod_EnterKeyType::IME_ENTER_KEY_SEND);
   IMFTextEditorProxyImpl::textListener_.reset();
 }
 
@@ -399,10 +341,8 @@ TEST_F(IMFTextEditorProxyImplTest, SendEnterKeyFunc_004) {
   IMFTextEditorProxyImpl::textListener_ =
       std::make_shared<IMFTextListenerAdapterImpl>(listener);
   EXPECT_CALL(*listener, SendFunctionKey(testing::_)).Times(2);
-  IMFTextEditorProxyImpl::SendEnterKeyFunc(
-      proxy, InputMethod_EnterKeyType::IME_ENTER_KEY_NEXT);
-  IMFTextEditorProxyImpl::SendEnterKeyFunc(
-      proxy, InputMethod_EnterKeyType::IME_ENTER_KEY_DONE);
+  IMFTextEditorProxyImpl::SendEnterKeyFunc(proxy, InputMethod_EnterKeyType::IME_ENTER_KEY_NEXT);
+  IMFTextEditorProxyImpl::SendEnterKeyFunc(proxy, InputMethod_EnterKeyType::IME_ENTER_KEY_DONE);
   IMFTextEditorProxyImpl::textListener_.reset();
 }
 
@@ -415,10 +355,8 @@ TEST_F(IMFTextEditorProxyImplTest, SendEnterKeyFunc_005) {
   IMFTextEditorProxyImpl::textListener_ =
       std::make_shared<IMFTextListenerAdapterImpl>(listener);
   EXPECT_CALL(*listener, SendFunctionKey(testing::_)).Times(2);
-  IMFTextEditorProxyImpl::SendEnterKeyFunc(
-      proxy, InputMethod_EnterKeyType::IME_ENTER_KEY_PREVIOUS);
-  IMFTextEditorProxyImpl::SendEnterKeyFunc(
-      proxy, InputMethod_EnterKeyType::IME_ENTER_KEY_NEWLINE);
+  IMFTextEditorProxyImpl::SendEnterKeyFunc(proxy, InputMethod_EnterKeyType::IME_ENTER_KEY_PREVIOUS);
+  IMFTextEditorProxyImpl::SendEnterKeyFunc(proxy, InputMethod_EnterKeyType::IME_ENTER_KEY_NEWLINE);
   IMFTextEditorProxyImpl::textListener_.reset();
 }
 
@@ -431,8 +369,7 @@ TEST_F(IMFTextEditorProxyImplTest, SendEnterKeyFunc_Default) {
   IMFTextEditorProxyImpl::textListener_ =
       std::make_shared<IMFTextListenerAdapterImpl>(listener);
   EXPECT_CALL(*listener, SendFunctionKey(testing::_)).Times(1);
-  IMFTextEditorProxyImpl::SendEnterKeyFunc(
-      proxy, static_cast<InputMethod_EnterKeyType>(999));
+  IMFTextEditorProxyImpl::SendEnterKeyFunc(proxy, static_cast<InputMethod_EnterKeyType>(999));
   IMFTextEditorProxyImpl::textListener_.reset();
 }
 
@@ -516,8 +453,7 @@ TEST_F(IMFTextEditorProxyImplTest, MoveCursorFunc_001) {
   InputMethod_TextEditorProxy* proxy = OH_TextEditorProxy_Create();
   ASSERT_NE(nullptr, proxy);
   IMFTextEditorProxyImpl::textListener_.reset();
-  IMFTextEditorProxyImpl::MoveCursorFunc(
-      proxy, InputMethod_Direction::IME_DIRECTION_NONE);
+  IMFTextEditorProxyImpl::MoveCursorFunc(proxy, InputMethod_Direction::IME_DIRECTION_NONE);
   EXPECT_EQ(IMFTextEditorProxyImpl::textListener_, nullptr);
 }
 
@@ -529,8 +465,7 @@ TEST_F(IMFTextEditorProxyImplTest, MoveCursorFunc_002) {
       std::make_shared<MockIMFTextListenerAdapter>();
   IMFTextEditorProxyImpl::textListener_ =
       std::make_shared<IMFTextListenerAdapterImpl>(listener);
-  IMFTextEditorProxyImpl::MoveCursorFunc(
-      proxy, InputMethod_Direction::IME_DIRECTION_NONE);
+  IMFTextEditorProxyImpl::MoveCursorFunc(proxy, InputMethod_Direction::IME_DIRECTION_NONE);
   EXPECT_NE(IMFTextEditorProxyImpl::textListener_, nullptr);
 }
 
@@ -542,17 +477,11 @@ TEST_F(IMFTextEditorProxyImplTest, MoveCursorFunc_AllDirections) {
       std::make_shared<MockIMFTextListenerAdapter>();
   IMFTextEditorProxyImpl::textListener_ =
       std::make_shared<IMFTextListenerAdapterImpl>(listener);
-
-  IMFTextEditorProxyImpl::MoveCursorFunc(
-      proxy, InputMethod_Direction::IME_DIRECTION_UP);
-  IMFTextEditorProxyImpl::MoveCursorFunc(
-      proxy, InputMethod_Direction::IME_DIRECTION_DOWN);
-  IMFTextEditorProxyImpl::MoveCursorFunc(
-      proxy, InputMethod_Direction::IME_DIRECTION_LEFT);
-  IMFTextEditorProxyImpl::MoveCursorFunc(
-      proxy, InputMethod_Direction::IME_DIRECTION_RIGHT);
-  IMFTextEditorProxyImpl::MoveCursorFunc(
-      proxy, static_cast<InputMethod_Direction>(999));
+  IMFTextEditorProxyImpl::MoveCursorFunc(proxy, InputMethod_Direction::IME_DIRECTION_UP);
+  IMFTextEditorProxyImpl::MoveCursorFunc(proxy, InputMethod_Direction::IME_DIRECTION_DOWN);
+  IMFTextEditorProxyImpl::MoveCursorFunc(proxy, InputMethod_Direction::IME_DIRECTION_LEFT);
+  IMFTextEditorProxyImpl::MoveCursorFunc(proxy, InputMethod_Direction::IME_DIRECTION_RIGHT);
+  IMFTextEditorProxyImpl::MoveCursorFunc(proxy, static_cast<InputMethod_Direction>(999));
   EXPECT_NE(IMFTextEditorProxyImpl::textListener_, nullptr);
 }
 
@@ -584,8 +513,7 @@ TEST_F(IMFTextEditorProxyImplTest, HandleExtendActionFunc_001) {
   InputMethod_TextEditorProxy* proxy = OH_TextEditorProxy_Create();
   ASSERT_NE(nullptr, proxy);
   IMFTextEditorProxyImpl::textListener_.reset();
-  IMFTextEditorProxyImpl::HandleExtendActionFunc(
-      proxy, InputMethod_ExtendAction::IME_EXTEND_ACTION_SELECT_ALL);
+  IMFTextEditorProxyImpl::HandleExtendActionFunc(proxy, InputMethod_ExtendAction::IME_EXTEND_ACTION_SELECT_ALL);
   EXPECT_EQ(IMFTextEditorProxyImpl::textListener_, nullptr);
 }
 
@@ -597,8 +525,7 @@ TEST_F(IMFTextEditorProxyImplTest, HandleExtendActionFunc_002) {
       std::make_shared<MockIMFTextListenerAdapter>();
   IMFTextEditorProxyImpl::textListener_ =
       std::make_shared<IMFTextListenerAdapterImpl>(listener);
-  IMFTextEditorProxyImpl::HandleExtendActionFunc(
-      proxy, InputMethod_ExtendAction::IME_EXTEND_ACTION_SELECT_ALL);
+  IMFTextEditorProxyImpl::HandleExtendActionFunc(proxy, InputMethod_ExtendAction::IME_EXTEND_ACTION_SELECT_ALL);
   EXPECT_NE(IMFTextEditorProxyImpl::textListener_, nullptr);
 }
 
@@ -610,15 +537,10 @@ TEST_F(IMFTextEditorProxyImplTest, HandleExtendActionFunc_AllActions) {
       std::make_shared<MockIMFTextListenerAdapter>();
   IMFTextEditorProxyImpl::textListener_ =
       std::make_shared<IMFTextListenerAdapterImpl>(listener);
-
-  IMFTextEditorProxyImpl::HandleExtendActionFunc(
-      proxy, InputMethod_ExtendAction::IME_EXTEND_ACTION_CUT);
-  IMFTextEditorProxyImpl::HandleExtendActionFunc(
-      proxy, InputMethod_ExtendAction::IME_EXTEND_ACTION_COPY);
-  IMFTextEditorProxyImpl::HandleExtendActionFunc(
-      proxy, InputMethod_ExtendAction::IME_EXTEND_ACTION_PASTE);
-  IMFTextEditorProxyImpl::HandleExtendActionFunc(
-      proxy, static_cast<InputMethod_ExtendAction>(999));
+  IMFTextEditorProxyImpl::HandleExtendActionFunc(proxy, InputMethod_ExtendAction::IME_EXTEND_ACTION_CUT);
+  IMFTextEditorProxyImpl::HandleExtendActionFunc(proxy, InputMethod_ExtendAction::IME_EXTEND_ACTION_COPY);
+  IMFTextEditorProxyImpl::HandleExtendActionFunc(proxy, InputMethod_ExtendAction::IME_EXTEND_ACTION_PASTE);
+  IMFTextEditorProxyImpl::HandleExtendActionFunc(proxy, static_cast<InputMethod_ExtendAction>(999));
   EXPECT_NE(IMFTextEditorProxyImpl::textListener_, nullptr);
 }
 
@@ -630,8 +552,7 @@ TEST_F(IMFTextEditorProxyImplTest, GetLeftTextOfCursorFunc_001) {
   size_t length = 1;
   size_t* p_length = &length;
   IMFTextEditorProxyImpl::textListener_.reset();
-  IMFTextEditorProxyImpl::GetLeftTextOfCursorFunc(proxy, number, text,
-                                                  p_length);
+  IMFTextEditorProxyImpl::GetLeftTextOfCursorFunc(proxy, number, text, p_length);
   EXPECT_EQ(IMFTextEditorProxyImpl::textListener_, nullptr);
 }
 
@@ -647,8 +568,7 @@ TEST_F(IMFTextEditorProxyImplTest, GetLeftTextOfCursorFunc_002) {
       std::make_shared<MockIMFTextListenerAdapter>();
   IMFTextEditorProxyImpl::textListener_ =
       std::make_shared<IMFTextListenerAdapterImpl>(listener);
-  IMFTextEditorProxyImpl::GetLeftTextOfCursorFunc(proxy, number, text,
-                                                  p_length);
+  IMFTextEditorProxyImpl::GetLeftTextOfCursorFunc(proxy, number, text, p_length);
   EXPECT_EQ(length, 0);
 }
 
@@ -660,8 +580,7 @@ TEST_F(IMFTextEditorProxyImplTest, GetRightTextOfCursorFunc_001) {
   size_t length = 1;
   size_t* p_length = &length;
   IMFTextEditorProxyImpl::textListener_.reset();
-  IMFTextEditorProxyImpl::GetRightTextOfCursorFunc(proxy, number, text,
-                                                   p_length);
+  IMFTextEditorProxyImpl::GetRightTextOfCursorFunc(proxy, number, text, p_length);
   EXPECT_EQ(IMFTextEditorProxyImpl::textListener_, nullptr);
 }
 
@@ -677,8 +596,7 @@ TEST_F(IMFTextEditorProxyImplTest, GetRightTextOfCursorFunc_002) {
       std::make_shared<MockIMFTextListenerAdapter>();
   IMFTextEditorProxyImpl::textListener_ =
       std::make_shared<IMFTextListenerAdapterImpl>(listener);
-  IMFTextEditorProxyImpl::GetRightTextOfCursorFunc(proxy, number, text,
-                                                   p_length);
+  IMFTextEditorProxyImpl::GetRightTextOfCursorFunc(proxy, number, text, p_length);
   EXPECT_NE(IMFTextEditorProxyImpl::textListener_, nullptr);
 }
 
@@ -743,8 +661,7 @@ TEST_F(IMFTextEditorProxyImplTest, SetPreviewTextFunc_001) {
   int32_t start = 0;
   int32_t end = 0;
   IMFTextEditorProxyImpl::textListener_.reset();
-  int result = IMFTextEditorProxyImpl::SetPreviewTextFunc(proxy, text, length,
-                                                          start, end);
+  int result = IMFTextEditorProxyImpl::SetPreviewTextFunc(proxy, text, length, start, end);
   EXPECT_EQ(result, 0);
 }
 
@@ -873,8 +790,7 @@ TEST_F(IMFTextEditorProxyImplTest, ConstructTextConfig_002) {
   std::shared_ptr<MockIMFCursorInfoAdapter> cursor =
       std::make_shared<MockIMFCursorInfoAdapter>();
   EXPECT_CALL(*config, GetCursorInfo()).WillRepeatedly(testing::Return(cursor));
-  EXPECT_CALL(*config, GetInputAttribute())
-      .WillRepeatedly(testing::Return(attribute));
+  EXPECT_CALL(*config, GetInputAttribute()).WillRepeatedly(testing::Return(attribute));
   InputMethod_ErrorCode result =
       IMFTextEditorProxyImpl::ConstructTextConfig(config);
   EXPECT_EQ(result, IME_ERR_OK);
@@ -886,6 +802,34 @@ TEST_F(IMFTextEditorProxyImplTest, DestroyTextConfig) {
   EXPECT_EQ(IMFTextEditorProxyImpl::textConfig_, nullptr);
 }
 
+TEST_F(IMFTextEditorProxyImplTest, InsertTextFunc_EmptyText) {
+  InputMethod_TextEditorProxy* proxy = OH_TextEditorProxy_Create();
+  ASSERT_NE(nullptr, proxy);
+  IMFTextEditorProxyImpl::textListener_ =
+      std::make_shared<IMFTextListenerAdapterImpl>(std::make_shared<MockIMFTextListenerAdapter>());
+  IMFTextEditorProxyImpl::InsertTextFunc(proxy, u"", 0);
+  EXPECT_NE(IMFTextEditorProxyImpl::textListener_, nullptr);
+  IMFTextEditorProxyImpl::textListener_.reset();
+}
+
+TEST_F(IMFTextEditorProxyImplTest, ConstructTextConfig_RebuildExisting) {
+  IMFTextEditorProxyImpl::textConfig_ = OH_TextConfig_Create();
+  ASSERT_NE(IMFTextEditorProxyImpl::textConfig_, nullptr);
+  auto config = std::make_shared<MockIMFTextConfigAdapter>();
+  auto attribute = std::make_shared<MockIMFInputAttributeAdapter>();
+  auto cursor = std::make_shared<MockIMFCursorInfoAdapter>();
+  EXPECT_CALL(*config, GetCursorInfo()).WillRepeatedly(testing::Return(cursor));
+  EXPECT_CALL(*config, GetInputAttribute()).WillRepeatedly(testing::Return(attribute));
+  EXPECT_CALL(*config, GetWindowId()).WillRepeatedly(testing::Return(1));
+  EXPECT_EQ(IMFTextEditorProxyImpl::ConstructTextConfig(config), IME_ERR_OK);
+  EXPECT_NE(IMFTextEditorProxyImpl::textConfig_, nullptr);
+  IMFTextEditorProxyImpl::DestroyTextConfig();
+}
+
+TEST_F(IMFTextEditorProxyImplTest, IMFAdapterFunctionKeyAdapterImpl_DefaultValue) {
+  auto adapter = std::make_shared<IMFAdapterFunctionKeyAdapterImpl>();
+  EXPECT_EQ(adapter->GetEnterKeyType(), IMFAdapterEnterKeyType::UNSPECIFIED);
+}
 class IMFTextListenerAdapterImplTest : public ::testing::Test {
  protected:
   void SetUp() {
@@ -894,6 +838,7 @@ class IMFTextListenerAdapterImplTest : public ::testing::Test {
         std::make_shared<IMFTextListenerAdapterImpl>(mock_listener_adapter_);
     key_adapter_ = std::make_shared<IMFAdapterFunctionKeyAdapterImpl>();
   }
+
   void TearDown() {
     mock_listener_adapter_.reset();
     listener_adapter_.reset();
@@ -981,34 +926,24 @@ TEST_F(IMFTextListenerAdapterImplTest, SendFunctionKey) {
 TEST_F(IMFTextListenerAdapterImplTest, SendFunctionKey_WithAllEnterKeyTypes) {
   ASSERT_NE(listener_adapter_, nullptr);
   listener_adapter_->listener_ = mock_listener_adapter_;
-
   key_adapter_->SetEnterKeyType(IMFAdapterEnterKeyType::UNSPECIFIED);
   listener_adapter_->SendFunctionKey(key_adapter_);
-
   key_adapter_->SetEnterKeyType(IMFAdapterEnterKeyType::NONE);
   listener_adapter_->SendFunctionKey(key_adapter_);
-
   key_adapter_->SetEnterKeyType(IMFAdapterEnterKeyType::GO);
   listener_adapter_->SendFunctionKey(key_adapter_);
-
   key_adapter_->SetEnterKeyType(IMFAdapterEnterKeyType::SEARCH);
   listener_adapter_->SendFunctionKey(key_adapter_);
-
   key_adapter_->SetEnterKeyType(IMFAdapterEnterKeyType::SEND);
   listener_adapter_->SendFunctionKey(key_adapter_);
-
   key_adapter_->SetEnterKeyType(IMFAdapterEnterKeyType::NEXT);
   listener_adapter_->SendFunctionKey(key_adapter_);
-
   key_adapter_->SetEnterKeyType(IMFAdapterEnterKeyType::DONE);
   listener_adapter_->SendFunctionKey(key_adapter_);
-
   key_adapter_->SetEnterKeyType(IMFAdapterEnterKeyType::PREVIOUS);
   listener_adapter_->SendFunctionKey(key_adapter_);
-
   key_adapter_->SetEnterKeyType(IMFAdapterEnterKeyType::NEW_LINE);
   listener_adapter_->SendFunctionKey(key_adapter_);
-
   EXPECT_NE(listener_adapter_->listener_, nullptr);
 }
 
@@ -1092,12 +1027,10 @@ TEST_F(IMFTextListenerAdapterImplTest, GetLeftTextOfCursor) {
       std::make_shared<IMFTextListenerAdapterImpl>(listener);
   ASSERT_NE(listener_adapter_, nullptr);
   listener_adapter_->listener_ = nullptr;
-  IMFTextEditorProxyImpl::GetLeftTextOfCursorFunc(proxy, number, text,
-                                                  p_length);
+  IMFTextEditorProxyImpl::GetLeftTextOfCursorFunc(proxy, number, text, p_length);
   EXPECT_EQ(*p_length, 0);
   listener_adapter_->listener_ = mock_listener_adapter_;
-  IMFTextEditorProxyImpl::GetLeftTextOfCursorFunc(proxy, number, text,
-                                                  p_length);
+  IMFTextEditorProxyImpl::GetLeftTextOfCursorFunc(proxy, number, text, p_length);
   EXPECT_EQ(*p_length, 0);
 }
 
@@ -1114,12 +1047,10 @@ TEST_F(IMFTextListenerAdapterImplTest, GetRightTextOfCursor) {
       std::make_shared<IMFTextListenerAdapterImpl>(listener);
   ASSERT_NE(listener_adapter_, nullptr);
   listener_adapter_->listener_ = nullptr;
-  IMFTextEditorProxyImpl::GetRightTextOfCursorFunc(proxy, number, text,
-                                                   p_length);
+  IMFTextEditorProxyImpl::GetRightTextOfCursorFunc(proxy, number, text, p_length);
   EXPECT_EQ(*p_length, 0);
   listener_adapter_->listener_ = mock_listener_adapter_;
-  IMFTextEditorProxyImpl::GetRightTextOfCursorFunc(proxy, number, text,
-                                                   p_length);
+  IMFTextEditorProxyImpl::GetRightTextOfCursorFunc(proxy, number, text, p_length);
   EXPECT_EQ(*p_length, 0);
 }
 
@@ -1216,6 +1147,101 @@ TEST_F(IMFTextListenerAdapterImplTest, ReceivePrivateCommand_005) {
   EXPECT_NE(listener_adapter_->listener_, nullptr);
 }
 
+TEST_F(IMFTextListenerAdapterImplTest, ReceivePrivateCommand_MixedKeys) {
+  listener_adapter_->listener_ = mock_listener_adapter_;
+  char key1[] = "previewTextStyle";
+  InputMethod_PrivateCommand* cmd1 = OH_PrivateCommand_Create(key1, strlen(key1));
+  char underline1[] = "underline";
+  OH_PrivateCommand_SetStrValue(cmd1, underline1, strlen(underline1));
+  char key2[] = "com.autofill.params.userName";
+  InputMethod_PrivateCommand* cmd2 = OH_PrivateCommand_Create(key2, strlen(key2));
+  char alice[] = "alice";
+  OH_PrivateCommand_SetStrValue(cmd2, alice, strlen(alice));
+  char key3[] = "com.autofill.params.otherAccount";
+  InputMethod_PrivateCommand* cmd3 = OH_PrivateCommand_Create(key3, strlen(key3));
+  char key4[] = "unknown.key";
+  InputMethod_PrivateCommand* cmd4 = OH_PrivateCommand_Create(key4, strlen(key4));
+  InputMethod_PrivateCommand* commands[4] = {cmd1, cmd2, cmd3, cmd4};
+  EXPECT_CALL(*mock_listener_adapter_, SetNeedUnderLine(true)).Times(1);
+  EXPECT_CALL(*mock_listener_adapter_, AutoFillWithIMFEvent(true, false, false, testing::_)).Times(2);
+  EXPECT_EQ(listener_adapter_->ReceivePrivateCommand(commands, 4), 0);
+}
+
+TEST_F(IMFTextListenerAdapterImplTest, ReceivePrivateCommand_PreviewStyleUnderline) {
+  listener_adapter_->listener_ = mock_listener_adapter_;
+  char key[] = "previewTextStyle";
+  InputMethod_PrivateCommand* cmd = OH_PrivateCommand_Create(key, strlen(key));
+  char underline[] = "underline";
+  OH_PrivateCommand_SetStrValue(cmd, underline, strlen(underline));
+  InputMethod_PrivateCommand* commands[1] = {cmd};
+  EXPECT_CALL(*mock_listener_adapter_, SetNeedUnderLine(true)).Times(1);
+  EXPECT_EQ(listener_adapter_->ReceivePrivateCommand(commands, 1), 0);
+}
+
+TEST_F(IMFTextListenerAdapterImplTest, ReceivePrivateCommand_ZeroSize) {
+  listener_adapter_->listener_ = mock_listener_adapter_;
+  EXPECT_EQ(listener_adapter_->ReceivePrivateCommand(nullptr, 0), 0);
+}
+
+TEST_F(IMFTextListenerAdapterImplTest, NotifyPanelStatusInfo_ImfTrigger) {
+  listener_adapter_->listener_ = mock_listener_adapter_;
+  MiscServices::PanelStatusInfo panelStatus;
+  panelStatus.trigger = MiscServices::Trigger::IMF;
+  EXPECT_CALL(*mock_listener_adapter_, KeyboardUpperRightCornerHide()).Times(0);
+  listener_adapter_->NotifyPanelStatusInfo(panelStatus);
+}
+
+TEST_F(IMFTextListenerAdapterImplTest, NotifyPanelStatusInfo_EndTrigger) {
+  listener_adapter_->listener_ = mock_listener_adapter_;
+  MiscServices::PanelStatusInfo panelStatus;
+  panelStatus.trigger = MiscServices::Trigger::END;
+  EXPECT_CALL(*mock_listener_adapter_, KeyboardUpperRightCornerHide()).Times(0);
+  listener_adapter_->NotifyPanelStatusInfo(panelStatus);
+}
+
+TEST_F(IMFTextListenerAdapterImplTest, NotifyPanelStatusInfo_ImeAppWithListener) {
+  listener_adapter_->listener_ = mock_listener_adapter_;
+  MiscServices::PanelStatusInfo panelStatus;
+  panelStatus.trigger = MiscServices::Trigger::IME_APP;
+  EXPECT_CALL(*mock_listener_adapter_, KeyboardUpperRightCornerHide()).Times(1);
+  listener_adapter_->NotifyPanelStatusInfo(panelStatus);
+}
+
+TEST_F(IMFTextListenerAdapterImplTest, GetLeftTextOfCursor_WithActualText) {
+  listener_adapter_->listener_ = mock_listener_adapter_;
+  std::u16string expected = u"hello";
+  EXPECT_CALL(*mock_listener_adapter_, GetLeftTextOfCursor(5)).WillOnce(testing::Return(expected));
+  EXPECT_EQ(listener_adapter_->GetLeftTextOfCursor(5), expected);
+}
+
+TEST_F(IMFTextListenerAdapterImplTest, GetRightTextOfCursor_WithActualText) {
+  listener_adapter_->listener_ = mock_listener_adapter_;
+  std::u16string expected = u"world";
+  EXPECT_CALL(*mock_listener_adapter_, GetRightTextOfCursor(5)).WillOnce(testing::Return(expected));
+  EXPECT_EQ(listener_adapter_->GetRightTextOfCursor(5), expected);
+}
+
+TEST_F(IMFTextListenerAdapterImplTest, SetPreviewText_WithListener) {
+  listener_adapter_->listener_ = mock_listener_adapter_;
+  EXPECT_CALL(*mock_listener_adapter_, SetPreviewText(testing::_, 0, 5)).WillOnce(testing::Return(0));
+  EXPECT_EQ(listener_adapter_->SetPreviewText(u"hello", 0, 5), 0);
+}
+
+TEST_F(IMFTextListenerAdapterImplTest, GetTextIndexAtCursor_WithListener) {
+  listener_adapter_->listener_ = mock_listener_adapter_;
+  EXPECT_CALL(*mock_listener_adapter_, GetTextIndexAtCursor()).WillOnce(testing::Return(42));
+  EXPECT_EQ(listener_adapter_->GetTextIndexAtCursor(), 42);
+}
+
+TEST_F(IMFTextListenerAdapterImplTest, DestroyPrivateCommand_Multiple) {
+  std::vector<InputMethod_PrivateCommand*> commands;
+  for (int i = 0; i < 3; i++) {
+    std::string key = "key" + std::to_string(i);
+    commands.push_back(OH_PrivateCommand_Create(const_cast<char*>(key.c_str()), key.length()));
+  }
+  DestroyPrivateCommand(commands);
+  EXPECT_EQ(commands.size(), 3u);
+}
 class IMFAdapterImplTest : public ::testing::Test {
  protected:
   void SetUp() { imf_adapter_ = std::make_shared<IMFAdapterImpl>(); }
@@ -1253,6 +1279,7 @@ TEST_F(IMFAdapterImplTest, Attach_WithFourParams_001) {
       imf_adapter_->Attach(listener, isShowKeyboard, config, isResetListener);
   EXPECT_FALSE(result);
 }
+
 TEST_F(IMFAdapterImplTest, Attach_WithFourParams_ConfigFlase) {
   std::shared_ptr<MockIMFTextListenerAdapter> listener =
       std::make_shared<MockIMFTextListenerAdapter>();
@@ -1263,7 +1290,6 @@ TEST_F(IMFAdapterImplTest, Attach_WithFourParams_ConfigFlase) {
   bool result =
       imf_adapter_->Attach(listener, isShowKeyboard, config, isResetListener);
   EXPECT_EQ(result, false);
-
   config = std::make_shared<MockIMFTextConfigAdapter>();
   std::shared_ptr<MockIMFInputAttributeAdapter> attribute = nullptr;
   EXPECT_CALL(*config, GetInputAttribute())
@@ -1272,7 +1298,6 @@ TEST_F(IMFAdapterImplTest, Attach_WithFourParams_ConfigFlase) {
   result =
       imf_adapter_->Attach(listener, isShowKeyboard, config, isResetListener);
   EXPECT_EQ(result, false);
-
   attribute = std::make_shared<MockIMFInputAttributeAdapter>();
   EXPECT_CALL(*config, GetInputAttribute())
       .WillRepeatedly(testing::Return(attribute));
@@ -1282,6 +1307,7 @@ TEST_F(IMFAdapterImplTest, Attach_WithFourParams_ConfigFlase) {
       imf_adapter_->Attach(listener, isShowKeyboard, config, isResetListener);
   EXPECT_EQ(result, false);
 }
+
 TEST_F(IMFAdapterImplTest, Attach_WithFourParams_003) {
   std::shared_ptr<MockIMFTextListenerAdapter> listener =
       std::make_shared<MockIMFTextListenerAdapter>();
@@ -1354,7 +1380,6 @@ TEST_F(IMFAdapterImplTest, AttachWithRequestKeyboardReason_ConfigFlase) {
   bool result = imf_adapter_->AttachWithRequestKeyboardReason(
       listener, isShowKeyboard, config, isResetListener, requestKeyboardReason);
   EXPECT_EQ(result, false);
-
   config = std::make_shared<MockIMFTextConfigAdapter>();
   std::shared_ptr<MockIMFInputAttributeAdapter> attribute = nullptr;
   EXPECT_CALL(*config, GetInputAttribute())
@@ -1364,7 +1389,6 @@ TEST_F(IMFAdapterImplTest, AttachWithRequestKeyboardReason_ConfigFlase) {
   result = imf_adapter_->AttachWithRequestKeyboardReason(
       listener, isShowKeyboard, config, isResetListener, requestKeyboardReason);
   EXPECT_EQ(result, false);
-
   attribute = std::make_shared<MockIMFInputAttributeAdapter>();
   EXPECT_CALL(*config, GetInputAttribute())
       .WillRepeatedly(testing::Return(attribute));
@@ -1447,7 +1471,6 @@ TEST_F(IMFAdapterImplTest, HideTextInput) {
   imf_adapter_->HideTextInput();
   imf_adapter_->Close();
   EXPECT_EQ(imf_adapter_->inputMethodProxy_, nullptr);
-
   InputMethod_TextEditorProxy *textEditorProxy = OH_TextEditorProxy_Create();
   bool showKeyboard = true;
   InputMethod_AttachOptions *options = OH_AttachOptions_Create(showKeyboard);
@@ -1462,11 +1485,9 @@ TEST_F(IMFAdapterImplTest, OnCursorUpdate_001) {
   ASSERT_NE(imf_adapter_, nullptr);
   std::shared_ptr<MockIMFCursorInfoAdapter> cursor = nullptr;
   imf_adapter_->OnCursorUpdate(cursor);
-
   cursor = std::make_shared<MockIMFCursorInfoAdapter>();
   IMFTextEditorProxyImpl::textConfig_ = nullptr;
   imf_adapter_->OnCursorUpdate(cursor);
-
   IMFTextEditorProxyImpl::textConfig_ = OH_TextConfig_Create();
   EXPECT_CALL(*cursor, GetLeft()).WillRepeatedly(testing::Return(0.f));
   EXPECT_CALL(*cursor, GetTop()).WillRepeatedly(testing::Return(0.f));
@@ -1512,7 +1533,6 @@ TEST_F(IMFAdapterImplTest, SendPrivateCommand) {
     std::vector<InputMethod_PrivateCommand*> privateCommands;
     bool result = imf_adapter_->ParseFillContentJsonValue(jsonInput, privateCommands);
     EXPECT_FALSE(result);
-
     jsonInput = "null";
     result = imf_adapter_->ParseFillContentJsonValue(jsonInput, privateCommands);
     EXPECT_FALSE(result);
@@ -1523,11 +1543,9 @@ TEST_F(IMFAdapterImplTest, SendPrivateCommand) {
     std::string jsonInput = R"({"otherName":"","hasnoAccount":""})";
     bool result = imf_adapter_->ParseFillContentJsonValue(jsonInput, privateCommands);
     EXPECT_TRUE(result);
-
     jsonInput = R"({"userName":111,"hasAccount":111})";
     result = imf_adapter_->ParseFillContentJsonValue(jsonInput, privateCommands);
     EXPECT_TRUE(result);
-
     jsonInput = R"({"userName":"name","hasAccount":"account"})";
     result = imf_adapter_->ParseFillContentJsonValue(jsonInput, privateCommands);
     EXPECT_TRUE(result);
@@ -1538,29 +1556,23 @@ TEST_F(IMFAdapterImplTest, SendPrivateCommand) {
     bool isShowKeyboard = false;
     std::shared_ptr<MockIMFTextConfigAdapter> config = nullptr;
     bool isResetListener = false;
-    bool result = imf_adapter_->AttachParamsCheck(listener, isShowKeyboard,
-                                                  config, isResetListener);
+    bool result = imf_adapter_->AttachParamsCheck(listener, isShowKeyboard, config, isResetListener);
     EXPECT_FALSE(result);
-
     listener = std::make_shared<MockIMFTextListenerAdapter>();
-    result = imf_adapter_->AttachParamsCheck(listener, isShowKeyboard,
-                                                  config, isResetListener);
+    result = imf_adapter_->AttachParamsCheck(listener, isShowKeyboard, config, isResetListener);
     EXPECT_FALSE(result);
     config = std::make_shared<MockIMFTextConfigAdapter>();
     std::shared_ptr<MockIMFInputAttributeAdapter> attribute = nullptr;
     EXPECT_CALL(*config, GetInputAttribute())
         .WillOnce(testing::Return(attribute));
-    result = imf_adapter_->AttachParamsCheck(listener, isShowKeyboard,
-                                                  config, isResetListener);
+    result = imf_adapter_->AttachParamsCheck(listener, isShowKeyboard, config, isResetListener);
     EXPECT_FALSE(result);
-
     attribute = std::make_shared<MockIMFInputAttributeAdapter>();
     EXPECT_CALL(*config, GetInputAttribute())
       .WillOnce(testing::Return(attribute));
     std::shared_ptr<MockIMFCursorInfoAdapter> cursor = nullptr;
     EXPECT_CALL(*config, GetCursorInfo()).WillOnce(testing::Return(cursor));
-    result = imf_adapter_->AttachParamsCheck(listener, isShowKeyboard,
-                                                  config, isResetListener);
+    result = imf_adapter_->AttachParamsCheck(listener, isShowKeyboard, config, isResetListener);
     EXPECT_FALSE(result);
   }
 
@@ -1579,20 +1591,14 @@ TEST_F(IMFAdapterImplTest, SendPrivateCommand) {
         std::make_shared<MockIMFCursorInfoAdapter>();
     EXPECT_CALL(*config, GetCursorInfo())
         .WillRepeatedly(testing::Return(cursor));
-
     IMFTextEditorProxyImpl::textListener_.reset();
-    bool result = imf_adapter_->AttachParamsCheck(listener, isShowKeyboard,
-                                                  config, isResetListener);
+    bool result = imf_adapter_->AttachParamsCheck(listener, isShowKeyboard, config, isResetListener);
     EXPECT_TRUE(result);
-
     IMFTextEditorProxyImpl::textListener_ = std::make_shared<IMFTextListenerAdapterImpl>(listener);
-    result = imf_adapter_->AttachParamsCheck(listener, isShowKeyboard,
-                                                  config, isResetListener);
+    result = imf_adapter_->AttachParamsCheck(listener, isShowKeyboard, config, isResetListener);
     EXPECT_TRUE(result);
-
     isResetListener = true;
-    result = imf_adapter_->AttachParamsCheck(listener, isShowKeyboard,
-                                                  config, isResetListener);
+    result = imf_adapter_->AttachParamsCheck(listener, isShowKeyboard, config, isResetListener);
     EXPECT_TRUE(result);
   }
 
@@ -1600,10 +1606,8 @@ TEST_F(IMFAdapterImplTest, SendPrivateCommand) {
     MiscServices::PanelStatusInfo panelStatus;
     listener_adapter_->listener_ = mock_listener_adapter_;
     listener_adapter_->NotifyPanelStatusInfo(panelStatus);
-
     panelStatus.trigger = MiscServices::Trigger::IME_APP;
     listener_adapter_->NotifyPanelStatusInfo(panelStatus);
-
     listener_adapter_->listener_ = nullptr;
     listener_adapter_->NotifyPanelStatusInfo(panelStatus);
     EXPECT_EQ(listener_adapter_->listener_, nullptr);
@@ -1613,7 +1617,6 @@ TEST_F(IMFAdapterImplTest, SendPrivateCommand) {
     InputMethod_PrivateCommand* privateCommand = nullptr;
     std::shared_ptr<std::string> result = PrivateCommandGetStrValue(privateCommand);
     EXPECT_EQ(result, nullptr);
-
     char key[] = "example key";
     size_t keyLength = strlen(key);
     InputMethod_PrivateCommand *command = OH_PrivateCommand_Create(key, keyLength);
@@ -1624,7 +1627,6 @@ TEST_F(IMFAdapterImplTest, SendPrivateCommand) {
     std::vector<InputMethod_PrivateCommand *> commands;
     commands.push_back(command);
     DestroyPrivateCommand(commands);
-
     int32_t ret = 0;
     bool isShowKeyboard = true;
     ReportImfErrorEvent(ret, isShowKeyboard);
@@ -1635,7 +1637,6 @@ TEST_F(IMFAdapterImplTest, SendPrivateCommand) {
     imf_adapter_->inputMethodProxy_ = nullptr;
     imf_adapter_->Close();
     EXPECT_EQ(imf_adapter_->inputMethodProxy_, nullptr);
-
     InputMethod_TextEditorProxy* textEditorProxy = OH_TextEditorProxy_Create();
     bool showKeyboard = true;
     InputMethod_AttachOptions* options = OH_AttachOptions_Create(showKeyboard);
@@ -1665,8 +1666,7 @@ TEST_F(IMFAdapterImplTest, SendPrivateCommand) {
     IMFTextEditorProxyImpl::textListener_ =
         std::make_shared<IMFTextListenerAdapterImpl>(listener);
     EXPECT_CALL(*listener, SendFunctionKey(testing::_)).Times(1);
-    IMFTextEditorProxyImpl::SendEnterKeyFunc(
-        proxy, static_cast<InputMethod_EnterKeyType>(999));
+    IMFTextEditorProxyImpl::SendEnterKeyFunc(proxy, static_cast<InputMethod_EnterKeyType>(999));
     IMFTextEditorProxyImpl::textListener_.reset();
   }
 
@@ -1678,18 +1678,12 @@ TEST_F(IMFAdapterImplTest, SendPrivateCommand) {
     IMFTextEditorProxyImpl::textListener_ =
         std::make_shared<IMFTextListenerAdapterImpl>(listener);
     EXPECT_CALL(*listener, MoveCursor(testing::_)).Times(6);
-    IMFTextEditorProxyImpl::MoveCursorFunc(
-        proxy, InputMethod_Direction::IME_DIRECTION_UP);
-    IMFTextEditorProxyImpl::MoveCursorFunc(
-        proxy, InputMethod_Direction::IME_DIRECTION_DOWN);
-    IMFTextEditorProxyImpl::MoveCursorFunc(
-        proxy, InputMethod_Direction::IME_DIRECTION_LEFT);
-    IMFTextEditorProxyImpl::MoveCursorFunc(
-        proxy, InputMethod_Direction::IME_DIRECTION_RIGHT);
-    IMFTextEditorProxyImpl::MoveCursorFunc(
-        proxy, InputMethod_Direction::IME_DIRECTION_NONE);
-    IMFTextEditorProxyImpl::MoveCursorFunc(
-        proxy, static_cast<InputMethod_Direction>(999));
+    IMFTextEditorProxyImpl::MoveCursorFunc(proxy, InputMethod_Direction::IME_DIRECTION_UP);
+    IMFTextEditorProxyImpl::MoveCursorFunc(proxy, InputMethod_Direction::IME_DIRECTION_DOWN);
+    IMFTextEditorProxyImpl::MoveCursorFunc(proxy, InputMethod_Direction::IME_DIRECTION_LEFT);
+    IMFTextEditorProxyImpl::MoveCursorFunc(proxy, InputMethod_Direction::IME_DIRECTION_RIGHT);
+    IMFTextEditorProxyImpl::MoveCursorFunc(proxy, InputMethod_Direction::IME_DIRECTION_NONE);
+    IMFTextEditorProxyImpl::MoveCursorFunc(proxy, static_cast<InputMethod_Direction>(999));
     IMFTextEditorProxyImpl::textListener_.reset();
   }
 
@@ -1701,16 +1695,11 @@ TEST_F(IMFAdapterImplTest, SendPrivateCommand) {
     IMFTextEditorProxyImpl::textListener_ =
         std::make_shared<IMFTextListenerAdapterImpl>(listener);
     EXPECT_CALL(*listener, HandleExtendAction(testing::_)).Times(5);
-    IMFTextEditorProxyImpl::HandleExtendActionFunc(
-        proxy, InputMethod_ExtendAction::IME_EXTEND_ACTION_SELECT_ALL);
-    IMFTextEditorProxyImpl::HandleExtendActionFunc(
-        proxy, InputMethod_ExtendAction::IME_EXTEND_ACTION_CUT);
-    IMFTextEditorProxyImpl::HandleExtendActionFunc(
-        proxy, InputMethod_ExtendAction::IME_EXTEND_ACTION_COPY);
-    IMFTextEditorProxyImpl::HandleExtendActionFunc(
-        proxy, InputMethod_ExtendAction::IME_EXTEND_ACTION_PASTE);
-    IMFTextEditorProxyImpl::HandleExtendActionFunc(
-        proxy, static_cast<InputMethod_ExtendAction>(999));
+    IMFTextEditorProxyImpl::HandleExtendActionFunc(proxy, InputMethod_ExtendAction::IME_EXTEND_ACTION_SELECT_ALL);
+    IMFTextEditorProxyImpl::HandleExtendActionFunc(proxy, InputMethod_ExtendAction::IME_EXTEND_ACTION_CUT);
+    IMFTextEditorProxyImpl::HandleExtendActionFunc(proxy, InputMethod_ExtendAction::IME_EXTEND_ACTION_COPY);
+    IMFTextEditorProxyImpl::HandleExtendActionFunc(proxy, InputMethod_ExtendAction::IME_EXTEND_ACTION_PASTE);
+    IMFTextEditorProxyImpl::HandleExtendActionFunc(proxy, static_cast<InputMethod_ExtendAction>(999));
     IMFTextEditorProxyImpl::textListener_.reset();
   }
 
@@ -1724,8 +1713,7 @@ TEST_F(IMFAdapterImplTest, SendPrivateCommand) {
         std::make_shared<MockIMFTextListenerAdapter>();
     IMFTextEditorProxyImpl::textListener_ =
         std::make_shared<IMFTextListenerAdapterImpl>(listener);
-    IMFTextEditorProxyImpl::GetLeftTextOfCursorFunc(proxy, number, text,
-                                                    nullptr);
+    IMFTextEditorProxyImpl::GetLeftTextOfCursorFunc(proxy, number, text, nullptr);
     IMFTextEditorProxyImpl::textListener_.reset();
   }
 
@@ -1739,8 +1727,7 @@ TEST_F(IMFAdapterImplTest, SendPrivateCommand) {
         std::make_shared<MockIMFTextListenerAdapter>();
     IMFTextEditorProxyImpl::textListener_ =
         std::make_shared<IMFTextListenerAdapterImpl>(listener);
-    IMFTextEditorProxyImpl::GetRightTextOfCursorFunc(proxy, number, text,
-                                                     nullptr);
+    IMFTextEditorProxyImpl::GetRightTextOfCursorFunc(proxy, number, text, nullptr);
     IMFTextEditorProxyImpl::textListener_.reset();
   }
 
@@ -1753,10 +1740,8 @@ TEST_F(IMFAdapterImplTest, SendPrivateCommand) {
   TEST_F(IMFTextEditorProxyImplTest, ConstructTextConfig_NullInputAttribute) {
     std::shared_ptr<MockIMFTextConfigAdapter> config =
         std::make_shared<MockIMFTextConfigAdapter>();
-    EXPECT_CALL(*config, GetInputAttribute())
-        .WillRepeatedly(testing::Return(nullptr));
-    InputMethod_ErrorCode result =
-        IMFTextEditorProxyImpl::ConstructTextConfig(config);
+    EXPECT_CALL(*config, GetInputAttribute()).WillRepeatedly(testing::Return(nullptr));
+    InputMethod_ErrorCode result =IMFTextEditorProxyImpl::ConstructTextConfig(config);
     EXPECT_EQ(result, IME_ERR_NULL_POINTER);
   }
 
@@ -1798,8 +1783,7 @@ TEST_F(IMFAdapterImplTest, SendPrivateCommand) {
     IMFTextEditorProxyImpl::TextEditorProxyDestroy(result);
   }
 
-  TEST_F(IMFTextListenerAdapterImplTest,
-         ReceivePrivateCommand_PreviewStyleNotUnderline) {
+  TEST_F(IMFTextListenerAdapterImplTest, ReceivePrivateCommand_PreviewStyleNotUnderline) {
     char key[] = "previewTextStyle";
     size_t keyLength = strlen(key);
     ASSERT_NE(listener_adapter_, nullptr);
@@ -1837,18 +1821,15 @@ TEST_F(IMFAdapterImplTest, SendPrivateCommand) {
 
   TEST_F(IMFAdapterImplTest, Attach_FourParams_NullListener) {
     ASSERT_NE(imf_adapter_, nullptr);
-    std::shared_ptr<MockIMFTextConfigAdapter> config =
-        std::make_shared<MockIMFTextConfigAdapter>();
+    std::shared_ptr<MockIMFTextConfigAdapter> config = std::make_shared<MockIMFTextConfigAdapter>();
     bool result = imf_adapter_->Attach(nullptr, false, config, true);
     EXPECT_FALSE(result);
   }
 
   TEST_F(IMFAdapterImplTest, AttachWithRequestKeyboardReason_NullListener) {
     ASSERT_NE(imf_adapter_, nullptr);
-    std::shared_ptr<MockIMFTextConfigAdapter> config =
-        std::make_shared<MockIMFTextConfigAdapter>();
-    bool result = imf_adapter_->AttachWithRequestKeyboardReason(
-        nullptr, false, config, true, 0);
+    std::shared_ptr<MockIMFTextConfigAdapter> config = std::make_shared<MockIMFTextConfigAdapter>();
+    bool result = imf_adapter_->AttachWithRequestKeyboardReason(nullptr, false, config, true, 0);
     EXPECT_FALSE(result);
   }
 
@@ -1893,4 +1874,126 @@ TEST_F(IMFAdapterImplTest, SendPrivateCommand) {
     EXPECT_TRUE(result);
   }
 
+  TEST_F(IMFAdapterImplTest, ShowCurrentInput_WithProxy_Number) {
+    InputMethod_TextEditorProxy* proxy = OH_TextEditorProxy_Create();
+    InputMethod_AttachOptions* options = OH_AttachOptions_Create(true);
+    InputMethod_InputMethodProxy* inputMethodProxy = nullptr;
+    OH_InputMethodController_Attach(proxy, options, &inputMethodProxy);
+    OH_AttachOptions_Destroy(options);
+    imf_adapter_->inputMethodProxy_ = inputMethodProxy;
+    IMFTextEditorProxyImpl::textConfig_ = OH_TextConfig_Create();
+    ASSERT_NE(IMFTextEditorProxyImpl::textConfig_, nullptr);
+    imf_adapter_->ShowCurrentInput(IMFAdapterTextInputType::NUMBER);
+    EXPECT_NE(IMFTextEditorProxyImpl::textConfig_, nullptr);
+    imf_adapter_->Close();
+  }
+
+  TEST_F(IMFAdapterImplTest, ShowCurrentInput_WithProxy_Text) {
+    InputMethod_TextEditorProxy* proxy = OH_TextEditorProxy_Create();
+    InputMethod_AttachOptions* options = OH_AttachOptions_Create(true);
+    InputMethod_InputMethodProxy* inputMethodProxy = nullptr;
+    OH_InputMethodController_Attach(proxy, options, &inputMethodProxy);
+    OH_AttachOptions_Destroy(options);
+    imf_adapter_->inputMethodProxy_ = inputMethodProxy;
+    IMFTextEditorProxyImpl::textConfig_ = OH_TextConfig_Create();
+    ASSERT_NE(IMFTextEditorProxyImpl::textConfig_, nullptr);
+    imf_adapter_->ShowCurrentInput(IMFAdapterTextInputType::TEXT);
+    EXPECT_NE(IMFTextEditorProxyImpl::textConfig_, nullptr);
+    imf_adapter_->Close();
+  }
+
+  TEST_F(IMFAdapterImplTest, OnCursorUpdate_WithProxy) {
+    InputMethod_TextEditorProxy* proxy = OH_TextEditorProxy_Create();
+    InputMethod_AttachOptions* options = OH_AttachOptions_Create(true);
+    InputMethod_InputMethodProxy* inputMethodProxy = nullptr;
+    OH_InputMethodController_Attach(proxy, options, &inputMethodProxy);
+    OH_AttachOptions_Destroy(options);
+    imf_adapter_->inputMethodProxy_ = inputMethodProxy;
+    IMFTextEditorProxyImpl::textConfig_ = OH_TextConfig_Create();
+    auto cursor = std::make_shared<MockIMFCursorInfoAdapter>();
+    EXPECT_CALL(*cursor, GetLeft()).WillRepeatedly(testing::Return(1.0));
+    EXPECT_CALL(*cursor, GetTop()).WillRepeatedly(testing::Return(2.0));
+    EXPECT_CALL(*cursor, GetWidth()).WillRepeatedly(testing::Return(3.0));
+    EXPECT_CALL(*cursor, GetHeight()).WillRepeatedly(testing::Return(4.0));
+    imf_adapter_->OnCursorUpdate(cursor);
+    EXPECT_NE(cursor, nullptr);
+    imf_adapter_->Close();
+  }
+
+  TEST_F(IMFAdapterImplTest, SendPrivateCommand_AutoFillCancel_UserName) {
+    InputMethod_TextEditorProxy* proxy = OH_TextEditorProxy_Create();
+    InputMethod_AttachOptions* options = OH_AttachOptions_Create(true);
+    InputMethod_InputMethodProxy* inputMethodProxy = nullptr;
+    OH_InputMethodController_Attach(proxy, options, &inputMethodProxy);
+    OH_AttachOptions_Destroy(options);
+    imf_adapter_->inputMethodProxy_ = inputMethodProxy;
+    EXPECT_FALSE(imf_adapter_->SendPrivateCommand("autofill.cancel", R"({"userName":"test_user"})"));
+    imf_adapter_->Close();
+  }
+
+  TEST_F(IMFAdapterImplTest, SendPrivateCommand_AutoFillCancel_HasAccount) {
+    InputMethod_TextEditorProxy* proxy = OH_TextEditorProxy_Create();
+    InputMethod_AttachOptions* options = OH_AttachOptions_Create(true);
+    InputMethod_InputMethodProxy* inputMethodProxy = nullptr;
+    OH_InputMethodController_Attach(proxy, options, &inputMethodProxy);
+    OH_AttachOptions_Destroy(options);
+    imf_adapter_->inputMethodProxy_ = inputMethodProxy;
+    EXPECT_FALSE(imf_adapter_->SendPrivateCommand("autofill.cancel", R"({"userName":"u","hasAccount":"true"})"));
+    imf_adapter_->Close();
+  }
+
+  TEST_F(IMFAdapterImplTest, SendPrivateCommand_AutoFillCancel_InvalidJson) {
+    InputMethod_TextEditorProxy* proxy = OH_TextEditorProxy_Create();
+    InputMethod_AttachOptions* options = OH_AttachOptions_Create(true);
+    InputMethod_InputMethodProxy* inputMethodProxy = nullptr;
+    OH_InputMethodController_Attach(proxy, options, &inputMethodProxy);
+    OH_AttachOptions_Destroy(options);
+    imf_adapter_->inputMethodProxy_ = inputMethodProxy;
+    EXPECT_FALSE(imf_adapter_->SendPrivateCommand("autofill.cancel", "invalid_json"));
+    imf_adapter_->Close();
+  }
+
+  TEST_F(IMFAdapterImplTest, SendPrivateCommand_AutoFillCancel_NullProxy) {
+    imf_adapter_->inputMethodProxy_ = nullptr;
+    EXPECT_FALSE(imf_adapter_->SendPrivateCommand("autofill.cancel", R"({"userName":"u"})"));
+  }
+
+  TEST_F(IMFAdapterImplTest, OnSelectionChange_EmptyText) {
+    imf_adapter_->inputMethodProxy_ = nullptr;
+    imf_adapter_->OnSelectionChange(u"", 0, 0);
+    EXPECT_EQ(imf_adapter_->inputMethodProxy_, nullptr);
+  }
+
+  TEST_F(IMFAdapterImplTest, Attach_FourParams_ExistingProxy) {
+    auto listener = std::make_shared<MockIMFTextListenerAdapter>();
+    auto config = std::make_shared<MockIMFTextConfigAdapter>();
+    auto attribute = std::make_shared<MockIMFInputAttributeAdapter>();
+    auto cursor = std::make_shared<MockIMFCursorInfoAdapter>();
+    EXPECT_CALL(*config, GetInputAttribute()).WillRepeatedly(testing::Return(attribute));
+    EXPECT_CALL(*config, GetCursorInfo()).WillRepeatedly(testing::Return(cursor));
+    EXPECT_CALL(*config, GetWindowId()).WillRepeatedly(testing::Return(0));
+    imf_adapter_->textEditorProxy_ = IMFTextEditorProxyImpl::TextEditorProxyCreate(listener);
+    ASSERT_NE(imf_adapter_->textEditorProxy_, nullptr);
+    EXPECT_TRUE(imf_adapter_->Attach(listener, true, config, false));
+  }
+
+  TEST_F(IMFAdapterImplTest, AttachWithRequestKeyboardReason_ExistingProxy) {
+    auto listener = std::make_shared<MockIMFTextListenerAdapter>();
+    auto config = std::make_shared<MockIMFTextConfigAdapter>();
+    auto attribute = std::make_shared<MockIMFInputAttributeAdapter>();
+    auto cursor = std::make_shared<MockIMFCursorInfoAdapter>();
+    EXPECT_CALL(*config, GetInputAttribute()).WillRepeatedly(testing::Return(attribute));
+    EXPECT_CALL(*config, GetCursorInfo()).WillRepeatedly(testing::Return(cursor));
+    EXPECT_CALL(*config, GetWindowId()).WillRepeatedly(testing::Return(0));
+    imf_adapter_->textEditorProxy_ = IMFTextEditorProxyImpl::TextEditorProxyCreate(listener);
+    ASSERT_NE(imf_adapter_->textEditorProxy_, nullptr);
+    EXPECT_TRUE(imf_adapter_->AttachWithRequestKeyboardReason(listener, true, config, false, 1));
+  }
+
+  TEST_F(IMFAdapterImplTest, Attach_TwoParams_ExistingProxy) {
+    auto listener = std::make_shared<MockIMFTextListenerAdapter>();
+    imf_adapter_->textEditorProxy_ = IMFTextEditorProxyImpl::TextEditorProxyCreate(listener);
+    ASSERT_NE(imf_adapter_->textEditorProxy_, nullptr);
+    EXPECT_FALSE(imf_adapter_->Attach(listener, true));
+  }
 }  // namespace OHOS::NWeb

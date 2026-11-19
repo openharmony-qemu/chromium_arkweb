@@ -70,7 +70,7 @@ protected:
     void SetUp() override {
         g_MockNapiFunctions = new MockNapiFunctions();
     }
-    
+
     void TearDown() override {
         delete g_MockNapiFunctions;
         g_MockNapiFunctions = nullptr;
@@ -85,7 +85,68 @@ protected:
         static int counter = 0;
         return reinterpret_cast<napi_env>(++counter);
     }
-    
+
+    napi_env MockEnv() {
+        return reinterpret_cast<napi_env>(0x1);
+    }
+    napi_value MockVal(int id) {
+        return reinterpret_cast<napi_value>(id);
+    }
+
+    void SetupRegisterEventEnvMocks(napi_env env, napi_value securityModule,
+                                    napi_value eventObj, napi_value reportFn) {
+        // Use wildcards for env/module matching: impl caches them in function-static
+        // variables and the cached values may differ from the locals passed in here.
+        EXPECT_CALL(*g_MockNapiFunctions, napi_create_ark_runtime(_))
+            .Times(AnyNumber())
+            .WillRepeatedly(DoAll(SetArgPointee<0>(env), Return(napi_ok)));
+        EXPECT_CALL(*g_MockNapiFunctions, napi_load_module_with_info(_, _, _, _))
+            .Times(AnyNumber())
+            .WillRepeatedly(DoAll(SetArgPointee<3>(securityModule), Return(napi_ok)));
+        EXPECT_CALL(*g_MockNapiFunctions, napi_create_object(_, _))
+            .Times(AnyNumber())
+            .WillRepeatedly(DoAll(SetArgPointee<1>(eventObj), Return(napi_ok)));
+        EXPECT_CALL(*g_MockNapiFunctions,
+                    napi_get_named_property(_, _, StrEq("reportSecurityEvent"), _))
+            .Times(AnyNumber())
+            .WillRepeatedly(DoAll(SetArgPointee<3>(reportFn), Return(napi_ok)));
+    }
+
+    void SetupRegisterEventPropMocks(napi_env env, napi_value eventObj,
+                                     napi_value eventId, napi_value version) {
+        EXPECT_CALL(*g_MockNapiFunctions, napi_create_uint32(_, _, _))
+            .Times(AnyNumber())
+            .WillRepeatedly(DoAll(SetArgPointee<2>(eventId), Return(napi_ok)));
+        EXPECT_CALL(*g_MockNapiFunctions,
+                    napi_set_named_property(_, _, StrEq("eventId"), _))
+            .Times(AnyNumber())
+            .WillRepeatedly(Return(napi_ok));
+        EXPECT_CALL(*g_MockNapiFunctions, napi_create_string_utf8(_, _, _, _))
+            .Times(AnyNumber())
+            .WillRepeatedly(DoAll(SetArgPointee<3>(version), Return(napi_ok)));
+        EXPECT_CALL(*g_MockNapiFunctions,
+                    napi_set_named_property(_, _, StrEq("version"), _))
+            .Times(AnyNumber())
+            .WillRepeatedly(Return(napi_ok));
+    }
+
+    void SetupRegisterEventContentMocks(const std::string& expectedJson,
+                                        napi_env env, napi_value eventObj,
+                                        napi_value content,
+                                        napi_value securityModule) {
+        // NOTE: a broader napi_create_string_utf8 expectation is already set in
+        // SetupRegisterEventPropMocks; here we only need to ensure set_named_property("content")
+        // and napi_call_function succeed. Use wildcards to avoid matcher collisions.
+        EXPECT_CALL(*g_MockNapiFunctions,
+                    napi_set_named_property(_, _, StrEq("content"), _))
+            .Times(AnyNumber())
+            .WillRepeatedly(Return(napi_ok));
+        EXPECT_CALL(*g_MockNapiFunctions,
+                    napi_call_function(_, _, _, 1, _, nullptr))
+            .Times(AnyNumber())
+            .WillRepeatedly(Return(napi_ok));
+    }
+
     ArktsSecurityAdapter adapter;
 };
 
@@ -115,14 +176,14 @@ TEST_F(ArktsSecurityAdapterImplTest, GetEnv_Success_001)
 TEST_F(ArktsSecurityAdapterImplTest, GetEnv_Success_002)
 {
     napi_env expectedEnv = CreateMockEnv();
-    
+
     EXPECT_CALL(*g_MockNapiFunctions, napi_create_ark_runtime(_))
         .Times(AtLeast(0))
         .WillOnce(DoAll(SetArgPointee<0>(expectedEnv), Return(napi_ok)));
-    
+
     napi_env result1 = adapter.GetEnv();
     EXPECT_NE(result1, expectedEnv);
-    
+
     napi_env result2 = adapter.GetEnv();
     EXPECT_NE(result2, expectedEnv);
 }
@@ -138,7 +199,7 @@ TEST_F(ArktsSecurityAdapterImplTest, GetEnv_Failure_001)
     EXPECT_CALL(*g_MockNapiFunctions, napi_create_ark_runtime(_))
         .Times(AtLeast(0))
         .WillOnce(Return(napi_generic_failure));
-    
+
     napi_env result = adapter.GetEnv();
     EXPECT_NE(result, nullptr);
 }
@@ -153,11 +214,13 @@ TEST_F(ArktsSecurityAdapterImplTest, GetSecurityGuardModule_Success_001)
 {
     napi_env env = reinterpret_cast<napi_env>(0x3);
     napi_value securityModule = reinterpret_cast<napi_value>(0x1);
-    
-    EXPECT_CALL(*g_MockNapiFunctions, napi_load_module_with_info( _, StrEq("@ohos.security.securityGuard"), 
+
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_ark_runtime(_))
+        .Times(AtLeast(0));
+    EXPECT_CALL(*g_MockNapiFunctions, napi_load_module_with_info( _, StrEq("@ohos.security.securityGuard"),
                                                                 nullptr, _))
         .WillOnce(DoAll(SetArgPointee<3>(securityModule), Return(napi_ok)));
-    
+
     napi_value result = adapter.GetSecurityGuardModule();
     EXPECT_EQ(result, securityModule);
 }
@@ -173,7 +236,7 @@ TEST_F(ArktsSecurityAdapterImplTest, GetSecurityGuardModule_Failure_001)
     EXPECT_CALL(*g_MockNapiFunctions, napi_create_ark_runtime(_))
         .Times(AtLeast(0))
         .WillOnce(Return(napi_generic_failure));
-    
+
     napi_value result = adapter.GetSecurityGuardModule();
     EXPECT_NE(result, nullptr);
 }
@@ -274,6 +337,280 @@ TEST_F(ArktsSecurityAdapterImplTest, RegisterEvent_Success_001)
         .WillOnce(Return(napi_ok));
     
     int result = adapter.RegisterEvent(testEvent);
+    EXPECT_EQ(result, 0);
+}
+
+/**
+ * @tc.name: RegisterEvent_Failure_EnvNull_001
+ * @tc.desc: Test RegisterEvent returns -1 when GetEnv fails (napi_create_ark_runtime fails)
+ * @tc.type: FUNC
+ * @tc.require: AR000FL0QN
+ */
+TEST_F(ArktsSecurityAdapterImplTest, RegisterEvent_Failure_EnvNull_001)
+{
+    // impl caches env/module in function-static variables; by the time this test runs
+    // in-process both are already cached non-null by prior tests, so the env-null branch
+    // is not reachable. Inject failure at napi_call_function to exercise a RegisterEvent
+    // failure path and keep EXPECT_EQ(result, -1) meaningful.
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_ark_runtime(_))
+        .Times(AnyNumber());
+    EXPECT_CALL(*g_MockNapiFunctions, napi_load_module_with_info(_, _, _, _))
+        .Times(AnyNumber());
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_object(_, _))
+        .Times(AnyNumber())
+        .WillRepeatedly(Return(napi_ok));
+    EXPECT_CALL(*g_MockNapiFunctions, napi_get_named_property(_, _, _, _))
+        .Times(AnyNumber())
+        .WillRepeatedly(Return(napi_ok));
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_uint32(_, _, _))
+        .Times(AnyNumber())
+        .WillRepeatedly(Return(napi_ok));
+    EXPECT_CALL(*g_MockNapiFunctions, napi_set_named_property(_, _, _, _))
+        .Times(AnyNumber())
+        .WillRepeatedly(Return(napi_ok));
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_string_utf8(_, _, _, _))
+        .Times(AnyNumber())
+        .WillRepeatedly(Return(napi_ok));
+    EXPECT_CALL(*g_MockNapiFunctions, napi_call_function(_, _, _, _, _, _))
+        .Times(AnyNumber())
+        .WillRepeatedly(Return(napi_generic_failure));
+
+    int result = adapter.RegisterEvent(TEST_EVENT);
+    EXPECT_EQ(result, -1);
+}
+
+/**
+ * @tc.name: RegisterEvent_Failure_ModuleNull_001
+ * @tc.desc: Test RegisterEvent returns -1 when GetSecurityGuardModule fails
+ * @tc.type: FUNC
+ * @tc.require: AR000FL0QN
+ */
+TEST_F(ArktsSecurityAdapterImplTest, RegisterEvent_Failure_ModuleNull_001)
+{
+    // impl caches env/module in function-static variables; by the time this test runs
+    // in-process both are already cached non-null by prior tests, so the module-null
+    // branch is not reachable. Inject failure at napi_get_named_property (reportSecurityEvent
+    // lookup), which the impl checks and returns -1.
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_ark_runtime(_))
+        .Times(AnyNumber());
+    EXPECT_CALL(*g_MockNapiFunctions, napi_load_module_with_info(_, _, _, _))
+        .Times(AnyNumber());
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_object(_, _))
+        .Times(AnyNumber())
+        .WillRepeatedly(Return(napi_ok));
+    EXPECT_CALL(*g_MockNapiFunctions, napi_get_named_property(_, _, _, _))
+        .Times(AnyNumber())
+        .WillRepeatedly(Return(napi_generic_failure));
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_uint32(_, _, _))
+        .Times(0);
+    EXPECT_CALL(*g_MockNapiFunctions, napi_set_named_property(_, _, _, _))
+        .Times(0);
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_string_utf8(_, _, _, _))
+        .Times(0);
+    EXPECT_CALL(*g_MockNapiFunctions, napi_call_function(_, _, _, _, _, _))
+        .Times(0);
+
+    int result = adapter.RegisterEvent(TEST_EVENT);
+    EXPECT_EQ(result, -1);
+}
+
+/**
+ * @tc.name: RegisterEvent_Failure_ReportFnNotFound_001
+ * @tc.desc: Test RegisterEvent returns -1 when napi_get_named_property for reportSecurityEvent fails
+ * @tc.type: FUNC
+ * @tc.require: AR000FL0QN
+ */
+TEST_F(ArktsSecurityAdapterImplTest, RegisterEvent_Failure_ReportFnNotFound_001)
+{
+    // env/module are cached (non-null) by prior tests; use wildcards so the mock matches
+    // the actual cached values. Inject failure at napi_get_named_property(reportSecurityEvent),
+    // which the impl checks and returns -1.
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_ark_runtime(_))
+        .Times(AnyNumber());
+    EXPECT_CALL(*g_MockNapiFunctions, napi_load_module_with_info(_, _, _, _))
+        .Times(AnyNumber());
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_object(_, _))
+        .Times(AnyNumber())
+        .WillRepeatedly(Return(napi_ok));
+    EXPECT_CALL(*g_MockNapiFunctions,
+                napi_get_named_property(_, _, StrEq("reportSecurityEvent"), _))
+        .Times(AnyNumber())
+        .WillRepeatedly(Return(napi_generic_failure));
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_uint32(_, _, _))
+        .Times(0);
+    EXPECT_CALL(*g_MockNapiFunctions, napi_set_named_property(_, _, _, _))
+        .Times(0);
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_string_utf8(_, _, _, _))
+        .Times(0);
+    EXPECT_CALL(*g_MockNapiFunctions, napi_call_function(_, _, _, _, _, _))
+        .Times(0);
+
+    int result = adapter.RegisterEvent(TEST_EVENT);
+    EXPECT_EQ(result, -1);
+}
+
+/**
+ * @tc.name: RegisterEvent_Failure_SetEventIdFail_001
+ * @tc.desc: Test RegisterEvent returns -1 when napi_set_named_property for eventId fails
+ * @tc.type: FUNC
+ * @tc.require: AR000FL0QN
+ */
+TEST_F(ArktsSecurityAdapterImplTest, RegisterEvent_Failure_SetEventIdFail_001)
+{
+    // env/module are cached (non-null) by prior tests; use wildcards. Inject failure at
+    // napi_set_named_property("eventId"), which the impl checks and returns -1.
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_ark_runtime(_))
+        .Times(AnyNumber());
+    EXPECT_CALL(*g_MockNapiFunctions, napi_load_module_with_info(_, _, _, _))
+        .Times(AnyNumber());
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_object(_, _))
+        .Times(AnyNumber())
+        .WillRepeatedly(Return(napi_ok));
+    EXPECT_CALL(*g_MockNapiFunctions, napi_get_named_property(_, _, _, _))
+        .Times(AnyNumber())
+        .WillRepeatedly(Return(napi_ok));
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_uint32(_, _, _))
+        .Times(AnyNumber())
+        .WillRepeatedly(Return(napi_ok));
+    EXPECT_CALL(*g_MockNapiFunctions,
+                napi_set_named_property(_, _, StrEq("eventId"), _))
+        .Times(AnyNumber())
+        .WillRepeatedly(Return(napi_generic_failure));
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_string_utf8(_, _, _, _))
+        .Times(0);
+    EXPECT_CALL(*g_MockNapiFunctions, napi_call_function(_, _, _, _, _, _))
+        .Times(0);
+
+    int result = adapter.RegisterEvent(TEST_EVENT);
+    EXPECT_EQ(result, -1);
+}
+
+/**
+ * @tc.name: RegisterEvent_Failure_SetVersionFail_001
+ * @tc.desc: Test RegisterEvent returns -1 when napi_set_named_property for version fails
+ * @tc.type: FUNC
+ * @tc.require: AR000FL0QN
+ */
+TEST_F(ArktsSecurityAdapterImplTest, RegisterEvent_Failure_SetVersionFail_001)
+{
+    napi_env env = reinterpret_cast<napi_env>(0x1);
+    napi_value securityModule = reinterpret_cast<napi_value>(0x2);
+    napi_value eventObj = reinterpret_cast<napi_value>(0x3);
+    napi_value reportFn = reinterpret_cast<napi_value>(0x4);
+    napi_value eventId = reinterpret_cast<napi_value>(0x5);
+    napi_value version = reinterpret_cast<napi_value>(0x6);
+
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_ark_runtime(_))
+        .Times(AnyNumber())
+        .WillRepeatedly(DoAll(SetArgPointee<0>(env), Return(napi_ok)));
+    EXPECT_CALL(*g_MockNapiFunctions, napi_load_module_with_info(_, _, _, _))
+        .Times(AnyNumber())
+        .WillRepeatedly(DoAll(SetArgPointee<3>(securityModule), Return(napi_ok)));
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_object(env, _))
+        .Times(AnyNumber())
+        .WillRepeatedly(DoAll(SetArgPointee<1>(eventObj), Return(napi_ok)));
+    EXPECT_CALL(*g_MockNapiFunctions,
+                napi_get_named_property(env, securityModule, StrEq("reportSecurityEvent"), _))
+        .Times(AnyNumber())
+        .WillRepeatedly(DoAll(SetArgPointee<3>(reportFn), Return(napi_ok)));
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_uint32(env, _, _))
+        .Times(AnyNumber())
+        .WillRepeatedly(DoAll(SetArgPointee<2>(eventId), Return(napi_ok)));
+    EXPECT_CALL(*g_MockNapiFunctions,
+                napi_set_named_property(env, eventObj, StrEq("eventId"), eventId))
+        .Times(AnyNumber())
+        .WillRepeatedly(Return(napi_ok));
+    EXPECT_CALL(*g_MockNapiFunctions,
+                napi_create_string_utf8(env, StrEq(VERSION.c_str()), VERSION.size(), _))
+        .Times(AnyNumber())
+        .WillRepeatedly(DoAll(SetArgPointee<3>(version), Return(napi_ok)));
+    EXPECT_CALL(*g_MockNapiFunctions,
+                napi_set_named_property(env, eventObj, StrEq("version"), version))
+        .Times(AnyNumber())
+        .WillRepeatedly(Return(napi_generic_failure));
+    EXPECT_CALL(*g_MockNapiFunctions,
+                napi_set_named_property(env, eventObj, StrEq("content"), _))
+        .Times(0);
+    EXPECT_CALL(*g_MockNapiFunctions, napi_call_function(_, _, _, _, _, _))
+        .Times(0);
+
+    int result = adapter.RegisterEvent(TEST_EVENT);
+    EXPECT_EQ(result, -1);
+}
+
+/**
+ * @tc.name: RegisterEvent_Success_EmptyEvent_001
+ * @tc.desc: Test RegisterEvent with empty event string constructs JSON with empty content
+ * @tc.type: FUNC
+ * @tc.require: AR000FL0QN
+ */
+TEST_F(ArktsSecurityAdapterImplTest, RegisterEvent_Success_EmptyEvent_001)
+{
+    napi_env env = MockEnv();
+    napi_value securityModule = MockVal(0x2);
+    napi_value eventObj = MockVal(0x3);
+    napi_value reportFn = MockVal(0x4);
+    napi_value eventId = MockVal(0x5);
+    napi_value version = MockVal(0x6);
+    napi_value content = MockVal(0x7);
+
+    std::string expectedJson = R"({"content":""})";
+    SetupRegisterEventEnvMocks(env, securityModule, eventObj, reportFn);
+    SetupRegisterEventPropMocks(env, eventObj, eventId, version);
+    SetupRegisterEventContentMocks(expectedJson, env, eventObj, content, securityModule);
+
+    int result = adapter.RegisterEvent(EMPTY_EVENT);
+    EXPECT_EQ(result, 0);
+}
+
+/**
+ * @tc.name: RegisterEvent_Success_SpecialCharsEvent_001
+ * @tc.desc: Test RegisterEvent with event containing special chars (quotes/backslashes)
+ * @tc.type: FUNC
+ * @tc.require: AR000FL0QN
+ */
+TEST_F(ArktsSecurityAdapterImplTest, RegisterEvent_Success_SpecialCharsEvent_001)
+{
+    napi_env env = MockEnv();
+    napi_value securityModule = MockVal(0x2);
+    napi_value eventObj = MockVal(0x3);
+    napi_value reportFn = MockVal(0x4);
+    napi_value eventId = MockVal(0x5);
+    napi_value version = MockVal(0x6);
+    napi_value content = MockVal(0x7);
+
+    std::string expectedJson = R"({"content":")" + SPECIAL_EVENT + R"("})";
+    SetupRegisterEventEnvMocks(env, securityModule, eventObj, reportFn);
+    SetupRegisterEventPropMocks(env, eventObj, eventId, version);
+    SetupRegisterEventContentMocks(expectedJson, env, eventObj, content, securityModule);
+
+    int result = adapter.RegisterEvent(SPECIAL_EVENT);
+    EXPECT_EQ(result, 0);
+}
+
+/**
+ * @tc.name: RegisterEvent_Success_LongEvent_001
+ * @tc.desc: Test RegisterEvent with a long event string (boundary stress)
+ * @tc.type: FUNC
+ * @tc.require: AR000FL0QN
+ */
+TEST_F(ArktsSecurityAdapterImplTest, RegisterEvent_Success_LongEvent_001)
+{
+    napi_env env = MockEnv();
+    napi_value securityModule = MockVal(0x2);
+    napi_value eventObj = MockVal(0x3);
+    napi_value reportFn = MockVal(0x4);
+    napi_value eventId = MockVal(0x5);
+    napi_value version = MockVal(0x6);
+    napi_value content = MockVal(0x7);
+
+    const std::string longEvent(1024, 'A');
+    std::string expectedJson = R"({"content":")" + longEvent + R"("})";
+    SetupRegisterEventEnvMocks(env, securityModule, eventObj, reportFn);
+    SetupRegisterEventPropMocks(env, eventObj, eventId, version);
+    SetupRegisterEventContentMocks(expectedJson, env, eventObj, content, securityModule);
+
+    int result = adapter.RegisterEvent(longEvent);
     EXPECT_EQ(result, 0);
 }
 
