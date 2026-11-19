@@ -35,6 +35,17 @@ public:
   static void ProcessPendingReceiver(mojo::PendingReceiver<v8_oom::mojom::V8OOMReporter>& receiver);
 
   void ReportV8OOM(const std::string& eventName, const std::string& oomInfoJson) override;
+  void RequestOOMHeapDump(uint32_t render_pid, uint32_t threshold_pct,
+                         RequestOOMHeapDumpCallback reply) override;
+
+private:
+  // eventConfig produced by this renderer's dump decision (RequestOOMHeapDump)
+  // and consumed by its own OOM report (ReportV8OOM) — two methods of this
+  // instance, so the state is scoped per renderer with no locking (Mojo
+  // dispatches each binding on one sequence) and no cross-render reads.
+  // Cleared on take; destroyed with the instance when the renderer's pipe
+  // breaks (self-owned receiver), so stale renderers leave nothing behind.
+  std::string pending_event_config_;
 };
 
 #endif // V8_OOM_REPORTER_BROWSER_IMPL_H_

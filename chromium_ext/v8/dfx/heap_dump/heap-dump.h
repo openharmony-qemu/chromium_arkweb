@@ -25,6 +25,7 @@ void DumpRawHeap(i::Heap* heap, v8::OutputStream* stream);
 void DumpRawHeap(i::Heap* heap, std::string file);
 void DumpHeapAfterGC(i::Heap* heap);
 void DumpHeapAfterOOM(i::Heap* heap);
+void DumpHeapAfterOOMWithSocket(i::Heap* heap, int fd);
 }  // namespace dfx
 }  // namespace v8
 #endif

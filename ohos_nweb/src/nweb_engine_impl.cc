@@ -35,6 +35,9 @@
 #if BUILDFLAG(ARKWEB_DFX_DUMP)
 #include "arkweb/chromium_ext/base/debug/arkweb_dump_info.h"
 #endif
+#if BUILDFLAG(ARKWEB_V8_OOM_MONITOR)
+#include "arkweb/chromium_ext/v8/dfx/oom_mojom/oom-dump-browser-slots.h"
+#endif
 
 namespace OHOS::NWeb {
 
@@ -389,6 +392,17 @@ void NWebEngineImpl::DumpArkWebJSHeap(int32_t fd, int32_t renderPid, bool needSn
   base::debug::ArkWebDumpInfo& arkwebDumpInfo =
       base::debug::ArkWebDumpInfo::GetInstance();
   arkwebDumpInfo.DumpArkWebJSHeap(fd, renderPid, needSnapshot, needGC, needRaw);
+}
+#endif
+
+#if BUILDFLAG(ARKWEB_V8_OOM_MONITOR)
+void NWebEngineImpl::SetOutputFdCallback(int (*callback)(int32_t render_pid)) {
+  LOG(INFO) << "OOMDump: NWebEngineImpl::SetOutputFdCallback, callback = " << callback;
+  base::debug::SetOutputFdCallback(callback);
+}
+
+void NWebEngineImpl::SetOOMDumpDecisionCallback(bool (*cb)(int32_t, bool, std::string&)) {
+  base::debug::SetOOMDumpDecisionCallback(cb);
 }
 #endif
 

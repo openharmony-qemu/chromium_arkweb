@@ -13,6 +13,8 @@
 
 source_set("dfx_v8oom_browser") {
   sources = [
+    "oom-dump-browser-slots.cc",
+    "oom-dump-browser-slots.h",
     "v8_oom_reporter_browser_impl.cc",
     "v8_oom_reporter_browser_impl.h",
   ]

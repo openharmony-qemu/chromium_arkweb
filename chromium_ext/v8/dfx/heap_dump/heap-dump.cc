@@ -20,6 +20,7 @@
 #include "arkweb/chromium_ext/v8/dfx/heap_dump/dump-heap.h"
 #include "arkweb/chromium_ext/v8/dfx/heap_dump/dump-objects.h"
 #include "arkweb/chromium_ext/v8/dfx/heap_dump/heap-dump-log.h"
+#include "arkweb/chromium_ext/v8/dfx/heap_profiler/stream-utils.h"
 #include "arkweb/chromium_ext/v8/dfx/heap_dump/translator/translate-heap.h"
 #include "arkweb/chromium_ext/v8/dfx/heap_dump/translator/translate-objects.h"
 #include "arkweb/chromium_ext/v8/dfx/heap_dump/ut/binary-reader-ut.h"
@@ -66,6 +67,16 @@ void DumpHeapAfterOOM(i::Heap* heap) {
   std::string file = base_path + "oom-" + std::to_string(time) + ".rawheap";
   LogInfo("DumpHeapAfterOOM to file:" + file);
   DumpRawHeap(heap, file);
+}
+
+void DumpHeapAfterOOMWithSocket(i::Heap* heap, int fd) {
+  if (heap == nullptr || fd < 0) {
+    return;
+  }
+  LogInfo("OOMDump: child entering dump, fd=" + std::to_string(fd));
+  SnapshotOutputStream stream(fd, /*own_fd=*/true);
+  DumpRawHeap(heap, &stream);
+  LogInfo("OOMDump: child dump completed");
 }
 }  // namespace dfx
 }  // namespace v8
