@@ -312,6 +312,9 @@ static_library("cef_nweb") {
         "src/cef_delegate/nweb_image_change_detection.cc",
         "src/cef_delegate/nweb_image_change_detection.h",
       ]
+      deps += [
+        "//ohos_resources/content_change_detection:content_change_detection_resources",
+      ]
     }
 
     if (defined(arkweb_autolayout) && arkweb_autolayout) {
