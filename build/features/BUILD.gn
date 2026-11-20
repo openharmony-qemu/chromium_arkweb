@@ -617,6 +617,7 @@ buildflag_header("features") {
     "ARKWEB_RESOURCE_INTERCEPT=$arkweb_resource_intercept",
     "ARKWEB_DISABLE_MOJO_JS=$arkweb_disable_mojo_js",
     "ARKWEB_LOGGER_REPORT=$arkweb_logger_report",
+    "ARKWEB_NAVIGATION_THROTTLE=$arkweb_navigation_throttle",
     "ARKWEB_MAXIMIZE_RESIZE=$arkweb_maximize_resize",
     "ARKWEB_ROTATE_RESIZE=$arkweb_rotate_resize",
     "ARKWEB_SLIDE_LTPO=$arkweb_slide_ltpo",

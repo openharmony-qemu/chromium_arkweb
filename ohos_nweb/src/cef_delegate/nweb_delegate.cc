@@ -15,6 +15,10 @@
 
 #include "nweb_delegate.h"
 
+#if BUILDFLAG(ARKWEB_NAVIGATION_THROTTLE)
+#include "navigation_throttle_glue.h"
+#endif
+
 #include <thread>
 #include "nweb_errors.h"
 #if BUILDFLAG(ARKWEB_ACCESSIBILITY)
@@ -1116,6 +1120,17 @@ bool NWebDelegate::Init(bool is_enhance_surface,
 }
 
 void NWebDelegate::OnDestroy(bool is_close_all) {
+#if BUILDFLAG(ARKWEB_NAVIGATION_THROTTLE)
+  if (throttle_dispatcher_registered_ && throttle_web_contents_ != nullptr) {
+    arkweb::NavigationThrottleGlue::GetInstance()->UnregisterDispatcher(
+        throttle_web_contents_);
+    throttle_dispatcher_registered_ = false;
+  }
+  throttle_web_contents_ = nullptr;
+  if (navigation_throttle_impl_) {
+    navigation_throttle_impl_->InvalidateAll();
+  }
+#endif
   if (GetBrowser().get() && GetBrowser()->GetHost()) {
     GetBrowser()->GetHost()->DestroyAllWebMessagePorts();
   }
@@ -7464,6 +7479,166 @@ bool NWebDelegate::GetSubframeErrorPageEnabled() {
   }
   return preference_delegate_->SubframeErrorPageEnabled();
 }
+
+#if BUILDFLAG(ARKWEB_NAVIGATION_THROTTLE)
+namespace {
+
+OHOS::NWeb::NWebThrottleStage ToNWebThrottleStage(
+    arkweb::ThrottleStage stage)
+{
+  switch (stage) {
+    case arkweb::ThrottleStage::WILL_REDIRECT_REQUEST:
+      return OHOS::NWeb::NWebThrottleStage::WILL_REDIRECT_REQUEST;
+    case arkweb::ThrottleStage::WILL_PROCESS_RESPONSE:
+      return OHOS::NWeb::NWebThrottleStage::WILL_PROCESS_RESPONSE;
+    case arkweb::ThrottleStage::WILL_FAIL_REQUEST:
+      return OHOS::NWeb::NWebThrottleStage::WILL_FAIL_REQUEST;
+    case arkweb::ThrottleStage::WILL_START_REQUEST:
+      break;
+  }
+  return OHOS::NWeb::NWebThrottleStage::WILL_START_REQUEST;
+}
+
+arkweb::ThrottleAction ToArkWebThrottleAction(
+    OHOS::NWeb::NWebThrottleAction action)
+{
+  switch (action) {
+    case OHOS::NWeb::NWebThrottleAction::CANCEL:
+      return arkweb::ThrottleAction::CANCEL;
+    case OHOS::NWeb::NWebThrottleAction::DEFER:
+      return arkweb::ThrottleAction::DEFER;
+    case OHOS::NWeb::NWebThrottleAction::PROCEED:
+      break;
+  }
+  return arkweb::ThrottleAction::PROCEED;
+}
+
+OHOS::NWeb::NWebNavigationThrottleInfo ToNWebNavigationThrottleInfo(
+    const arkweb::ThrottleInfo& info)
+{
+  OHOS::NWeb::NWebNavigationThrottleInfo nwebInfo;
+  nwebInfo.url = info.url != nullptr ? info.url : "";
+  nwebInfo.isMainFrame = info.isMainFrame;
+  nwebInfo.hasUserGesture = info.hasUserGesture;
+  nwebInfo.isRendererInitiated = info.isRendererInitiated;
+  nwebInfo.isRedirect = info.isRedirect;
+  nwebInfo.pageTransition = info.pageTransition;
+  nwebInfo.requestMethod =
+      info.requestMethod != nullptr ? info.requestMethod : "";
+  nwebInfo.statusCode = info.statusCode;
+  nwebInfo.mimeType = info.mimeType != nullptr ? info.mimeType : "";
+  nwebInfo.contentDisposition =
+      info.contentDisposition != nullptr ? info.contentDisposition : "";
+  nwebInfo.errorCode = info.errorCode;
+  nwebInfo.errorDescription =
+      info.errorDescription != nullptr ? info.errorDescription : "";
+  return nwebInfo;
+}
+
+arkweb::ThrottleAction DispatchThrottleEvent(
+    std::shared_ptr<OHOS::NWeb::NWebNavigationThrottleImpl> registry,
+    arkweb::ThrottleStage stage, const arkweb::ThrottleInfo& info,
+    arkweb::ThrottleDeferSink deferSink, uint64_t& deferId)
+{
+  auto nwebInfo = ToNWebNavigationThrottleInfo(info);
+  OHOS::NWeb::DeferResolutionSink nwebSink =
+      [deferSink](bool proceed) { deferSink(proceed); };
+  OHOS::NWeb::NWebThrottleAction nwebAction = registry->DispatchEvent(
+      ToNWebThrottleStage(stage), nwebInfo, std::move(nwebSink), deferId);
+  return ToArkWebThrottleAction(nwebAction);
+}
+
+}  // namespace
+
+void NWebDelegate::SetNavigationThrottle(
+    std::shared_ptr<NWebNavigationThrottleHandler> handler) {
+  if (!handler) {
+    // Clearing the handler: unregister the dispatcher so MaybeCreateAndAdd
+    // stops creating empty throttle instances for every navigation. The
+    // impl is kept (handler cleared via SetHandler) so a later non-null
+    // SetNavigationThrottle can re-register without re-allocating.
+    if (throttle_dispatcher_registered_ && throttle_web_contents_ != nullptr) {
+      arkweb::NavigationThrottleGlue::GetInstance()->UnregisterDispatcher(
+          throttle_web_contents_);
+      throttle_dispatcher_registered_ = false;
+    }
+    throttle_web_contents_ = nullptr;
+    if (navigation_throttle_impl_) {
+      navigation_throttle_impl_->SetHandler(nullptr);
+    }
+    return;
+  }
+  if (!navigation_throttle_impl_) {
+    navigation_throttle_impl_ =
+        std::make_shared<NWebNavigationThrottleImpl>();
+  }
+  navigation_throttle_impl_->SetHandler(std::move(handler));
+  RegisterThrottleDispatcherIfNeeded();
+}
+
+content::WebContents* NWebDelegate::GetWebContentsForThrottle() {
+  if (!GetBrowser() || !GetBrowser()->GetHost()) {
+    LOG(ERROR) << "RegisterThrottleDispatcherIfNeeded: no browser, nweb_id_["
+               << nweb_id_ << "]";
+    return nullptr;
+  }
+  auto* arkwebHostExt =
+      static_cast<ArkWebBrowserHostExtImpl*>(GetBrowser()->GetHost().get());
+  if (arkwebHostExt == nullptr) {
+    LOG(ERROR) << "RegisterThrottleDispatcherIfNeeded: no host ext, nweb_id_["
+               << nweb_id_ << "]";
+    return nullptr;
+  }
+  auto alloyHost = arkwebHostExt->AsAlloyBrowserHostImpl();
+  if (alloyHost == nullptr) {
+    LOG(ERROR) << "RegisterThrottleDispatcherIfNeeded: no alloy host, nweb_id_["
+               << nweb_id_ << "]";
+    return nullptr;
+  }
+  content::WebContents* web_contents = alloyHost->GetWebContents();
+  if (web_contents == nullptr) {
+    LOG(ERROR) << "RegisterThrottleDispatcherIfNeeded: no web contents, nweb_id_["
+               << nweb_id_ << "]";
+    return nullptr;
+  }
+  return web_contents;
+}
+
+void NWebDelegate::RegisterThrottleDispatcherIfNeeded() {
+  if (throttle_dispatcher_registered_ || !navigation_throttle_impl_) {
+    return;
+  }
+  content::WebContents* web_contents = GetWebContentsForThrottle();
+  if (web_contents == nullptr) {
+    return;
+  }
+  auto registry = navigation_throttle_impl_;
+  arkweb::NavigationThrottleGlue::GetInstance()->RegisterDispatcher(
+      web_contents,
+      [registry](arkweb::ThrottleStage stage,
+                 const arkweb::ThrottleInfo& info,
+                 arkweb::ThrottleDeferSink deferSink,
+                 uint64_t& deferId) -> arkweb::ThrottleAction {
+        return DispatchThrottleEvent(registry, stage, info,
+                                     std::move(deferSink), deferId);
+      });
+  throttle_web_contents_ = web_contents;
+  throttle_dispatcher_registered_ = true;
+}
+
+bool NWebDelegate::HasThrottleCallback() {
+  return navigation_throttle_impl_ &&
+         navigation_throttle_impl_->HasHandler() &&
+         throttle_dispatcher_registered_;
+}
+
+void NWebDelegate::ResolveNavigationDefer(uint64_t deferId, bool proceed) {
+  if (!navigation_throttle_impl_) {
+    return;
+  }
+  navigation_throttle_impl_->ResolveDefer(deferId, proceed);
+}
+#endif  // BUILDFLAG(ARKWEB_NAVIGATION_THROTTLE)
 #endif
 
 #if BUILDFLAG(ARKWEB_ERROR_PAGE_AUTO_RELOAD)

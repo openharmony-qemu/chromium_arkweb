@@ -15,7 +15,7 @@ import("//testing/test.gni")
 import("//arkweb/build/features/features.gni")
 
 test("ohos_nweb_unittests") {
-  configs += []
+  configs += [ "//ohos_nweb:nweb_config" ]
 
   include_dirs = [ "//ppapi/lib/gl/include" ]
 
@@ -24,6 +24,10 @@ test("ohos_nweb_unittests") {
     "ohos_nweb_test_suite.h",
     "run_all_unittests.cc",
   ]
+
+  if (defined(arkweb_navigation_throttle) && arkweb_navigation_throttle) {
+    sources += [ "nweb_navigation_throttle_impl_test.cc" ]
+  }
 
   public_deps = [
     "//testing/gmock",

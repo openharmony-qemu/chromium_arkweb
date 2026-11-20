@@ -25,3 +25,22 @@ config("arkweb_device_unittest_config") {
 config("ohos_nweb_unittests_config") {
   ldflags = [ "-Wl,--wrap=strcpy_s" ]
 }
+config("arkweb_navigation_throttle_config") {
+  include_dirs = [ "//ohos_glue/base/include" ]
+}
+
+static_library("arkweb_navigation_throttle") {
+  sources = [
+    "content/browser/arkweb_navigation_throttle.cc",
+    "content/browser/arkweb_navigation_throttle.h",
+  ]
+
+  public_configs = [ ":arkweb_navigation_throttle_config" ]
+
+  deps = [
+    "//arkweb/glue:navigation_throttle_glue",
+    "//base",
+    "//content/public/browser",
+    "//net",
+  ]
+}
