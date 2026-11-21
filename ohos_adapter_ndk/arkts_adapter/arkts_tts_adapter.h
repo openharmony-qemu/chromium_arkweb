@@ -174,10 +174,12 @@ class ArktsTtsAdapter {
   void ClearVoices();
   bool IsVoiceQuerying();
   void SetVoiceQuery(bool status);
+  void SetVoicesLoadedCallback(std::function<void()> callback);
 
   static napi_value CreateEngineCallback(napi_env env, napi_callback_info info);
   static napi_value ListVoicesCallback(napi_env env, napi_callback_info info);
  private:
+  void NotifyVoicesLoaded();
   std::map<int, napi_ref> ttsRef_;
   std::map<int, TtsState> state_;
   std::map<int, std::string> text_;
@@ -185,6 +187,7 @@ class ArktsTtsAdapter {
   std::map<int, int> nwebs_;
   std::map<int, napi_env> nenv_;
   std::map<int, std::function<void(int, TtsState, bool)>> callback_;
+  std::function<void()> voices_loaded_callback_;
   std::mutex nwebsMtx_;
   std::vector<VoiceInfo> voiceInfos_;
   bool bVoiceQuerying_ = false;
