@@ -16,7 +16,7 @@
 #ifndef CAPABILITY_DATA_ADAPTER_IMPL_H
 #define CAPABILITY_DATA_ADAPTER_IMPL_H
 
-#include "media_codec_adapter.h"
+#include "arkweb/ohos_adapter_ndk/interfaces/media_codec_adapter.h"
 
 namespace OHOS::NWeb {
 
@@ -30,16 +30,21 @@ public:
 
     int32_t GetMaxframeRate() override;
 
+    std::vector<int32_t> GetSupportedProfiles() override;
+
     void SetMaxWidth(int32_t width);
 
     void SetMaxHeight(int32_t height);
 
     void SetMaxframeRate(int32_t frameRate);
 
+    void SetSupportedProfiles(std::vector<int32_t> profiles);
+
 private:
     int32_t maxWidth_ = 0;
     int32_t maxHeight_ = 0;
     int32_t maxFrameRate_ = 0;
+    std::vector<int32_t> profiles_;
 };
 
 } // namespace OHOS::NWeb

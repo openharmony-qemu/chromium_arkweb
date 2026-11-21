@@ -32,6 +32,11 @@ int32_t CapabilityDataAdapterImpl::GetMaxframeRate()
     return maxFrameRate_;
 }
 
+std::vector<int32_t> CapabilityDataAdapterImpl::GetSupportedProfiles()
+{
+    return profiles_;
+}
+
 void CapabilityDataAdapterImpl::SetMaxWidth(int32_t width)
 {
     maxWidth_ = width;
@@ -45,6 +50,11 @@ void CapabilityDataAdapterImpl::SetMaxHeight(int32_t height)
 void CapabilityDataAdapterImpl::SetMaxframeRate(int32_t frameRate)
 {
     maxFrameRate_ = frameRate;
+}
+
+void CapabilityDataAdapterImpl::SetSupportedProfiles(std::vector<int32_t> profiles)
+{
+    profiles_ = std::move(profiles);
 }
 
 } // namespace OHOS::NWeb
