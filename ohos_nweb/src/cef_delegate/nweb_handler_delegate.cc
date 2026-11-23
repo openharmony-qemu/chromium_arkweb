@@ -22,6 +22,7 @@
 #include <thread>
 
 #include "base/hash/hash.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/stringprintf.h"
 #include "arkweb/build/features/features.h"
 #include "arkweb/chromium_ext/base/ohos/sys_info_utils_ext.h"
@@ -4194,6 +4195,186 @@ void NWebHandlerDelegate::OnDateTimeChooserClose() {
   nweb_handler_->OnDateTimeChooserClose();
 }
 #endif  // #if BUILDFLAG(ARKWEB_CSS_INPUT_TIME)
+#if BUILDFLAG(ARKWEB_COLOR_CHOOSER)
+namespace {
+
+// NWebColorChooserCallback implementation that bridges back to
+// CefColorChooserCallback.
+//
+// Semantics:
+//   Continue(color) = intermediate color update (real-time write-back during
+//     drag). Does NOT end the session. Can be called multiple times.
+//   Cancel()        = user dismissed the picker. Ends the session.
+class NWebColorChooserCallbackImpl
+    : public OHOS::NWeb::NWebColorChooserCallback,
+      public std::enable_shared_from_this<NWebColorChooserCallbackImpl> {
+ public:
+  // Factory method: the only way to create instances. Guarantees the object
+  // is always managed by shared_ptr (required for shared_from_this — a raw
+  // `new` or stack instance would trigger UB in Continue/Cancel's PostTask).
+  static std::shared_ptr<NWebColorChooserCallbackImpl> Create(
+      CefRefPtr<CefColorChooserCallback> callback) {
+    // Not using make_shared to keep the private ctor accessible.
+    return std::shared_ptr<NWebColorChooserCallbackImpl>(
+        new NWebColorChooserCallbackImpl(std::move(callback)));
+  }
+
+  void Continue(const std::string& color) override {
+    // The NWeb/Adapter side may invoke this callback on any thread, but the
+    // underlying CefColorChooserCallback (and the WebContents it eventually
+    // touches) may only be accessed on the UI thread. Forward to the UI
+    // thread so is_ended_/callback_ are accessed serially as well. Hold a
+    // self-reference so the shared_ptr-managed object stays alive across the
+    // PostTask.
+    if (!content::BrowserThread::CurrentlyOn(content::BrowserThread::UI)) {
+      content::GetUIThreadTaskRunner({})->PostTask(
+          FROM_HERE,
+          base::BindOnce(
+              [](std::shared_ptr<NWebColorChooserCallbackImpl> self,
+                 const std::string& color) { self->Continue(color); },
+              shared_from_this(), color));
+      return;
+    }
+    if (is_ended_ || !callback_) {
+      return;
+    }
+    // Reverse of SkColorToHexString: parse "#rrggbb" back to SkColor
+    // (0xFFrrggbb, fully opaque). See the color format boundary comment
+    // near SkColorToHexString above.
+    uint32_t sk_color = 0;
+    if (color.size() == 7 && color[0] == '#') {
+      uint32_t parsed = 0;
+      if (base::HexStringToUInt(color.substr(1), &parsed)) {
+        sk_color = 0xFF000000 | parsed;
+      } else {
+        LOG(ERROR) << "NWebColorChooserCallbackImpl: failed to parse"
+                   << " color: " << color;
+        callback_->Cancel();
+        callback_.reset();
+        is_ended_ = true;
+        return;
+      }
+    } else {
+      LOG(ERROR) << "NWebColorChooserCallbackImpl: invalid color format: "
+                 << color;
+      callback_->Cancel();
+      callback_.reset();
+      is_ended_ = true;
+      return;
+    }
+    callback_->Continue(sk_color);
+  }
+
+  void Cancel() override {
+    LOG(INFO) << "NWebColorChooserCallbackImpl::Cancel";
+    if (!content::BrowserThread::CurrentlyOn(content::BrowserThread::UI)) {
+      content::GetUIThreadTaskRunner({})->PostTask(
+          FROM_HERE,
+          base::BindOnce(
+              [](std::shared_ptr<NWebColorChooserCallbackImpl> self) {
+                self->Cancel();
+              },
+              shared_from_this()));
+      return;
+    }
+    if (is_ended_ || !callback_) {
+      return;
+    }
+    callback_->Cancel();
+    callback_.reset();
+    is_ended_ = true;
+  }
+
+ private:
+  // Private to enforce shared_ptr-managed lifetime (see Create()).
+  explicit NWebColorChooserCallbackImpl(
+      CefRefPtr<CefColorChooserCallback> callback)
+      : callback_(std::move(callback)) {}
+
+  bool is_ended_ = false;
+  CefRefPtr<CefColorChooserCallback> callback_;
+};
+
+// Color format boundary: the CEF/Chromium layer uses cef_color_t / SkColor
+// (0xAARRGGBB, uint32_t), while the NWeb layer uses "#rrggbb" strings per the
+// HTML <input type="color"> value format. SkColorToHexString is the single
+// conversion point; NWebColorChooserCallbackImpl::Continue does the reverse
+// parse. Keep these two functions in sync if the format changes.
+//
+// Supported format: "#rrggbb" (7 chars, lowercase hex, '#' prefix).
+// NOT supported: "#rgb", "#rrggbbaa", "#aarrggbb" — the HTML spec for
+// <input type="color">.value is always #rrggbb, so these are intentionally
+// rejected. If NWeb ever widens the format, update both the size()==7
+// check in Continue and this comment.
+std::string SkColorToHexString(uint32_t color) {
+  // SkColor is 0xAARRGGBB, we want "#rrggbb"
+  uint32_t rgb = color & 0x00FFFFFF;
+  return base::StringPrintf("#%06x", rgb);
+}
+
+}  // namespace
+
+bool NWebHandlerDelegate::OnColorChooserPopup(
+    CefRefPtr<CefBrowser> browser,
+    cef_color_t color,
+    const std::vector<CefColorSuggestion>& suggestions,
+    CefRefPtr<CefColorChooserCallback> callback) {
+  LOG(INFO) << "NWebHandlerDelegate::OnColorChooserPopup color=" << color
+            << " suggestions_count=" << suggestions.size();
+  if (!callback || !nweb_handler_) {
+    LOG(WARNING) << "NWebHandlerDelegate::OnColorChooserPopup: callback or"
+                 << " nweb_handler_ is null";
+    if (callback) {
+      callback->Cancel();
+    }
+    return false;
+  }
+
+  std::string color_hex = SkColorToHexString(color);
+  std::vector<OHOS::NWeb::NWebColorSuggestion> nweb_suggestions;
+  for (const auto& s : suggestions) {
+    OHOS::NWeb::NWebColorSuggestion nweb_suggestion;
+    nweb_suggestion.color = SkColorToHexString(s.color);
+    nweb_suggestion.label = s.label;
+    nweb_suggestions.push_back(std::move(nweb_suggestion));
+  }
+
+  std::shared_ptr<OHOS::NWeb::NWebColorChooserCallback> nweb_callback =
+      NWebColorChooserCallbackImpl::Create(callback);
+  // Hold a strong reference so the callback survives until the chooser ends.
+  // OnColorChooserClose will Cancel() and reset this. If a previous chooser
+  // was left dangling (app never called Cancel/Continue), cancel it now.
+  if (active_color_chooser_callback_) {
+    LOG(WARNING) << "OnColorChooserPopup: previous chooser still active,"
+                 << " canceling stale callback";
+    active_color_chooser_callback_->Cancel();
+  }
+  active_color_chooser_callback_ = nweb_callback;
+  // The downstream chain is void — it always handles the popup at the JS
+  // layer (HDS ColorPickerController or fallback). Returning true keeps the
+  // Chromium color-chooser session alive so the app side can report the chosen
+  // color back via Continue/Cancel. If the app fails to respond,
+  // OnColorChooserClose will Cancel() the callback as a safety net.
+  nweb_handler_->OnColorChooserPopup(color_hex, nweb_suggestions,
+                                     nweb_callback);
+  return true;
+}
+
+void NWebHandlerDelegate::OnColorChooserClose() {
+  LOG(INFO) << "NWebHandlerDelegate::OnColorChooserClose";
+  // Cancel the active callback so the Chromium-side color chooser session
+  // is always ended, even if the app never called Cancel/Continue.
+  if (active_color_chooser_callback_) {
+    LOG(INFO) << "OnColorChooserClose: canceling active color chooser callback";
+    active_color_chooser_callback_->Cancel();
+    active_color_chooser_callback_.reset();
+  }
+  if (!nweb_handler_) {
+    return;
+  }
+  nweb_handler_->OnColorChooserClose();
+}
+#endif  // BUILDFLAG(ARKWEB_COLOR_CHOOSER)
 /* CefDialogHandler method end */
 
 /* CefContextMenuHandler method begin */

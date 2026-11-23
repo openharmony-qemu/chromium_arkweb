@@ -126,6 +126,7 @@ if (!enable_arkweb) {
   arkweb_cors = false
   arkweb_crashpad = false
   arkweb_css_font = false
+  arkweb_color_chooser = false
   arkweb_css_input_time = false
   arkweb_custom_dns = false
   arkweb_custom_video_player = true
@@ -430,6 +431,7 @@ buildflag_header("features") {
     "ARKWEB_CRASHPAD=$arkweb_crashpad",
     "ARKWEB_CSS_FONT=$arkweb_css_font",
     "ARKWEB_CSS_INPUT_TIME=$arkweb_css_input_time",
+    "ARKWEB_COLOR_CHOOSER=$arkweb_color_chooser",
     "ARKWEB_CUSTOM_DNS=$arkweb_custom_dns",
     "ARKWEB_CUSTOM_VIDEO_PLAYER=$arkweb_custom_video_player",
     "ARKWEB_DARKMODE=$arkweb_darkmode",

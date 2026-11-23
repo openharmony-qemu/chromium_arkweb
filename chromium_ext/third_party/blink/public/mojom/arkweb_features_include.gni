@@ -32,6 +32,11 @@ if (arkweb_clipboard) {
   mojom_platform_enabled_features += [ "arkweb_clipboard" ]
 }
 
+if (arkweb_color_chooser) {
+  mojom_platform_enabled_features += [ "arkweb_color_chooser" ]
+  mojom_core_enabled_features += [ "arkweb_color_chooser" ]
+}
+
 if (arkweb_password_autofill) {
   mojom_platform_enabled_features += [ "arkweb_password_autofill" ]
 }

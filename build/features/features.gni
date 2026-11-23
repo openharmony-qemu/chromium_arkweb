@@ -55,6 +55,7 @@ declare_args() {
   arkweb_crashpad = true
   arkweb_css_font = true
   arkweb_css_input_time = true
+  arkweb_color_chooser = true
   arkweb_custom_dns = !is_component_build
   arkweb_custom_video_player = true
   arkweb_darkmode = true

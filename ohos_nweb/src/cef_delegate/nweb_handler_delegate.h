@@ -754,6 +754,13 @@ class NWebHandlerDelegate : public ArkWebClientExt,
       CefRefPtr<CefDateTimeChooserCallback> callback) override;
   void OnDateTimeChooserClose() override;
 #endif  // #if BUILDFLAG(ARKWEB_CSS_INPUT_TIME)
+#if BUILDFLAG(ARKWEB_COLOR_CHOOSER)
+  bool OnColorChooserPopup(CefRefPtr<CefBrowser> browser,
+                           cef_color_t color,
+                           const std::vector<CefColorSuggestion>& suggestions,
+                           CefRefPtr<CefColorChooserCallback> callback) override;
+  void OnColorChooserClose() override;
+#endif  // BUILDFLAG(ARKWEB_COLOR_CHOOSER)
   /* CefDialogHandler method end */
 
   /* CefContextMenuHandler method begin */
@@ -1382,6 +1389,16 @@ void OnMediaCastEnter() override;
 #if BUILDFLAG(ARKWEB_SCREEN_LOCK)
   std::shared_ptr<NWebScreenLockCallback> screen_lock_callback_ = nullptr;
   int32_t screen_lock_window_id_ = -1;
+#endif
+
+#if BUILDFLAG(ARKWEB_COLOR_CHOOSER)
+  // Strong reference to the active color chooser callback.
+  // OnColorChooserPopup stores the shared_ptr here so the callback survives
+  // until the chooser ends; OnColorChooserClose calls Cancel() on it and
+  // resets the reference, ensuring the Chromium-side session is always ended
+  // — even if the app never calls Continue/Cancel itself.
+  std::shared_ptr<OHOS::NWeb::NWebColorChooserCallback>
+      active_color_chooser_callback_ = nullptr;
 #endif
 
   CefString image_cache_src_url_;
