@@ -53,9 +53,19 @@ void BasePathsOhosTest::SetUpTestCase(void) {}
 
 void BasePathsOhosTest::TearDownTestCase(void) {}
 
-void BasePathsOhosTest::SetUp(void) {}
+void BasePathsOhosTest::SetUp(void) {
+  if (base::CommandLine::InitializedForCurrentProcess()) {
+    base::CommandLine::ForCurrentProcess()->RemoveSwitch(
+        kArkWebDataDirSuffixSwitch);
+  }
+}
 
-void BasePathsOhosTest::TearDown(void) {}
+void BasePathsOhosTest::TearDown(void) {
+  if (base::CommandLine::InitializedForCurrentProcess()) {
+    base::CommandLine::ForCurrentProcess()->RemoveSwitch(
+        kArkWebDataDirSuffixSwitch);
+  }
+}
 
 TEST_F(BasePathsOhosTest, ParseAssetsOHOS) {
   base::FilePath filePath;
@@ -124,6 +134,38 @@ TEST_F(BasePathsOhosTest, PathProviderOHOS) {
 
   result = PathProviderOHOS(-1, &filePath);
   EXPECT_EQ(result, false);
+}
+
+TEST_F(BasePathsOhosTest, PathProviderOHOSDataDirSuffix) {
+  // With --data-dir-suffix on the command line, DIR_CACHE must resolve to
+  // cache/web_<suffix> so that caches follow the data isolation layout.
+  // PathProviderOHOS reads the global CommandLine singleton, so the switch
+  // must be set on CommandLine::ForCurrentProcess() (a locally constructed
+  // mock would not be consulted and the test would silently pass against the
+  // real process command line).
+  ASSERT_TRUE(base::CommandLine::InitializedForCurrentProcess());
+  base::CommandLine* command_line = base::CommandLine::ForCurrentProcess();
+  ASSERT_FALSE(command_line->HasSwitch(kArkWebDataDirSuffixSwitch));
+  command_line->AppendSwitchASCII(kArkWebDataDirSuffixSwitch, "account1");
+
+  base::FilePath filePath;
+  bool result = PathProviderOHOS(base::DIR_CACHE, &filePath);
+  EXPECT_EQ(result, true);
+  EXPECT_EQ(filePath.value(), "/data/storage/el2/base/cache/web_account1");
+
+  command_line->RemoveSwitch(kArkWebDataDirSuffixSwitch);
+}
+
+TEST_F(BasePathsOhosTest, PathProviderOHOSDataDirSuffixEmpty) {
+  // Without the switch (or with an empty value) the legacy layout is used.
+  ASSERT_TRUE(base::CommandLine::InitializedForCurrentProcess());
+  base::CommandLine* command_line = base::CommandLine::ForCurrentProcess();
+  ASSERT_FALSE(command_line->HasSwitch(kArkWebDataDirSuffixSwitch));
+
+  base::FilePath filePath;
+  bool result = PathProviderOHOS(base::DIR_CACHE, &filePath);
+  EXPECT_EQ(result, true);
+  EXPECT_EQ(filePath.value(), "/data/storage/el2/base/cache/web");
 }
 }  // namespace base
                     

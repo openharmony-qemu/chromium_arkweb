@@ -77,6 +77,24 @@ bool PathProviderOHOS(int key, FilePath* result) {
       return false;
     case base::DIR_CACHE:
     #if BUILDFLAG(IS_ARKWEB) && BUILDFLAG(ARKWEB_COOKIE)
+      {
+        // With a data directory suffix set, all Profile data including
+        // caches must be isolated into cache/web_<suffix> (data isolation
+        // requirement). Read the suffix from the process command line and
+        // fall back to the legacy layout when it is absent.
+        const base::CommandLine* command_line =
+            base::CommandLine::ForCurrentProcess();
+        if (command_line != nullptr &&
+            command_line->HasSwitch(kArkWebDataDirSuffixSwitch)) {
+          const std::string data_dir_suffix =
+              command_line->GetSwitchValueASCII(kArkWebDataDirSuffixSwitch);
+          if (!data_dir_suffix.empty()) {
+            *result = FilePath(
+                "/data/storage/el2/base/cache/web_" + data_dir_suffix);
+            return true;
+          }
+        }
+      }
       *result = FilePath("/data/storage/el2/base/cache/web");
     #else
       // set to /data/local directory for W|X permission.

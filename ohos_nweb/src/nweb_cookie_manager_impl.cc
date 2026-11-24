@@ -19,6 +19,8 @@
 #include "nweb_default_engine_init_args_impl.h"
 #include "nweb_hilog.h"
 
+#include "base/logging.h"
+
 #if BUILDFLAG(ARKWEB_COOKIE)
 #include "arkweb/chromium_ext/content/public/common/content_switches_ext.h"
 #include "base/path_service.h"
@@ -64,11 +66,16 @@ void SetLazyInitWebUserDataDirectory() {
   if (command_line) {
     user_data_dir = command_line->GetSwitchValuePath(switches::kUserDataDir);
     if (!user_data_dir.empty()) {
-      const std::string target_data_dir_tag =
+      const std::string target_data_dir_tag_base =
           command_line->HasSwitch(switches::kEnableCacheDataDirSeparation)
               ? "files/__arkweb"
               : "cache/web";
-      user_data_dir = user_data_dir.Append(target_data_dir_tag);
+      const std::string data_dir_suffix =
+          OHOS::NWeb::NWebImpl::GetDataDirSuffixFromCommandLine();
+      const std::string target_data_dir_tag =
+          data_dir_suffix.empty() ? target_data_dir_tag_base
+          : target_data_dir_tag_base + "_" + data_dir_suffix;
+      user_data_dir = user_data_dir.Append(base::FilePath(target_data_dir_tag));
       base::PathService::Override(base::DIR_LAZY_WEB_USER_DATA, user_data_dir);
     }
   }
