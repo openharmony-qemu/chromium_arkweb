@@ -462,14 +462,27 @@ fi
 echo "Copying NDK stub files..."
 python3 "${ROOT_DIR}/arkweb/build/copy_ndk_files.py" "${ROOT_DIR}"
 
-if ! [ -d "${CUR_DIR}/deps_code" ]; then
-  mkdir -p ${CUR_DIR}/deps_code
-  echo "create new deps_code dir"
-  cd deps_code
-# use ssh download deps_code
-  git clone https://gitee.com/openharmony/web_webview.git -b master
-  mv web_webview webview
-  cd ..
+webview_dir="${CUR_DIR}/deps_code/webview"
+# WebView revision from the 2026-10-27 ArkWeb 144 snapshot.
+webview_revision="684714b39671df2287fa2e7e894ea35cc9ab3727"
+if [ ! -e "$webview_dir" ] && [ ! -L "$webview_dir" ]; then
+  mkdir -p "${CUR_DIR}/deps_code"
+  git clone --no-checkout --branch master https://gitcode.com/openharmony/web_webview.git "$webview_dir"
+  if ! git -C "$webview_dir" cat-file -e "${webview_revision}^{commit}"; then
+    git -C "$webview_dir" fetch --no-tags origin "$webview_revision"
+  fi
+  # Glue generation uses interface files. The prebuilt HAPs are Git LFS objects.
+  GIT_LFS_SKIP_SMUDGE=1 git -C "$webview_dir" checkout --detach "$webview_revision"
+fi
+if [ ! -e "$webview_dir/.git" ] ||
+   ! webview_head=$(git -C "$webview_dir" rev-parse --verify HEAD); then
+  echo "WebView checkout is missing or invalid: $webview_dir" >&2
+  exit 1
+fi
+if [ "$webview_head" != "$webview_revision" ]; then
+  printf 'WebView revision mismatch in %s\nExpected: %s\nFound:    %s\n' \
+    "$webview_dir" "$webview_revision" "$webview_head" >&2
+  exit 1
 fi
 cd src
 source arkweb/build/prepare.sh $build_dir
