@@ -24,7 +24,7 @@ INTERFACE_DIR=${WORK_SPACE}/../deps_code/webview/ohos_interface
 INTERFACE_INCLUDE_DIR=${INTERFACE_DIR}/include
 INTERFACE_OHOS_GLUE_DIR=${INTERFACE_DIR}/ohos_glue
 
-CLANG_FORMAT_DIR=${WORK_SPACE}/buildtools/linux64
+CLANG_FORMAT_DIR=${WORK_SPACE}/buildtools/linux64-format
 
 NEED_PROCESS=1
 NEW_REVISION=
