@@ -184,6 +184,7 @@ if (!enable_arkweb) {
   arkweb_media_interaction = false
   arkweb_mem = false
   arkweb_menu = false
+  arkweb_quick_translate = false
   arkweb_menu_handle = false
   arkweb_mixed_content = false
   arkweb_msgport = false
@@ -490,6 +491,7 @@ buildflag_header("features") {
     "ARKWEB_MEDIA_INTERACTION=$arkweb_media_interaction",
     "ARKWEB_MEM=$arkweb_mem",
     "ARKWEB_MENU=$arkweb_menu",
+    "ARKWEB_QUICK_TRANSLATE=$arkweb_quick_translate",
     "ARKWEB_MENU_HANDLE=$arkweb_menu_handle",
     "ARKWEB_MIXED_CONTENT=$arkweb_mixed_content",
     "ARKWEB_MSGPORT=$arkweb_msgport",

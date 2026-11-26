@@ -1464,6 +1464,11 @@ void NWebDelegate::SetInputMethodClient(
     return;
   }
   render_handler_->SetInputMethodClient(client);
+#if BUILDFLAG(ARKWEB_QUICK_TRANSLATE)
+  if (handler_delegate_) {
+    handler_delegate_->SetQuickTranslateInputMethodClient(client);
+  }
+#endif
 }
 
 void NWebDelegate::RegisterRenderCb(

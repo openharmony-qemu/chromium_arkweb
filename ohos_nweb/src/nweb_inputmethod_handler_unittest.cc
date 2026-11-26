@@ -849,6 +849,10 @@ class MockIMFAdapterImpl : public IMFAdapter {
               SendPrivateCommand,
               (const std::string& commandKey, const std::string& commandValue),
               (override));
+#if BUILDFLAG(ARKWEB_QUICK_TRANSLATE)
+  MOCK_METHOD(bool, IsQuickTranslateAvailable, (), (override));
+  MOCK_METHOD(bool, RequestQuickTranslate, (), (override));
+#endif
 };
 
 class MockArkWebClientExt : public ArkWebClientExt {
@@ -894,6 +898,8 @@ void NWebInputMethodHandlerTest::SetUp(void) {
   testing::Mock::AllowLeak(handler_);
   testing::Mock::AllowLeak(listener_.get());
 }
+
+
 
 void NWebInputMethodHandlerTest::TearDown(void) {
   if (inputmethod_handler_) {
@@ -4664,4 +4670,57 @@ TEST_F(NWebInputMethodHandlerTest, Standalone_NotifyInputMethodAttached_NullHost
   inputmethod_handler_->NotifyInputMethodAttached();
 }
 
+#if BUILDFLAG(ARKWEB_QUICK_TRANSLATE)
+TEST_F(NWebInputMethodHandlerTest, QuickTranslateEditorEligibility) {
+  auto& handler = *inputmethod_handler_;
+  handler.focus_status_ = true;
+  handler.is_editable_node_ = true;
+  handler.isAttached_ = true;
+  handler.selected_from_ = handler.selected_to_ = 0;
+  handler.has_composition_ = false;
+  handler.input_is_password_ = false;
+  EXPECT_TRUE(handler.IsQuickTranslateEditorEligible());
+  handler.input_is_password_ = true;
+  EXPECT_FALSE(handler.IsQuickTranslateEditorEligible());
+  handler.input_is_password_ = false;
+  handler.has_composition_ = true;
+  EXPECT_FALSE(handler.IsQuickTranslateEditorEligible());
+  handler.has_composition_ = false;
+  handler.selected_to_ = 1;
+  EXPECT_FALSE(handler.IsQuickTranslateEditorEligible());
+  handler.selected_to_ = 0;
+  handler.selected_from_ = -1;
+  EXPECT_FALSE(handler.IsQuickTranslateEditorEligible());
+  handler.selected_from_ = 0;
+  handler.focus_status_ = false;
+  EXPECT_FALSE(handler.IsQuickTranslateEditorEligible());
+  handler.focus_status_ = true;
+  handler.isAttached_ = false;
+  EXPECT_FALSE(handler.IsQuickTranslateEditorEligible());
+  handler.isAttached_ = true;
+  handler.is_editable_node_ = false;
+  EXPECT_FALSE(handler.IsQuickTranslateEditorEligible());
+}
+
+TEST_F(NWebInputMethodHandlerTest, QuickTranslateUsesExistingAdapter) {
+  auto& handler = *inputmethod_handler_;
+  auto adapter = std::make_unique<MockIMFAdapterImpl>();
+  auto* mock = adapter.get();
+  handler.inputmethod_adapter_ = std::move(adapter);
+  handler.focus_status_ = true;
+  handler.is_editable_node_ = true;
+  handler.isAttached_ = true;
+  handler.selected_from_ = handler.selected_to_ = 0;
+  handler.has_composition_ = handler.input_is_password_ = false;
+  EXPECT_CALL(*mock, IsQuickTranslateAvailable()).WillOnce(testing::Return(true));
+  EXPECT_TRUE(handler.CanQuickTranslate());
+  EXPECT_CALL(*mock, RequestQuickTranslate()).WillOnce(testing::Return(true));
+  handler.RequestQuickTranslate();
+  handler.input_is_password_ = true;
+  EXPECT_CALL(*mock, IsQuickTranslateAvailable()).Times(0);
+  EXPECT_CALL(*mock, RequestQuickTranslate()).Times(0);
+  EXPECT_FALSE(handler.CanQuickTranslate());
+  handler.RequestQuickTranslate();
+}
+#endif
 }  // namespace OHOS::NWeb

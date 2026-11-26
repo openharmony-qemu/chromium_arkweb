@@ -762,6 +762,9 @@ NWebHandlerDelegate::NWebHandlerDelegate(
 }
 
 void NWebHandlerDelegate::OnDestroy() {
+#if BUILDFLAG(ARKWEB_QUICK_TRANSLATE)
+  SetQuickTranslateInputMethodClient(nullptr);
+#endif
 #if BUILDFLAG(ARKWEB_PERFORMANCE_INC_FREQ)
   RemoveLoadFinished(nweb_id_);
 #endif
@@ -4992,6 +4995,13 @@ bool NWebHandlerDelegate::UpdateClippedSelectionBounds(
 }
 #endif
 
+#if BUILDFLAG(ARKWEB_QUICK_TRANSLATE)
+void NWebHandlerDelegate::SetQuickTranslateInputMethodClient(
+    CefRefPtr<NWebInputMethodClient> client) {
+  quick_translate_input_client_ = client;
+}
+#endif
+
 bool NWebHandlerDelegate::RunQuickMenu(
     CefRefPtr<CefBrowser> browser,
     CefRefPtr<CefFrame> frame,
@@ -5042,7 +5052,7 @@ bool NWebHandlerDelegate::RunQuickMenu(
     end_touch_handle = render_handler_->GetTouchHandleState(
         NWebTouchHandleState::TouchHandleType::SELECTION_END_HANDLE);
   }
-  std::shared_ptr<NWebQuickMenuCallback> nweb_callback =
+  std::shared_ptr<NWebQuickMenuCallbackImpl> nweb_callback =
       std::make_shared<NWebQuickMenuCallbackImpl>(callback);
   std::shared_ptr<NWebQuickMenuParamsImpl> nweb_param =
       std::make_shared<NWebQuickMenuParamsImpl>(
@@ -5060,6 +5070,16 @@ bool NWebHandlerDelegate::RunQuickMenu(
       NWebTouchHandleState::TouchHandleType::SELECTION_END_HANDLE);
   nweb_param->SetIsMouseTrigger(is_mouse_trigger);
   nweb_param->SetIsLongPressActived(is_long_press_actived);
+#if BUILDFLAG(ARKWEB_QUICK_TRANSLATE)
+  const bool single_caret =
+      insert_touch_handle && insert_touch_handle->IsEnable() &&
+      (!begin_touch_handle || !begin_touch_handle->IsEnable()) &&
+      (!end_touch_handle || !end_touch_handle->IsEnable());
+  if (!is_mouse_trigger && !is_long_press_actived && single_caret &&
+      quick_translate_input_client_ && quick_translate_input_client_->CanQuickTranslate()) {
+    nweb_param->EnableQuickTranslate();
+  }
+#endif
   return nweb_handler_->RunQuickMenu(nweb_param, nweb_callback);
 }
 
@@ -5068,7 +5088,15 @@ bool NWebHandlerDelegate::OnQuickMenuCommand(
     CefRefPtr<CefFrame> frame,
     int command_id,
     CefContextMenuHandler::EventFlags event_flags) {
-  // TODO: Execute commands such as copy paste etc.
+#if BUILDFLAG(ARKWEB_QUICK_TRANSLATE)
+  if (command_id == kQuickTranslateCommandId) {
+    if (quick_translate_input_client_) {
+      quick_translate_input_client_->RequestQuickTranslate();
+    }
+    // Consume the command here; it is not a Chromium edit operation.
+    return true;
+  }
+#endif
   return false;
 }
 

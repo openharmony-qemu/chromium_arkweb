@@ -16,12 +16,19 @@
 #ifndef NWEB_CONTEXT_MENU_PARAMS_IMPL_H
 #define NWEB_CONTEXT_MENU_PARAMS_IMPL_H
 
+#include "arkweb/build/features/features.h"
 #include "cef/include/cef_context_menu_handler.h"
 #include "nweb_context_menu_params.h"
 
 #include "arkweb/chromium_ext/chrome/browser/renderer_context_menu/link_to_text_menu_manager.h"
 
 namespace OHOS::NWeb {
+#if BUILDFLAG(ARKWEB_QUICK_TRANSLATE)
+// Keep aligned with WebView QM_EF_CAN_TRANSLATE_INPUT. Older SDK headers do not
+// declare that enum yet; remove this local constant after the SDK is updated.
+constexpr int32_t kQuickTranslateCommandId = 1 << 7;
+#endif
+
 class NWebContextMenuParamsImpl : public NWebContextMenuParams {
  public:
   explicit NWebContextMenuParamsImpl(CefRefPtr<CefContextMenuParams> params,
@@ -85,6 +92,9 @@ class NWebQuickMenuParamsImpl : public NWebQuickMenuParams {
   void SetTouchHandleState(std::shared_ptr<NWebTouchHandleState> state,
                            NWebTouchHandleState::TouchHandleType type);
   void SetIsMouseTrigger(bool is_mouse_trigger);
+#if BUILDFLAG(ARKWEB_QUICK_TRANSLATE)
+  void EnableQuickTranslate();
+#endif
   bool GetIsLongPressActived() override;
   void SetIsLongPressActived(bool is_long_press_actived);
 

@@ -27,6 +27,9 @@
 #include <unordered_set>
 
 #include "arkweb/build/features/features.h"
+#if BUILDFLAG(ARKWEB_QUICK_TRANSLATE)
+#include "nweb_inputmethod_client.h"
+#endif
 #if BUILDFLAG(IS_ARKWEB_EXT)
 #include "arkweb/ohos_nweb_ex/build/features/features.h"
 #endif
@@ -159,6 +162,10 @@ class NWebHandlerDelegate : public ArkWebClientExt,
   ~NWebHandlerDelegate() = default;
 
   void OnDestroy();
+#if BUILDFLAG(ARKWEB_QUICK_TRANSLATE)
+  void SetQuickTranslateInputMethodClient(
+      CefRefPtr<NWebInputMethodClient> client);
+#endif
 
   void RegisterDownLoadListener(
       std::shared_ptr<NWebDownloadCallback> download_listener);
@@ -1356,6 +1363,9 @@ void OnMediaCastEnter() override;
   std::shared_ptr<NWebDownloadCallback> download_listener_ = nullptr;
   std::shared_ptr<NWebReleaseSurfaceCallback> releaseSurfaceListener_ = nullptr;
   std::shared_ptr<NWebHandler> nweb_handler_ = nullptr;
+#if BUILDFLAG(ARKWEB_QUICK_TRANSLATE)
+  CefRefPtr<NWebInputMethodClient> quick_translate_input_client_;
+#endif
 #if BUILDFLAG(ARKWEB_AI)
   std::shared_ptr<NWebAgentHandler> nweb_agent_handler_ = nullptr;
   std::function<void(void)> onLoadStartedCbForHighlightContent_ = nullptr;
