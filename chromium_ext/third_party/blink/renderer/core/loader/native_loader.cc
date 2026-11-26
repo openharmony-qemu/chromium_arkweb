@@ -427,6 +427,9 @@ void NativeLoader::NotifyVisibilityChange(bool visibility) {
 }
 
 void NativeLoader::SetNativeEmbedOverlayInfinity(bool native_embed_overlay_infinity) {
+  if (!cc_layer_) {
+    return;
+  }
   LOG(INFO) << "[NativeEmbed] NativeLoader::SetNativeEmbedOverlayInfinity: "
             << native_embed_overlay_infinity;
   cc_layer_->SetNativeEmbedOverlayInfinity(native_embed_overlay_infinity);
@@ -436,6 +439,9 @@ void NativeLoader::SetNativeEmbedOverlayInfinity(bool native_embed_overlay_infin
 }
 
 void NativeLoader::SetNativeEmbedOverlay(bool native_embed_overlay) {
+  if (!cc_layer_) {
+    return;
+  }
   LOG(INFO) << "[NativeEmbed] NativeLoader::SetNativeEmbedOverlay: "
             << native_embed_overlay;
   cc_layer_->SetNativeEmbedOverlay(native_embed_overlay);
