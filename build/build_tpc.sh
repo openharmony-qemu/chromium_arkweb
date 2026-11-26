@@ -73,6 +73,7 @@ buildargs="
 
 buildgn=1
 buildcount=0
+ninja_failure_limit=1
 buildccache=0
 buildsymbol=0
 buildproduct=""
@@ -106,6 +107,8 @@ usage() {
 
 ${TEXT_BOLD}OPTIONS${TEXT_NORMAL}:
   -j N              force number of build jobs
+  -k N              stop Ninja after N failed jobs per stage (default: 1).
+                    Use 0 to run all jobs whose dependencies succeed.
   -ccache           Enable CCache.
   -t <target>       Build target, supports:
                       n Build native files.
@@ -162,6 +165,14 @@ while [ "$1" != "" ]; do
     "-j")
       shift
       buildcount=$1
+    ;;
+    "-k")
+      if ! [[ ${2:-} =~ ^[0-9]+$ ]]; then
+        echo "Error: -k requires a non-negative integer." >&2
+        exit 1
+      fi
+      ninja_failure_limit=$2
+      shift
     ;;
     "-ccache")
       buildccache=1
@@ -532,6 +543,7 @@ if [ ${build_fuzz} -eq 1 ]; then
   exit 0
 fi
 export OHOS_BASE_SDK_HOME="${ROOT_DIR}/ohos_sdk"
+ninja_args=(-C "$build_dir" -j "$buildcount" -k "$ninja_failure_limit")
 
 run_ninja() {
   local depot_tools="${ROOT_DIR}/third_party/depot_tools"
@@ -547,19 +559,20 @@ run_ninja() {
 }
 
 if [ "${build_target}" = "ohos_nweb_hap" ]; then
-  echo "third_party/depot_tools/ninja -C $build_dir -j$buildcount arkweb_prebuild"
   ninja_prebuild_start=$(date +%s)
-  run_ninja -C $build_dir -j$buildcount arkweb_prebuild_buildflags
-  run_ninja -C $build_dir -j$buildcount arkweb_prebuild_mojom
+  echo "third_party/depot_tools/ninja ${ninja_args[*]} arkweb_prebuild_buildflags"
+  run_ninja "${ninja_args[@]}" arkweb_prebuild_buildflags
+  echo "third_party/depot_tools/ninja ${ninja_args[*]} arkweb_prebuild_mojom"
+  run_ninja "${ninja_args[@]}" arkweb_prebuild_mojom
   ninja_prebuild_end=$(date +%s)
   echo "##############################################"
   echo "ninja arkweb_prebuild time cost: $(($ninja_prebuild_end - $ninja_prebuild_start))"
   echo "##############################################"
 fi
 
-echo "third_party/depot_tools/ninja -C $build_dir -j$buildcount ${build_target}"
+echo "third_party/depot_tools/ninja ${ninja_args[*]} ${build_target}"
 ninja_start=$(date +%s)
-run_ninja -C $build_dir -j$buildcount ${build_target}
+run_ninja "${ninja_args[@]}" ${build_target}
 ninja_end=$(date +%s)
 echo "##############################################"
 echo "ninja time cost: $(($ninja_end - $ninja_start))"
