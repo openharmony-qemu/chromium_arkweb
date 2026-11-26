@@ -78,11 +78,11 @@ def collect_all_labels(metadata_files, max_worker=8):
             mojom_labels, buildflag_header_labels = future.result()
             all_mojom_labels.update(mojom_labels)
             all_buildflag_header_labels.update(buildflag_header_labels)
-    # This Rust test consumes --cfg flags and does not need a prebuilt header.
-    test_buildflags = "//build/rust/tests/test_buildflag_header:buildflags"
+    # Rust tests build their private headers through their own dependencies.
     all_buildflag_header_labels = {
-        label for label in all_buildflag_header_labels
-        if label.partition("(")[0] != test_buildflags
+        label
+        for label in all_buildflag_header_labels
+        if not label.startswith("//build/rust/tests/")
     }
     return sorted(all_mojom_labels), sorted(all_buildflag_header_labels)
 
