@@ -57,8 +57,10 @@ def is_current(build, arguments, gn):
 
 
 def main():
-    build = Path(sys.argv[1])
-    arguments = sys.argv[2]
+    check_only = sys.argv[1:2] == ['--check']
+    arguments_list = sys.argv[2:] if check_only else sys.argv[1:]
+    build = Path(arguments_list[0])
+    arguments = arguments_list[1]
     gn = Path('buildtools/linux64/gn').absolute()
     context = current_context(Path.cwd())
     state = build / '.arkweb-gn-context.json'
@@ -69,6 +71,8 @@ def main():
     if old_context == context and is_current(build, arguments, gn):
         print('incremental GN: arguments and recorded inputs unchanged', flush=True)
         return 0
+    if check_only:
+        return 1
     code = subprocess.call([str(gn), 'gen', str(build),
                             '--export-compile-commands', '--args=' + arguments])
     if code == 0:

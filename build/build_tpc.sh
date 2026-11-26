@@ -500,12 +500,29 @@ cd cef/tools
 bash ./translator.sh
 cd -
 
+# Preparation can recreate missing input files from a fresh checkout. Restore
+# matching content only after all generators, before GN/Ninja inspect mtimes.
+if [ "$arkweb_incremental" -eq 1 ]; then
+  python3 "${ROOT_DIR}/arkweb/build/incremental_workspace.py" --root "$CUR_DIR" \
+    restore-inputs --build-dir "src/${build_dir}" || exit $?
+fi
+
 time_start_for_build=$(date +%s)
 time_start_for_gn=$time_start_for_build
 
 
 if [ $buildgn = 1 ]; then
-  if [ "$arkweb_incremental" -eq 1 ] && [ -f "${ROOT_DIR}/${build_dir}arkweb_prebuild.gni" ]; then
+  # Reuse the final graph only after checking all recorded GN inputs and args.
+  # A changed configuration still takes the original discovery/rebuild path.
+  reuse_prebuild=0
+  if [ "${build_target}" = "ohos_nweb_hap" ] && [ "$arkweb_incremental" -eq 1 ] && \
+      [ -f "${ROOT_DIR}/${build_dir}arkweb_prebuild.gni" ] && \
+      python3 arkweb/build/incremental_gn.py --check "$build_dir" "$buildargs arkweb_enable_prebuild=true $buildarg_cpu $buildarg_musl $build_sysroot $build_product_name $GN_ARGS symbol_level=$SYMBOL_LEVEL $additional_gn_args"; then
+    buildargs="${buildargs} arkweb_enable_prebuild=true"
+    reuse_prebuild=1
+  fi
+  # Discover HAP generators without importing a previous configuration's list.
+  if [ "${build_target}" != "ohos_nweb_hap" ] && [ "$arkweb_incremental" -eq 1 ] && [ -f "${ROOT_DIR}/${build_dir}arkweb_prebuild.gni" ]; then
     buildargs="${buildargs} arkweb_enable_prebuild=true"
   fi
   echo "generating args list:"
@@ -516,7 +533,7 @@ if [ $buildgn = 1 ]; then
   else
     third_party/depot_tools/gn gen $build_dir --export-compile-commands --args="$buildargs $buildarg_cpu $buildarg_musl $build_sysroot $build_product_name $GN_ARGS symbol_level=$SYMBOL_LEVEL $additional_gn_args"
   fi
-  if [ "${build_target}" = "ohos_nweb_hap" ]; then
+  if [ "${build_target}" = "ohos_nweb_hap" ] && [ "$reuse_prebuild" -eq 0 ]; then
     echo "extract build_metadata file and generate arkweb_prebuild.gni"
     python3 ${ROOT_DIR}/arkweb/build/collect_prebuild_targets.py --search-root "${ROOT_DIR}/${build_dir}" --output ${ROOT_DIR}/${build_dir}arkweb_prebuild.gni --threads 10
     if [[ "$buildargs" != *"arkweb_enable_prebuild=true"* ]]; then
@@ -627,5 +644,5 @@ python3 $ROOT_DIR/arkweb/build/ninja2trace.py --ninja-log $ROOT_DIR/$build_dir/.
 echo "Build completed. For more build information, see: $log_file"
 if [ "$arkweb_incremental" -eq 1 ]; then
   python3 "${ROOT_DIR}/arkweb/build/incremental_workspace.py" --root "$CUR_DIR" \
-    finish --entry build_tpc.sh -- "${original_build_arguments[@]}"
+    finish --entry build_tpc.sh --targets "$build_target" -- "${original_build_arguments[@]}"
 fi

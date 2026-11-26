@@ -37,6 +37,9 @@ import re
 import shutil
 import subprocess
 import sys
+import time
+
+from incremental_io import parallel_map
 
 COMPONENTS = ('ets', 'js', 'toolchains', 'previewer')
 
@@ -146,6 +149,7 @@ def supplement_version_directory(sdk):
 
 
 def prepare(src, entry='build_tpc.sh'):
+    started = time.monotonic()
     sdk = src / 'ohos_sdk'
     installer = sdk / ('.install' if entry == 'build.sh' else '.install_tpc')
     out = src / 'out'
@@ -157,16 +161,22 @@ def prepare(src, entry='build_tpc.sh'):
     if not archives:
         raise RuntimeError('Cannot determine the SDK archives selected by the installer')
     hashes, cache = {}, {}
-    for name in sorted(archives):
+    print('incremental SDK: checking %d archive paths in parallel' % len(archives), flush=True)
+    def check_archive(name):
         path = (sdk / archives[name]).resolve()
         if not path.is_file():
-            continue  # prebuilts_sdk_path points at a directory, not an archive
+            return None  # prebuilts_sdk_path points at a directory, not an archive
         st = path.stat()
         key = [st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns]
         previous = old.get(name, {})
         value = previous['sha256'] if previous.get('stat') == key else digest(path)
-        hashes[name] = value
-        cache[name] = {'stat': key, 'sha256': value}
+        return name, value, key
+
+    for result in parallel_map(check_archive, sorted(archives)):
+        if result is not None:
+            name, value, key = result
+            hashes[name] = value
+            cache[name] = {'stat': key, 'sha256': value}
     identity = {'version': 1, 'installer_sha256': digest(installer), 'archives': hashes}
     reusable = (identity_path.exists() and
                 json.loads(identity_path.read_text()) == identity and installed(sdk))
@@ -185,7 +195,8 @@ def prepare(src, entry='build_tpc.sh'):
     write_json(identity_path, identity)
     write_json(cache_path, cache)
     print('incremental SDK: archive content verified; ' +
-          ('reusing installed SDK' if reusable else 'installer completed'), flush=True)
+          ('reusing installed SDK' if reusable else 'installer completed') +
+          '; elapsed_s=%.3f' % (time.monotonic() - started), flush=True)
 
 
 if __name__ == '__main__':
