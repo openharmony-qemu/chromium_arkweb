@@ -70,8 +70,8 @@ class NET_EXPORT ArkWebTransportSecurityStateExt
   friend class TransportSecurityState;
 #if BUILDFLAG(ARKWEB_NETWORK_BASE)
   TransportSecurityState::PKPStatus CheckPublicKeyPinsOhos(
-      const HostPortPair& host_port_pair,
-      const HashValueVector& public_key_hashes);
+      const std::string& hostname,
+      const std::vector<SHA256HashValue>& public_key_hashes);
 #endif  // BUILDFLAG(ARKWEB_NETWORK_BASE)
 };
 
