@@ -17,6 +17,7 @@
 
 #include <sys/mman.h>
 
+#include <atomic>
 #include <charconv>
 #include <thread>
 
@@ -668,7 +669,10 @@ class NWebDateTimeChooserCallbackImpl : public NWebDateTimeChooserCallback {
       : type_(type), callback_(callback) {}
   ~NWebDateTimeChooserCallbackImpl() = default;
   void Continue(bool success, const DateTime& value) override {
-    if (!callback_ || is_executed) {
+    // Atomic one-shot guard: Continue() can be invoked from embedder threads
+    // (e.g. cancel racing with select); a plain bool would let two racing
+    // calls both pass the check and double-invoke the downstream callback.
+    if (!callback_ || is_executed_.exchange(true, std::memory_order_acq_rel)) {
       return;
     }
     if (!success) {
@@ -679,11 +683,10 @@ class NWebDateTimeChooserCallbackImpl : public NWebDateTimeChooserCallback {
                           : ConvertDateTimeToMs(value);
       callback_->Continue(true, result);
     }
-    is_executed = true;
   }
 
  private:
-  bool is_executed = false;
+  std::atomic<bool> is_executed_{false};
   DateTimeChooserType type_;
   CefRefPtr<CefDateTimeChooserCallback> callback_ = nullptr;
 };

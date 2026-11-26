@@ -23,7 +23,15 @@ DateTimeChooserOHOS::DateTimeChooserOHOS(WebContents* web_contents)
     : WebContentsUserData<DateTimeChooserOHOS>(*web_contents),
       date_time_chooser_receiver_(this) {}
 
-DateTimeChooserOHOS::~DateTimeChooserOHOS() {}
+DateTimeChooserOHOS::~DateTimeChooserOHOS() {
+  // Respond to the renderer with failure if the callback is still pending,
+  // otherwise the renderer-side chooser waits forever and the callback chain
+  // keeps propagating dangling references after WebContents destruction.
+  if (open_date_time_response_callback_) {
+    std::move(open_date_time_response_callback_).Run(false, 0);
+  }
+  dialog_value_ptr_.reset();
+}
 
 void DateTimeChooserOHOS::OnDateTimeChooserReceiver(
     mojo::PendingReceiver<blink::mojom::DateTimeChooser> receiver) {
@@ -55,6 +63,7 @@ void DateTimeChooserOHOS::NotifyResult(bool success, double dialog_value) {
     return;
   }
   std::move(open_date_time_response_callback_).Run(success, dialog_value);
+  dialog_value_ptr_.reset();
 }
 
 void DateTimeChooserOHOS::CloseDateTimeDialog() {
@@ -64,7 +73,13 @@ void DateTimeChooserOHOS::CloseDateTimeDialog() {
 void DateTimeChooserOHOS::OnDateTimeChooserReceiverConnectionError() {
   // Close a dialog and reset the Mojo receiver and the callback.
   CloseDateTimeDialog();
-  open_date_time_response_callback_.Reset();
+  // Respond to the renderer with failure instead of silently dropping the
+  // callback, so the mojom reply is sent exactly once and downstream holders
+  // do not keep a dead callback alive across the rebind.
+  if (open_date_time_response_callback_) {
+    std::move(open_date_time_response_callback_).Run(false, 0);
+  }
+  dialog_value_ptr_.reset();
   date_time_chooser_receiver_.reset();
 }
 
