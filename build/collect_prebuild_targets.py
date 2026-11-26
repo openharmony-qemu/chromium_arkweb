@@ -45,8 +45,13 @@ def extract_labels_from_file(file_path):
             try:
                 data = json.loads(content)
                 if isinstance(data, dict):
+                    rust_only_test = (
+                        data.get("testonly") is True
+                        and data.get("generate_rust") is True
+                        and data.get("generate_cpp") is False
+                    )
                     for key, value in data.items():
-                        if key == "label":
+                        if key == "label" and not rust_only_test:
                             if isinstance(value, str) and value.startswith("//") and "mojom" in value:
                                 mojom_labels.append(value)
                             elif isinstance(value, list):
@@ -78,6 +83,12 @@ def collect_all_labels(metadata_files, max_worker=8):
             mojom_labels, buildflag_header_labels = future.result()
             all_mojom_labels.update(mojom_labels)
             all_buildflag_header_labels.update(buildflag_header_labels)
+    # Rust tests build their private headers through their own dependencies.
+    all_buildflag_header_labels = {
+        label
+        for label in all_buildflag_header_labels
+        if not label.startswith("//build/rust/tests/")
+    }
     return sorted(all_mojom_labels), sorted(all_buildflag_header_labels)
 
 
