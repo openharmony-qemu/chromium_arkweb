@@ -533,11 +533,24 @@ if [ ${build_fuzz} -eq 1 ]; then
 fi
 export OHOS_BASE_SDK_HOME="${ROOT_DIR}/ohos_sdk"
 
+run_ninja() {
+  local depot_tools="${ROOT_DIR}/third_party/depot_tools"
+  local host_python_dir="${ROOT_DIR}/third_party/cpython3/host/bin"
+
+  if [[ ! -f "$depot_tools/python3_bin_reldir.txt" &&
+        -x "$host_python_dir/python3" ]]; then
+    PATH="$host_python_dir:$PATH" DEPOT_TOOLS_BOOTSTRAP_PYTHON3=0 \
+      "$depot_tools/ninja" "$@"
+  else
+    "$depot_tools/ninja" "$@"
+  fi
+}
+
 if [ "${build_target}" = "ohos_nweb_hap" ]; then
   echo "third_party/depot_tools/ninja -C $build_dir -j$buildcount arkweb_prebuild"
   ninja_prebuild_start=$(date +%s)
-  third_party/depot_tools/ninja -C $build_dir -j$buildcount arkweb_prebuild_buildflags
-  third_party/depot_tools/ninja -C $build_dir -j$buildcount arkweb_prebuild_mojom
+  run_ninja -C $build_dir -j$buildcount arkweb_prebuild_buildflags
+  run_ninja -C $build_dir -j$buildcount arkweb_prebuild_mojom
   ninja_prebuild_end=$(date +%s)
   echo "##############################################"
   echo "ninja arkweb_prebuild time cost: $(($ninja_prebuild_end - $ninja_prebuild_start))"
@@ -546,7 +559,7 @@ fi
 
 echo "third_party/depot_tools/ninja -C $build_dir -j$buildcount ${build_target}"
 ninja_start=$(date +%s)
-third_party/depot_tools/ninja -C $build_dir -j$buildcount ${build_target}
+run_ninja -C $build_dir -j$buildcount ${build_target}
 ninja_end=$(date +%s)
 echo "##############################################"
 echo "ninja time cost: $(($ninja_end - $ninja_start))"
