@@ -15,6 +15,7 @@ import("//arkweb/chromium_ext/chromium_ext.gni")
 import("//mojo/public/tools/bindings/mojom.gni")
 
 mojom("mojom") {
+  generate_blink = true
   sources = arkweb_custom_font_lookup_mojom_sources
 
   public_deps = [ "//mojo/public/mojom/base" ]
