@@ -125,3 +125,67 @@ TEST_F(HostResolverManagerDnsTest, NeedRetryDnsOnDnsHijack) {
     EXPECT_FALSE(resolver_->NeedRetryDnsOnDnsHijack(non_protected_url, "ERR_DNS_FAIL"));
 }
 #endif  // BUILDFLAG(ARKWEB_EXT_HTTP_DNS_FALLBACK_ON_DNS_HIJACKING)
+
+// ========== Regression tests for the DOH-Fallback empty-tasks crash ==========
+//
+// Before the fix, a request with only_use_secure_fallback=true entered
+// STATE_START_JOB even when CanUseSecureDnsFallback() returned false. That left
+// tasks_ empty and tripped DCHECK(!tasks.empty()) in
+// HostResolverManager::CreateAndStartJob (host_resolver_manager.cc). The fix
+// makes the request fall through to STATE_RESOLVE_LOCALLY so the normal task
+// sequence is built instead.
+//
+// The HostResolverManagerDnsTest fixture uses MockDnsClient, whose
+// CanUseSecureDnsFallbackTransactions() always returns false, so the fixture
+// can construct exactly the crashing combination.
+ 
+#if BUILDFLAG(ARKWEB_EXT_HTTP_DNS_FALLBACK)
+
+// only_use_secure_fallback=true + CanUseSecureDnsFallback()==false must take
+// the regular resolution path and complete successfully instead of starting a
+// job with an empty task list.
+TEST_F(HostResolverManagerDnsTest,
+       OnlyUseSecureFallback_FallbackUnavailable_ResolvesNormally) {
+  ChangeDnsConfig(CreateValidDnsConfig());
+ 
+  // Precondition: the mock DNS client never allows secure fallback, which is
+  // exactly the combination that used to crash.
+  ASSERT_FALSE(resolver_->CanUseSecureDnsFallback(resolve_context_.get()));
+ 
+  HostResolver::ResolveHostParameters parameters;
+  parameters.only_use_secure_fallback = true;
+ 
+  ResolveHostResponseHelper response(resolver_->CreateRequest(
+      HostPortPair("ok", 80), NetworkAnonymizationKey(), NetLogWithSource(),
+      parameters, resolve_context_.get()));
+ 
+  // Reaching this point without a crash proves the empty-tasks DCHECK was not
+  // hit; the request must resolve through the ordinary DNS path.
+  EXPECT_THAT(response.result_error(), IsOk());
+  EXPECT_THAT(response.request()->GetAddressResults(),
+              testing::UnorderedElementsAre(CreateExpected("127.0.0.1", 80),
+                                            CreateExpected("::1", 80)));
+}
+
+// only_use_secure_fallback=true + CanUseSecureDnsFallback()==false must also
+// propagate an ordinary resolution failure instead of crashing.
+TEST_F(HostResolverManagerDnsTest,
+       OnlyUseSecureFallback_FallbackUnavailable_PropagatesError) {
+  // Disable system fallback so the failure comes solely from the DNS path.
+  set_allow_fallback_to_systemtask(false);
+  ChangeDnsConfig(CreateValidDnsConfig());
+ 
+  ASSERT_FALSE(resolver_->CanUseSecureDnsFallback(resolve_context_.get()));
+ 
+  HostResolver::ResolveHostParameters parameters;
+  parameters.only_use_secure_fallback = true;
+ 
+  // The "nx" mock rule fails; no system fallback is allowed.
+  ResolveHostResponseHelper response(resolver_->CreateRequest(
+      HostPortPair("nx", 80), NetworkAnonymizationKey(), NetLogWithSource(),
+      parameters, resolve_context_.get()));
+ 
+  EXPECT_THAT(response.result_error(), IsError(ERR_NAME_NOT_RESOLVED));
+  response.ExpectNoResults();
+}
+#endif  // BUILDFLAG(ARKWEB_EXT_HTTP_DNS_FALLBACK)
