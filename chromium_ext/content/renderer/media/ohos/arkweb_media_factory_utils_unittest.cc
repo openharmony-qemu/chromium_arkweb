@@ -59,4 +59,15 @@ TEST_F(ArkwebMediaFactoryUtilsTest, Constructor_DistinctInstances) {
   ArkwebMediaFactoryUtils utils2(nullptr);
   EXPECT_NE(&utils1, &utils2);
 }
+
+// Link-level smoke check: taking the address of the member function forces
+// the AddOhosAndCustomMediaFactory symbol to be linked into the UT binary.
+// The method body requires RenderThreadImpl / MediaFactory internals that are
+// unavailable in the UT environment, so it is not invoked here.
+TEST_F(ArkwebMediaFactoryUtilsTest, AddOhosAndCustomMediaFactory_SymbolLinked) {
+  using MethodType = void (ArkwebMediaFactoryUtils::*)(
+      media::RendererFactorySelector*, RenderThreadImpl*);
+  MethodType method = &ArkwebMediaFactoryUtils::AddOhosAndCustomMediaFactory;
+  EXPECT_NE(method, nullptr);
+}
 }  // namespace content
