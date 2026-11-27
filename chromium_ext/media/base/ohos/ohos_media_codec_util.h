@@ -5,8 +5,10 @@
 #ifndef MEDIA_BASE_OHOS_MEDIA_CODEC_UTIL_H_
 #define MEDIA_BASE_OHOS_MEDIA_CODEC_UTIL_H_
 
-#include "third_party/ohos_ndk/includes/ohos_adapter/media_codec_adapter.h"
-#include "third_party/ohos_ndk/includes/ohos_adapter/ohos_adapter_helper.h"
+#include <vector>
+
+#include "arkweb/ohos_adapter_ndk/interfaces/media_codec_adapter.h"
+#include "arkweb/ohos_adapter_ndk/interfaces/ohos_adapter_helper.h"
 #include "base/compiler_specific.h"
 #include "media/base/audio_codecs.h"
 #include "media/base/sample_format.h"
@@ -22,10 +24,18 @@ struct CapabilityData {
   int32_t maxframeRate = 0;
 };
 
+struct VideoCodecCapabilityData {
+  int32_t maxWidth = 0;
+  int32_t maxHeight = 0;
+  std::vector<VideoCodecProfile> profiles;
+};
+
 class OHOSMediaCodecUtil {
  public:
   static CapabilityData GetCodecCapability(const std::string& mime,
                                            bool isCodec);
+  static VideoCodecCapabilityData GetVideoCodecCapability(VideoCodec codec,
+                                                          bool is_encoder);
   static std::string CodecToOHOSMimeType(AudioCodec codec);
   static std::string CodecToOHOSMimeType(AudioCodec codec,
                                             SampleFormat sample_format);

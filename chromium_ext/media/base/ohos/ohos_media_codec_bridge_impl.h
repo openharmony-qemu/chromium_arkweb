@@ -20,8 +20,8 @@
 #include "media/base/video_decoder.h"
 #include "media/base/video_encoder.h"
 #include "ohos_media_codec_bridge.h"
-#include "third_party/ohos_ndk/includes/ohos_adapter/media_codec_adapter.h"
-#include "third_party/ohos_ndk/includes/ohos_adapter/ohos_adapter_helper.h"
+#include "arkweb/ohos_adapter_ndk/interfaces/media_codec_adapter.h"
+#include "arkweb/ohos_adapter_ndk/interfaces/ohos_adapter_helper.h"
 
 namespace media {
 

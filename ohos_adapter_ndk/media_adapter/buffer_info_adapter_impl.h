@@ -16,7 +16,7 @@
 #ifndef BUFFER_INFO_ADAPTER_IMPL_H
 #define BUFFER_INFO_ADAPTER_IMPL_H
 
-#include "media_codec_adapter.h"
+#include "arkweb/ohos_adapter_ndk/interfaces/media_codec_adapter.h"
 
 namespace OHOS::NWeb {
 

@@ -33,7 +33,7 @@ std::shared_ptr<CapabilityDataAdapter> MediaCodecListAdapterImpl::GetCodecCapabi
 {
     std::shared_ptr<CapabilityDataAdapterImpl> capabilityAdapter = std::make_shared<CapabilityDataAdapterImpl>();
     std::string& mine = const_cast<std::string&>(mime);
-    OH_AVCapability *oh_AVCapability = OH_AVCodec_GetCapability(mine.c_str(), true);
+    OH_AVCapability *oh_AVCapability = OH_AVCodec_GetCapability(mine.c_str(), isEncoder);
     if (oh_AVCapability == nullptr) {
         WVLOG_E("OH_AVCodec_GetCapability failed.");
         return nullptr;
@@ -63,6 +63,17 @@ std::shared_ptr<CapabilityDataAdapter> MediaCodecListAdapterImpl::GetCodecCapabi
         WVLOG_E("OH_AVCapability_GetVideoFrameRateRange failed. SetMaxframeRate zero");
     } else {
         capabilityAdapter->SetMaxframeRate(frameRateRange.maxVal);
+    }
+
+    const int32_t *profiles = nullptr;
+    uint32_t profileNum = 0;
+    OH_AVErrCode profile_error_code =
+        OH_AVCapability_GetSupportedProfiles(oh_AVCapability, &profiles, &profileNum);
+    if (profile_error_code != AV_ERR_OK || profiles == nullptr) {
+        WVLOG_E("OH_AVCapability_GetSupportedProfiles failed.");
+    } else {
+        capabilityAdapter->SetSupportedProfiles(
+            std::vector<int32_t>(profiles, profiles + profileNum));
     }
     return capabilityAdapter;
 }

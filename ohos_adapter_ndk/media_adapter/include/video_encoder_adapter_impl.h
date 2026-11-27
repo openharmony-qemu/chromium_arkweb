@@ -16,7 +16,7 @@
 #ifndef VIDEO_ENCODER_IMPL_ADAPTER
 #define VIDEO_ENCODER_IMPL_ADAPTER
 
-#include "media_codec_adapter.h"
+#include "arkweb/ohos_adapter_ndk/interfaces/media_codec_adapter.h"
 #include "arkweb/ohos_adapter_ndk/ndk_callback_wrapper/callback_shared_wrapper.h"
 
 #include <multimedia/player_framework/native_avcodec_videoencoder.h>
