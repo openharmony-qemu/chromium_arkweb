@@ -13,6 +13,13 @@
  * limitations under the License.
  */
 
+}  // namespace content
+
+#include "content/browser/renderer_host/media/audio_input_device_manager.h"
+#include "content/public/browser/browser_thread.h"
+
+namespace content {
+
 using ScreenCaptureCallback = base::RepeatingCallback<
     void(int32_t nweb_id, const char* session_id, int32_t code)>;
 
@@ -297,7 +304,8 @@ TEST_F(MediaStreamManagerTest, SendScreenCaptureStateToNative003) {
         *out_nweb_id = nweb_id;
         *out_session_id = std::string(session_id);
         *out_state = code;
-      }, &captured_nweb_id, &captured_session_id, &captured_state);
+      },
+      &captured_nweb_id, &captured_session_id, &captured_state);
   media_stream_manager_->AsMediaStreamManagerExt()->screen_capture_callback_ =
       std::move(callback);
 
@@ -324,6 +332,59 @@ TEST_F(MediaStreamManagerTest, StopScreenCapture005) {
   EXPECT_EQ(media_stream_manager_->AsMediaStreamManagerExt()
                 ->nweb_id_maps_[session_id_str],
             nweb_id);
+}
+
+TEST_F(MediaStreamManagerTest, SetScreenCaptureDelegateCallback002) {
+  base::RunLoop run_loop;
+  ScreenCaptureCallback callback = base::BindRepeating(
+      [](int32_t nweb_id, const char* session_id, int32_t code) {});
+  GetUIThreadTaskRunner({})->PostTask(
+      FROM_HERE, base::BindOnce(
+                     [](ScreenCaptureCallback cb, base::RepeatingClosure quit) {
+                       MediaStreamManagerExt::SetScreenCaptureDelegateCallback(
+                           std::move(cb));
+                       quit.Run();
+                     },
+                     std::move(callback), run_loop.QuitClosure()));
+  run_loop.Run();
+  EXPECT_FALSE(MediaStreamManagerExt::screen_capture_callback_.is_null());
+  MediaStreamManagerExt::screen_capture_callback_.Reset();
+}
+
+TEST_F(MediaStreamManagerTest, SendScreenCaptureStateToNative004) {
+  int32_t captured_state = -1;
+  MediaStreamManagerExt::screen_capture_callback_ = base::BindRepeating(
+      [](int32_t* out_state, int32_t nweb_id, const char* session_id,
+         int32_t code) { *out_state = code; },
+      &captured_state);
+
+  base::RunLoop run_loop;
+  GetUIThreadTaskRunner({})->PostTask(
+      FROM_HERE, base::BindOnce(
+                     [](base::RepeatingClosure quit) {
+                       MediaStreamManagerExt::SendScreenCaptureStateToNative(
+                           3, "sid", 5);
+                       quit.Run();
+                     },
+                     run_loop.QuitClosure()));
+  run_loop.Run();
+
+  EXPECT_EQ(captured_state, 5);
+  MediaStreamManagerExt::screen_capture_callback_.Reset();
+}
+
+TEST_F(MediaStreamManagerTest, StopScreenCapture006) {
+  base::RunLoop run_loop;
+  GetUIThreadTaskRunner({})->PostTask(
+      FROM_HERE,
+      base::BindOnce(
+          [](MediaStreamManager* manager, base::RepeatingClosure quit) {
+            manager->AsMediaStreamManagerExt()->StopScreenCapture(1, "sid");
+            quit.Run();
+          },
+          media_stream_manager_.get(), run_loop.QuitClosure()));
+  run_loop.Run();
+  base::RunLoop().RunUntilIdle();
 }
 #endif  // defined(ARKWEB_EX_SCREEN_CAPTURE)
 
@@ -358,10 +419,54 @@ TEST_F(MediaStreamManagerTest, CloseAudioCapture001) {
 }
 
 TEST_F(MediaStreamManagerTest, CloseAudioCapture002) {
-
   int32_t nweb_id = 1;
   ASSERT_NO_FATAL_FAILURE(
       media_stream_manager_->AsMediaStreamManagerExt()->CloseAudioCapture(
           nweb_id));
+}
+
+TEST_F(MediaStreamManagerTest, CloseAudioCapture003) {
+  base::RunLoop run_loop;
+  GetUIThreadTaskRunner({})->PostTask(
+      FROM_HERE,
+      base::BindOnce(
+          [](MediaStreamManager* manager, base::RepeatingClosure quit) {
+            manager->AsMediaStreamManagerExt()->CloseAudioCapture(1);
+            quit.Run();
+          },
+          media_stream_manager_.get(), run_loop.QuitClosure()));
+  run_loop.Run();
+  base::RunLoop().RunUntilIdle();
+}
+
+TEST_F(MediaStreamManagerTest, CloseAudioCapture004) {
+  media_stream_manager_->audio_input_device_manager_ = nullptr;
+  ASSERT_NO_FATAL_FAILURE(
+      media_stream_manager_->AsMediaStreamManagerExt()->CloseAudioCapture(1));
+}
+
+TEST_F(MediaStreamManagerTest, CloseAudioCapture005) {
+  base::UnguessableToken session_id = base::UnguessableToken::Create();
+  media_stream_manager_->audio_input_device_manager_->nWebId_[session_id] = 7;
+  ASSERT_NO_FATAL_FAILURE(
+      media_stream_manager_->AsMediaStreamManagerExt()->CloseAudioCapture(7));
+}
+
+TEST_F(MediaStreamManagerTest, GetNWebIdMatchStreamType003) {
+  int result = -1;
+  base::RunLoop run_loop;
+  GetUIThreadTaskRunner({})->PostTask(
+      FROM_HERE,
+      base::BindOnce(
+          [](MediaStreamManager* manager, base::RepeatingClosure quit,
+             int* out_result) {
+            *out_result =
+                manager->AsMediaStreamManagerExt()->GetNWebIdMatchStreamType(
+                    GlobalRenderFrameHostId{1, 1});
+            quit.Run();
+          },
+          media_stream_manager_.get(), run_loop.QuitClosure(), &result));
+  run_loop.Run();
+  EXPECT_EQ(result, 0);
 }
 #endif
