@@ -271,4 +271,51 @@ TEST_P(HTMLVideoElementTest, TestUpdateRemoteFullScreenCss) {
   // With remoting_interstitial_ null (default)
   ASSERT_NO_FATAL_FAILURE(video()->UpdateRemoteFullScreenCss());
 }
+
+TEST_P(HTMLVideoElementTest, TestMediaCastUiUpdate_WithInterstitial) {
+  video()->SetSrc(AtomicString("http://example.com/foo.mp4"));
+  test::RunPendingTasks();
+  UpdateAllLifecyclePhasesForTest();
+  // Create the remoting interstitial via the public entry point so the
+  // non-null remoting_interstitial_ branches are exercised.
+  video()->MediaRemotingStarted(WebString("TestDevice"));
+  test::RunPendingTasks();
+  UpdateAllLifecyclePhasesForTest();
+  ASSERT_NO_FATAL_FAILURE(video()->UpdateRemotePlayState(true));
+  ASSERT_NO_FATAL_FAILURE(video()->UpdateRemotePlayState(false));
+  ASSERT_NO_FATAL_FAILURE(video()->UpdateRemotePlayPosition(0));
+  ASSERT_NO_FATAL_FAILURE(video()->UpdateRemotePlayPosition(5000));
+  ASSERT_NO_FATAL_FAILURE(video()->UpdateUiPlayState(true));
+  ASSERT_NO_FATAL_FAILURE(video()->UpdateUiPlayState(false));
+  ASSERT_NO_FATAL_FAILURE(video()->UpdateUiPlayPosition(1000));
+  ASSERT_NO_FATAL_FAILURE(
+      video()->NotifyRemoteInterstitial(MediaControlsSizingClass::kLarge));
+  ASSERT_NO_FATAL_FAILURE(video()->UpdateRemoteFullScreenCss());
+}
+
+TEST_P(HTMLVideoElementTest, TestNotifyRemoteInterstitial_WithInterstitial) {
+  video()->SetSrc(AtomicString("http://example.com/foo.mp4"));
+  test::RunPendingTasks();
+  UpdateAllLifecyclePhasesForTest();
+  video()->MediaRemotingStarted(WebString("TestDevice"));
+  test::RunPendingTasks();
+  UpdateAllLifecyclePhasesForTest();
+  ASSERT_NO_FATAL_FAILURE(
+      video()->NotifyRemoteInterstitial(MediaControlsSizingClass::kSmall));
+}
 #endif  // BUILDFLAG(ARKWEB_MEDIA_CAST)
+
+#if BUILDFLAG(ARKWEB_PIP)
+TEST_P(HTMLVideoElementTest, TestOnPictureInPictureStateChanged_NoPlayer) {
+  video()->SetSrc(AtomicString("http://example.com/foo.mp4"));
+  test::RunPendingTasks();
+  UpdateAllLifecyclePhasesForTest();
+  // Cover the short-circuit branch when web_media_player_ is null.
+  video()->web_media_player_ = nullptr;
+  uint32_t state = 0;
+  int32_t width = 1;
+  int32_t height = 1;
+  ASSERT_NO_FATAL_FAILURE(
+      video()->OnPictureInPictureStateChanged(state, width, height));
+}
+#endif  // BUILDFLAG(ARKWEB_PIP)
