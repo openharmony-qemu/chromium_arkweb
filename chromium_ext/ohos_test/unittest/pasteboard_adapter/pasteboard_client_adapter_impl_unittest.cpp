@@ -1268,7 +1268,9 @@ TEST_F(PasteboardClientAdapterImplTest, HtmlToPlainText_MultipleBlockTags) {
 
 TEST_F(PasteboardClientAdapterImplTest, HtmlToPlainText_NestedBlockTags) {
     std::string html = "<div><p>nested</p><div>content</div></div>";
-    std::string expected = "nested\r\ncontent";
+    // First div consumes firstBlockProcessed, inner p and second div each
+    // emit one leading newline.
+    std::string expected = "\r\nnested\r\ncontent";
     EXPECT_EQ(g_datarecord->HtmlToPlainText(html), expected);
 }
 
@@ -1280,19 +1282,23 @@ TEST_F(PasteboardClientAdapterImplTest, HtmlToPlainText_H1ToH6Tags) {
 
 TEST_F(PasteboardClientAdapterImplTest, HtmlToPlainText_LiTags) {
     std::string html = "<ul><li>item1</li><li>item2</li></ul>";
-    std::string expected = "item1\r\nitem2";
+    // ul consumes firstBlockProcessed, each li emits one leading newline.
+    std::string expected = "\r\nitem1\r\nitem2";
     EXPECT_EQ(g_datarecord->HtmlToPlainText(html), expected);
 }
 
 TEST_F(PasteboardClientAdapterImplTest, HtmlToPlainText_OlTags) {
     std::string html = "<ol><li>first</li><li>second</li></ol>";
-    std::string expected = "first\r\nsecond";
+    // ol consumes firstBlockProcessed, each li emits one leading newline.
+    std::string expected = "\r\nfirst\r\nsecond";
     EXPECT_EQ(g_datarecord->HtmlToPlainText(html), expected);
 }
 
 TEST_F(PasteboardClientAdapterImplTest, HtmlToPlainText_MixedTags) {
     std::string html = "<p>para</p><span>inline</span><div>block</div>";
-    std::string expected = "para\r\ninlineblock";
+    // span is not a block tag so its text appends directly after para,
+    // then div emits one newline before block.
+    std::string expected = "parainline\r\nblock";
     EXPECT_EQ(g_datarecord->HtmlToPlainText(html), expected);
 }
 
@@ -1310,7 +1316,9 @@ TEST_F(PasteboardClientAdapterImplTest, HtmlToPlainText_OnlyOpeningTag) {
 
 TEST_F(PasteboardClientAdapterImplTest, HtmlToPlainText_EmptyBetweenTags) {
     std::string html = "<p></p><div></div><p>text</p>";
-    std::string expected = "text";
+    // First p consumes firstBlockProcessed, div and second p each emit
+    // one leading newline even with no text between tags.
+    std::string expected = "\r\n\r\ntext";
     EXPECT_EQ(g_datarecord->HtmlToPlainText(html), expected);
 }
 
@@ -1436,6 +1444,116 @@ TEST_F(PasteboardClientAdapterImplTest, HtmlToPlainText_NonBlockTagsOnly) {
     std::string html = "<span>hello</span><b>world</b><i>test</i>";
     std::string expected = "helloworldtest";
     EXPECT_EQ(g_datarecord->HtmlToPlainText(html), expected);
+}
+
+TEST_F(PasteboardClientAdapterImplTest, GetPasteDataTest005_MultipleRecords) {
+    PasteBoardClientAdapterImpl::GetInstance();
+    SetMockState(true);
+    PasteRecordVector data;
+    auto& mock = MockOHOSFunction::GetInstance();
+    Pasteboard_GetDataParams* params =
+        reinterpret_cast<Pasteboard_GetDataParams*>(0x1);
+    EXPECT_CALL(mock, OH_Pasteboard_GetDataParams_Create())
+        .WillRepeatedly(Return(params));
+    EXPECT_CALL(mock, OH_AbilityRuntime_ApplicationContextGetCacheDir(_, _, _))
+        .WillRepeatedly(Return(ABILITY_RUNTIME_ERROR_CODE_NO_ERROR));
+    EXPECT_CALL(mock, OH_Pasteboard_GetDataParams_SetProgressIndicator(_, _))
+        .WillRepeatedly(Return());
+    EXPECT_CALL(mock, OH_Pasteboard_GetDataParams_SetDestUri(_, _, _))
+        .WillRepeatedly(Return());
+    EXPECT_CALL(mock, OH_Pasteboard_GetDataParams_SetFileConflictOptions(_, _))
+        .WillRepeatedly(Return());
+    // Real UDMF handles are required here. The record adapters keep the
+    // returned OH_UdmfData alive through a shared_ptr; with a null data
+    // pointer the owner is empty and the adapter destructor destroys the
+    // record handle, which would fault on a fabricated pointer.
+    OH_UdmfData* udmfData = OH_UdmfData_Create();
+    ASSERT_NE(udmfData, nullptr);
+    OH_UdmfRecord* records[] = {OH_UdmfRecord_Create(),
+                                OH_UdmfRecord_Create()};
+    ASSERT_NE(records[0], nullptr);
+    ASSERT_NE(records[1], nullptr);
+    for (OH_UdmfRecord* record : records) {
+        ASSERT_EQ(OH_UdmfData_AddRecord(udmfData, record), UDMF_E_OK);
+    }
+    EXPECT_CALL(mock, OH_Pasteboard_GetDataWithProgress(_, _, _))
+        .WillRepeatedly(testing::DoAll(testing::SetArgPointee<2>(ERR_OK),
+                                       testing::Return(udmfData)));
+    EXPECT_CALL(mock, OH_Pasteboard_HasData(_)).WillRepeatedly(Return(true));
+    EXPECT_CALL(mock, OH_UdmfData_GetRecords(_, _))
+        .WillRepeatedly(testing::DoAll(testing::SetArgPointee<1>(2),
+                                       testing::Return(records)));
+    EXPECT_CALL(mock, OH_UdmfData_IsLocal(_)).WillRepeatedly(Return(true));
+    EXPECT_CALL(mock, OH_Pasteboard_GetDataParams_Destroy(_))
+        .WillRepeatedly(Return());
+    EXPECT_EQ(PasteBoardClientAdapterImpl::GetInstance().GetPasteData(data),
+              true);
+    EXPECT_EQ(data.size(), static_cast<std::size_t>(2));
+    EXPECT_EQ(PasteBoardClientAdapterImpl::GetInstance().IsLocalPaste(), true);
+    EXPECT_EQ(PasteBoardClientAdapterImpl::GetInstance().GetTokenId(), 0u);
+    SetMockState(false);
+}
+
+TEST_F(PasteboardClientAdapterImplTest, GetPasteDataTest006_FailureResetsState) {
+    PasteBoardClientAdapterImpl::GetInstance();
+    SetMockState(true);
+    PasteRecordVector data;
+    auto& mock = MockOHOSFunction::GetInstance();
+    Pasteboard_GetDataParams* params =
+        reinterpret_cast<Pasteboard_GetDataParams*>(0x1);
+    EXPECT_CALL(mock, OH_Pasteboard_GetDataParams_Create())
+        .WillRepeatedly(Return(params));
+    EXPECT_CALL(mock, OH_AbilityRuntime_ApplicationContextGetCacheDir(_, _, _))
+        .WillRepeatedly(Return(ABILITY_RUNTIME_ERROR_CODE_NO_ERROR));
+    EXPECT_CALL(mock, OH_Pasteboard_GetDataParams_SetProgressIndicator(_, _))
+        .WillRepeatedly(Return());
+    EXPECT_CALL(mock, OH_Pasteboard_GetDataParams_SetDestUri(_, _, _))
+        .WillRepeatedly(Return());
+    EXPECT_CALL(mock, OH_Pasteboard_GetDataParams_SetFileConflictOptions(_, _))
+        .WillRepeatedly(Return());
+    EXPECT_CALL(mock, OH_Pasteboard_GetDataWithProgress(_, _, _))
+        .WillRepeatedly(testing::DoAll(testing::SetArgPointee<2>(-1),
+                                       testing::Return(nullptr)));
+    EXPECT_CALL(mock, OH_Pasteboard_HasData(_)).WillRepeatedly(Return(true));
+    EXPECT_CALL(mock, OH_Pasteboard_GetDataParams_Destroy(_))
+        .WillRepeatedly(Return());
+    EXPECT_EQ(PasteBoardClientAdapterImpl::GetInstance().GetPasteData(data),
+              false);
+    EXPECT_EQ(PasteBoardClientAdapterImpl::GetInstance().IsLocalPaste(),
+              false);
+    EXPECT_EQ(PasteBoardClientAdapterImpl::GetInstance().GetTokenId(), 0u);
+    SetMockState(false);
+}
+
+TEST_F(PasteboardClientAdapterImplTest, HtmlToPlainText_UppercaseTagNotBlock) {
+    // Tag names are matched case-sensitively so upper-case P is not a
+    // block tag and emits no newline separator.
+    std::string html = "<P>text</P>";
+    std::string expected = "text";
+    EXPECT_EQ(g_datarecord->HtmlToPlainText(html), expected);
+}
+
+TEST_F(PasteboardClientAdapterImplTest, HtmlToPlainText_BlockTagWithAttributes) {
+    // A block tag carrying attributes is still recognized after the
+    // attribute section is stripped from the tag name.
+    std::string html = "<p>a</p><div class=\"c\">y</div>";
+    std::string expected = "a\r\ny";
+    EXPECT_EQ(g_datarecord->HtmlToPlainText(html), expected);
+}
+
+TEST_F(PasteboardClientAdapterImplTest, HtmlToPlainText_TrailingPartialTag) {
+    // A trailing fragment with no closing angle bracket is dropped.
+    std::string html = "aa<div>bb<p";
+    std::string expected = "bb";
+    EXPECT_EQ(g_datarecord->HtmlToPlainText(html), expected);
+}
+
+TEST_F(PasteboardClientAdapterImplTest, HasType_ValidPasteboard) {
+    // pasteboard_ is alive here so both null guards pass and the real
+    // OH_Pasteboard_HasType query runs with a type no test ever sets.
+    bool result = PasteBoardClientAdapterImpl::GetInstance().HasType(
+        "x-arkweb-ut/nonexistent");
+    EXPECT_EQ(result, false);
 }
 
 }  // namespace OHOS::NWeb

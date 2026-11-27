@@ -696,5 +696,37 @@ TEST_F(MessagePumpForUITest,
   message_pump_for_ui_->OnNonDelayedLooperCallback();
   EXPECT_EQ(call_count, 2);
 }
+
+// Cover Abort/IsAborted public API and should_abort_ side of ShouldQuit
+TEST_F(MessagePumpForUITest, Abort_IsAborted_ShouldQuit) {
+  ASSERT_NE(message_pump_for_ui_, nullptr);
+
+  EXPECT_FALSE(message_pump_for_ui_->IsAborted());
+  EXPECT_FALSE(message_pump_for_ui_->ShouldQuit());
+  message_pump_for_ui_->Abort();
+  EXPECT_TRUE(message_pump_for_ui_->IsAborted());
+  EXPECT_TRUE(message_pump_for_ui_->ShouldQuit());
+}
+
+// Cover OnDelayedLooperCallback full path when not quitting: read on the
+// delayed fd yields EAGAIN on an empty timer, then DoWork goes idle.
+// Uses only public API (Attach) since this test is not in the header
+// friend allowlist.
+TEST_F(MessagePumpForUITest, OnDelayedLooperCallback_IdleWork_End) {
+  ASSERT_NE(message_pump_for_ui_, nullptr);
+
+  RunLoop().RunUntilIdle();
+  auto delegate = std::make_unique<MockMessagePumpDelegate>();
+  message_pump_for_ui_->Attach(delegate.get());
+  EXPECT_CALL(*delegate, DoWork).Times(1).WillOnce(Invoke([] {
+    return MessagePump::Delegate::NextWorkInfo{TimeTicks::Max()};
+  }));
+  EXPECT_CALL(*delegate, DoIdleWork).Times(1).WillOnce(Invoke([] {
+    return false;
+  }));
+  message_pump_for_ui_->OnDelayedLooperCallback();
+  EXPECT_FALSE(message_pump_for_ui_->ShouldQuit());
+  message_pump_for_ui_->Quit();
+}
 #endif  // ARKWEB_UNITTESTS
 }  // namespace base

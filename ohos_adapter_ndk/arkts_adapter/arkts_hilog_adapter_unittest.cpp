@@ -596,5 +596,56 @@ TEST_F(ArktsHilogAdapterTest, LogInternal_OnlyPublicMarker) {
     EXPECT_EQ(result, 0);
 }
 
+TEST_F(ArktsHilogAdapterTest, LogInternal_LongPlainTextFormatTruncated) {
+    std::string capturedOutput;
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_ark_runtime(_))
+        .WillRepeatedly(DoAll(SetArgPointee<0>(CreateMockEnv()), Return(napi_ok)));
+    EXPECT_CALL(*g_MockNapiFunctions, napi_open_handle_scope(_, _))
+        .WillRepeatedly(Invoke([&](napi_env env, napi_handle_scope* result) {
+            *result = reinterpret_cast<napi_handle_scope>(0x123456);
+            return napi_ok;
+        }));
+    EXPECT_CALL(*g_MockNapiFunctions, napi_load_module_with_info(_, _, _, _))
+        .WillRepeatedly(Invoke([&](napi_env env, const char* path,
+                                   const char* module_info, napi_value* result) {
+            *result = reinterpret_cast<napi_value>(0x123456);
+            return napi_ok;
+        }));
+    EXPECT_CALL(*g_MockNapiFunctions, napi_get_named_property(_, _, _, _))
+        .WillRepeatedly(Invoke([&](napi_env env, napi_value object,
+                                   const char* name, napi_value* result) {
+            *result = reinterpret_cast<napi_value>(0x789abc);
+            return napi_ok;
+        }));
+    // The second create_string_utf8 call receives the formatted output.
+    // A format longer than MAX_LENGTH is truncated by Format() and the
+    // trailing characters are then dropped by vsnprintf_s, which returns
+    // -1, so GetFormatString yields an empty string.
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_string_utf8(_, _, _, _))
+        .WillRepeatedly(Invoke([&](napi_env env, const char* str,
+                              size_t length, napi_value* result) {
+            if (str) {
+                capturedOutput.assign(str, length);
+            }
+            *result = reinterpret_cast<napi_value>(0x222222);
+            return napi_ok;
+        }));
+    EXPECT_CALL(*g_MockNapiFunctions, napi_create_int32(_, _, _))
+        .WillRepeatedly(Invoke([&](napi_env env, int32_t value, napi_value* result) {
+            *result = reinterpret_cast<napi_value>(0x333333);
+            return napi_ok;
+        }));
+    EXPECT_CALL(*g_MockNapiFunctions, napi_call_function(_, _, _, _, _, _))
+        .WillRepeatedly(Return(napi_ok));
+
+    std::string longPlain(2048, 'B');
+    int result = ArktsHilogAdapter::LogInternal(LogLevel::INFO, "%s", "x");
+    EXPECT_EQ(result, 0);
+    result = ArktsHilogAdapter::LogInternal(
+        LogLevel::INFO, longPlain.c_str());
+    EXPECT_EQ(result, 0);
+    EXPECT_TRUE(capturedOutput.empty());
+}
+
 } // namespace NWeb
 } // namespace OHOS

@@ -335,4 +335,129 @@ TEST_F(ArkOhosAdapterHelperWrapperTest,
   EXPECT_EQ(testWrapper->CreatePlayerAdapter(), nullptr);
 }
 
+// Fake helper keeps ctocpp_ non-null while the bridge method result is
+// null, which is required for CreatePlayerAdapter/CreateBackgroundTask
+// Adapter because they dereference ctocpp_ before the null check.
+TEST_F(ArkOhosAdapterHelperWrapperTest,
+       BackgroundTaskAdapterReturnsNullForNullBridgeResult) {
+  EXPECT_EQ(testWrapper->CreateBackgroundTaskAdapter(), nullptr);
+}
+
+TEST_F(ArkOhosAdapterHelperWrapperTest, SimpleFactoryMethodsReturnImpls) {
+    ASSERT_NE(wrapper, nullptr);
+    EXPECT_NE(wrapper->CreateBatteryClientAdapter(), nullptr);
+    EXPECT_NE(wrapper->CreateNetConnectAdapter(), nullptr);
+    EXPECT_NE(wrapper->CreateAudioCapturerAdapter(), nullptr);
+    EXPECT_NE(wrapper->CreateScreenCaptureAdapter(), nullptr);
+    EXPECT_NE(wrapper->CreateDateTimeFormatAdapter(), nullptr);
+    EXPECT_NE(wrapper->CreateMediaCodecDecoderAdapter(), nullptr);
+    EXPECT_NE(wrapper->CreateNativeImageAdapter(), nullptr);
+    EXPECT_NE(wrapper->CreateMediaCodecEncoderAdapter(), nullptr);
+    EXPECT_NE(wrapper->CreateMediaAVSessionAdapter(), nullptr);
+    EXPECT_NE(wrapper->CreateOhosImageDecoderAdapter(), nullptr);
+    EXPECT_NE(wrapper->CreateSensorAdapter(), nullptr);
+    EXPECT_NE(wrapper->CreateConsumerSurfaceAdapter(), nullptr);
+    EXPECT_NE(wrapper->GetRootCertDataAdapter(), nullptr);
+    EXPECT_NE(wrapper->GetNetConfigAdapter(), nullptr);
+    EXPECT_NE(wrapper->CreateAudioCodecDecoderAdapter(), nullptr);
+    EXPECT_NE(wrapper->CreateDrmAdapter(), nullptr);
+    EXPECT_NE(testWrapper->CreateBatteryClientAdapter(), nullptr);
+    EXPECT_NE(testWrapper->CreateNetConnectAdapter(), nullptr);
+    EXPECT_NE(testWrapper->CreateAudioCapturerAdapter(), nullptr);
+    EXPECT_NE(testWrapper->CreateScreenCaptureAdapter(), nullptr);
+    EXPECT_NE(testWrapper->CreateDateTimeFormatAdapter(), nullptr);
+    EXPECT_NE(testWrapper->CreateMediaCodecDecoderAdapter(), nullptr);
+    EXPECT_NE(testWrapper->CreateNativeImageAdapter(), nullptr);
+    EXPECT_NE(testWrapper->CreateMediaCodecEncoderAdapter(), nullptr);
+    EXPECT_NE(testWrapper->CreateMediaAVSessionAdapter(), nullptr);
+    EXPECT_NE(testWrapper->CreateOhosImageDecoderAdapter(), nullptr);
+    EXPECT_NE(testWrapper->CreateSensorAdapter(), nullptr);
+    EXPECT_NE(testWrapper->CreateConsumerSurfaceAdapter(), nullptr);
+    EXPECT_NE(testWrapper->GetRootCertDataAdapter(), nullptr);
+    EXPECT_NE(testWrapper->GetNetConfigAdapter(), nullptr);
+    EXPECT_NE(testWrapper->CreateAudioCodecDecoderAdapter(), nullptr);
+    EXPECT_NE(testWrapper->CreateDrmAdapter(), nullptr);
+}
+
+TEST_F(ArkOhosAdapterHelperWrapperTest, UnsupportedFactoryMethodsReturnNull) {
+    EXPECT_EQ(wrapper->CreatePowerMgrClientAdapter(), nullptr);
+    EXPECT_EQ(wrapper->CreateAudioRendererAdapter(), nullptr);
+    EXPECT_EQ(testWrapper->CreatePowerMgrClientAdapter(), nullptr);
+    EXPECT_EQ(testWrapper->CreateAudioRendererAdapter(), nullptr);
+}
+
+TEST_F(ArkOhosAdapterHelperWrapperTest, SingletonAdaptersReturnInstances) {
+    EXPECT_NE(&wrapper->GetKeystoreAdapterInstance(), nullptr);
+    EXPECT_NE(&wrapper->GetDatashareInstance(), nullptr);
+    EXPECT_NE(&wrapper->GetAccessTokenAdapterInstance(), nullptr);
+    EXPECT_NE(&wrapper->GetHiTraceAdapterInstance(), nullptr);
+    EXPECT_NE(&wrapper->GetMediaCodecListAdapter(), nullptr);
+    EXPECT_NE(&wrapper->GetOhosNativeBufferAdapter(), nullptr);
+    EXPECT_NE(&wrapper->GetOhosDrawingTextFontAdapter(), nullptr);
+    EXPECT_NE(&wrapper->GetOhosDrawingTextTypographyAdapter(), nullptr);
+    EXPECT_NE(&wrapper->GetHiAppeventAdapterInstance(), nullptr);
+    EXPECT_NE(&wrapper->GetPasteBoard(), nullptr);
+    EXPECT_NE(&wrapper->GetColorPickerAdapter(), nullptr);
+    EXPECT_NE(&testWrapper->GetKeystoreAdapterInstance(), nullptr);
+    EXPECT_NE(&testWrapper->GetDatashareInstance(), nullptr);
+    EXPECT_NE(&testWrapper->GetAccessTokenAdapterInstance(), nullptr);
+    EXPECT_NE(&testWrapper->GetHiTraceAdapterInstance(), nullptr);
+    EXPECT_NE(&testWrapper->GetMediaCodecListAdapter(), nullptr);
+    EXPECT_NE(&testWrapper->GetOhosNativeBufferAdapter(), nullptr);
+    EXPECT_NE(&testWrapper->GetOhosDrawingTextFontAdapter(), nullptr);
+    EXPECT_NE(&testWrapper->GetOhosDrawingTextTypographyAdapter(), nullptr);
+    EXPECT_NE(&testWrapper->GetHiAppeventAdapterInstance(), nullptr);
+    EXPECT_NE(&testWrapper->GetPasteBoard(), nullptr);
+    EXPECT_NE(&testWrapper->GetColorPickerAdapter(), nullptr);
+}
+
+// Reference-returning methods consult ctocpp_ each call, so drive them
+// with both a live bridge and a null bridge to cover both branches.
+TEST_F(ArkOhosAdapterHelperWrapperTest, RefAdaptersWithNullAndRealBridge) {
+    ArkOhosAdapterHelperWrapper nullWrapper(nullptr);
+    EXPECT_NE(&wrapper->GetAudioSystemManager(), nullptr);
+    EXPECT_NE(&wrapper->GetWebPermissionDataBaseInstance(), nullptr);
+    EXPECT_NE(&wrapper->GetSystemPropertiesInstance(), nullptr);
+    EXPECT_NE(&wrapper->GetVSyncAdapter(), nullptr);
+    EXPECT_NE(&wrapper->GetEnterpriseDeviceManagementInstance(), nullptr);
+    EXPECT_NE(&wrapper->GetHiSysEventAdapterInstance(), nullptr);
+    EXPECT_NE(&wrapper->GetNetProxyInstance(), nullptr);
+    EXPECT_NE(&wrapper->GetCameraManagerAdapter(), nullptr);
+    EXPECT_NE(&wrapper->GetHiViewDfxAdapterInstance(), nullptr);
+    EXPECT_NE(&nullWrapper.GetOhosWebDataBaseAdapterInstance(), nullptr);
+    EXPECT_NE(&nullWrapper.GetAudioSystemManager(), nullptr);
+    EXPECT_NE(&nullWrapper.GetWebPermissionDataBaseInstance(), nullptr);
+    EXPECT_NE(&nullWrapper.GetSystemPropertiesInstance(), nullptr);
+    EXPECT_NE(&nullWrapper.GetVSyncAdapter(), nullptr);
+    EXPECT_NE(&nullWrapper.GetEnterpriseDeviceManagementInstance(), nullptr);
+    EXPECT_NE(&nullWrapper.GetHiSysEventAdapterInstance(), nullptr);
+    EXPECT_NE(&nullWrapper.GetNetProxyInstance(), nullptr);
+    EXPECT_NE(&nullWrapper.GetCameraManagerAdapter(), nullptr);
+    EXPECT_NE(&nullWrapper.GetHiViewDfxAdapterInstance(), nullptr);
+    EXPECT_NE(&nullWrapper.GetPrintManagerInstance(), nullptr);
+    EXPECT_NE(&nullWrapper.GetWindowAdapterInstance(), nullptr);
+    EXPECT_NE(&nullWrapper.GetSurfaceControlAdapter(), nullptr);
+    EXPECT_NE(&nullWrapper.GetSurfaceTransactionAdapter(), nullptr);
+    EXPECT_EQ(nullWrapper.CreateVpeVideoAdapter(), nullptr);
+}
+
+TEST_F(ArkOhosAdapterHelperWrapperTest,
+       SetArkWebCoreHapPathOverrideForwardsToBridge) {
+    ASSERT_NE(wrapper, nullptr);
+    wrapper->SetArkWebCoreHapPathOverride("/data/local/tmp");
+}
+
+#if BUILDFLAG(ARKWEB_TEST)
+// SetInstance is only compiled under ARKWEB_TEST. The real singleton is
+// reused as the override target so no extra fake of the NWeb interface
+// hierarchy is needed.
+TEST(ArkOhosAdapterHelperDecoupleTest, SetInstanceOverridesGetInstance) {
+    OhosAdapterHelper& original = OhosAdapterHelper::GetInstance();
+    OhosAdapterHelper::SetInstance(&original);
+    EXPECT_EQ(&OhosAdapterHelper::GetInstance(), &original);
+    OhosAdapterHelper::SetInstance(nullptr);
+    EXPECT_EQ(&OhosAdapterHelper::GetInstance(), &original);
+}
+#endif
+
 }   // namespace OHOS::Nweb
