@@ -1255,4 +1255,51 @@ TEST_F(OhosAudioDecoderTest, DestructorWithInitializedMembers)
   decoder_.reset();
   ASSERT_FALSE(decoder_);
 }
+
+// Covers the `decoder_buffer == nullptr` early-return branch in
+// ProvideInputData: a queued null scoped_refptr<DecoderBuffer> must yield
+// invalid input data without crashing.
+TEST_F(OhosAudioDecoderTest, ProvideInputDataWithNullDecoderBuffer)
+{
+  base::test::TestFuture<DecoderStatus> future;
+  AudioDecoder::DecodeCB decode_cb = future.GetCallback();
+  decoder_->input_queue_.clear();
+  decoder_->input_queue_.push_back(
+      std::make_pair(scoped_refptr<DecoderBuffer>(), std::move(decode_cb)));
+
+  OHOSAudioDecoderLoop::InputData data = decoder_->ProvideInputData();
+  ASSERT_FALSE(data.is_valid);
+  ASSERT_FALSE(data.is_eos);
+  ASSERT_FALSE(data.cenc_info);
+}
+
+// Covers the non-empty output_buffer_queue_ pop_front path in OnDecodedEos:
+// all existing OnDecodedEos cases run with an empty output queue, so the
+// pop branch is never reached. The EOS callback must still resolve to kOk.
+TEST_F(OhosAudioDecoderTest, OnDecodedEosPopsOutputQueue)
+{
+  size_t size = 1024;
+  uint32_t index = 0;
+  uint8_t data[1024] = {0};
+  int64_t pts = 0;
+  BufferFlag flag = BufferFlag::CODEC_BUFFER_FLAG_NONE;
+
+  decoder_->input_queue_.clear();
+  decoder_->output_buffer_queue_.clear();
+  ASSERT_TRUE(decoder_->output_buffer_queue_.empty());
+
+  decoder_->AddOutputBuffer(index, data, size, pts, flag);
+  ASSERT_FALSE(decoder_->output_buffer_queue_.empty());
+
+  base::test::TestFuture<DecoderStatus> future;
+  AudioDecoder::DecodeCB decode_cb = future.GetCallback();
+  scoped_refptr<DecoderBuffer> buffer = DecoderBuffer::CreateEOSBuffer();
+  decoder_->input_queue_.push_back(std::make_pair(std::move(buffer), std::move(decode_cb)));
+
+  OutputBufferData out;
+  ASSERT_TRUE(decoder_->OnDecodedEos(out));
+  EXPECT_EQ(future.Get(), media::DecoderStatus::Codes::kOk);
+  EXPECT_TRUE(decoder_->output_buffer_queue_.empty());
+}
+
 }
