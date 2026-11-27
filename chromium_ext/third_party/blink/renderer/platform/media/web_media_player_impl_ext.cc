@@ -283,18 +283,27 @@ void WebMediaPlayerImplExt::OnLayerBoundsChange(const gfx::Rect& bounds) {
 }
 
 void WebMediaPlayerImplExt::SetVideoSurface(int32_t widget_id) {
-  LOG(INFO) << "SetVideoSurface(" << widget_id
-            << "), has_page_hidden_when_paused:"
+  LOG(INFO) << "renderer SetVideoSurface(" << widget_id
+            << "), prev_surface[" << video_surface_id_ << "] pip_enabled["
+            << pip_enabled_ << "], has_page_hidden_when_paused:"
             << has_page_hidden_when_paused_;
 #if BUILDFLAG(ARKWEB_PIP)
-  if (video_surface_id_ > 0 && widget_id > 0) {
+  // Arm the recover-skip only on a real surface change. An idempotent
+  // re-set of the same surface id (e.g. the PIP controller rebinds the
+  // decoder player twice with the same surface widget) must not arm the
+  // flag: the exit path would then skip the surface recovery entirely and
+  // leave the decoder writing to the closed PIP window (frozen picture).
+  if (video_surface_id_ > 0 && widget_id > 0 &&
+      widget_id != video_surface_id_) {
     skip_surface_recover_ = true;
+    LOG(INFO) << "renderer skip_surface_recover armed (prev["
+              << video_surface_id_ << "] new[" << widget_id << "])";
   }
 #endif // ARKWEB_PIP
 
   video_surface_id_ = widget_id;
   if (surface_created_cb_) {
-    surface_created_cb_.Run(widget_id);
+    surface_created_cb_.Run(widget_id, base::OnceClosure());
     if (widget_id > 0)
       SetRenderVideoView(true);
   }
@@ -347,8 +356,16 @@ void WebMediaPlayerImplExt::OnSurfaceRequested(
   surface_created_cb_ = std::move(surface_created_cb);
   support_video_surface_ = support_video_surface;
 
-  if (video_surface_id_ > 0) {
-    surface_created_cb_.Run(video_surface_id_);
+  // Only surface-capable (hardware) decoders may re-associate the remembered
+  // surface id with a new pipeline. Software decoders composite through the
+  // frame sink; handing them the PIP surface id makes the new software
+  // pipeline (or its codec) grab the PIP window a second producer already
+  // owns (the overlay compositor after a 0->1 migration) and can break the
+  // window's buffer queue.
+  if (video_surface_id_ > 0 && support_video_surface_) {
+    LOG(INFO) << "[ArkWeb PIP] re-associate surface "
+              << video_surface_id_;
+    surface_created_cb_.Run(video_surface_id_, base::OnceClosure());
   }
   client_->OnSupportVideoSurfaceChanged(support_video_surface_, decoder_name);
 }
@@ -469,23 +486,47 @@ bool WebMediaPlayerImplExt::IsFrameHidden() {
 
 #if BUILDFLAG(ARKWEB_PIP)
 void WebMediaPlayerImpl::PipEnable(bool enable) {
-  LOG(INFO) << "Pip WebMediaPlayerImpl::PipEnable" << enable << "]";
+  PipEnable(enable, base::OnceClosure());
+}
+
+void WebMediaPlayerImpl::PipEnable(bool enable, base::OnceClosure done_cb) {
+  LOG(INFO) << "[ArkWeb PIP] renderer PipEnable[" << enable << "] surface["
+            << video_surface_id_ << "] skip_recover[" << skip_surface_recover_
+            << "]";
+  // The completion closure is the responder of MediaPlayer::PipEnable, which
+  // must run on the receiver-owning sequence (renderer main thread). The
+  // surface release is reported from the media pipeline, so bounce it back first.
+  if (done_cb) {
+    done_cb = base::BindPostTask(main_task_runner_, std::move(done_cb));
+  }
   pip_enabled_ = enable;
   if (pipeline_controller_) {
     pipeline_controller_->PipEnable(enable);
   } else {
-    LOG(ERROR) << "Pip pipeline_controller_ is null.";
+    LOG(ERROR)
+        << "[ArkWeb PIP] renderer PipEnable pipeline_controller_ is null.";
   }
   if (!enable) {
     if (skip_surface_recover_) {
-      LOG(INFO) << "Intercept Pip surface recover.";
+      LOG(INFO) << "[ArkWeb PIP] renderer Intercept Pip surface recover.";
       skip_surface_recover_ = false;
+      if (done_cb) {
+        std::move(done_cb).Run();
+      }
       return;
     }
+    LOG(INFO) << "[ArkWeb PIP] renderer surface recover: destroy surface "
+              << video_surface_id_;
     video_surface_id_ = -1;
     if (surface_created_cb_) {
-      surface_created_cb_.Run(video_surface_id_);
+      // The completion closure runs once the decoder has really left the pip
+      // window, so a producer bound from it cannot race the codec teardown.
+      surface_created_cb_.Run(video_surface_id_, std::move(done_cb));
+      return;
     }
+  }
+  if (done_cb) {
+    std::move(done_cb).Run();
   }
 }
 #endif

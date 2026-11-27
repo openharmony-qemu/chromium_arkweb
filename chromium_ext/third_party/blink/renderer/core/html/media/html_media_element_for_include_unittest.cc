@@ -717,13 +717,13 @@ TEST_P(HTMLMediaElementTest, IncludeTestSetVideoSurface) {
 
 #if BUILDFLAG(ARKWEB_PIP)
 TEST_P(HTMLMediaElementTest, IncludeTestPipEnable) {
-  ASSERT_NO_FATAL_FAILURE(Media()->PipEnable(false));
+  ASSERT_NO_FATAL_FAILURE(Media()->PipEnable(false, base::DoNothing()));
   WaitForPlayer();
   auto* mock_wmpi =
       reinterpret_cast<MockWebMediaPlayer*>(Media()->GetWebMediaPlayer());
   ASSERT_NE(mock_wmpi, nullptr);
   EXPECT_CALL(*mock_wmpi, PipEnable(1)).Times(1);
-  ASSERT_NO_FATAL_FAILURE(Media()->PipEnable(true));
+  ASSERT_NO_FATAL_FAILURE(Media()->PipEnable(true, base::DoNothing()));
 }
 #endif  // ARKWEB_PIP
 

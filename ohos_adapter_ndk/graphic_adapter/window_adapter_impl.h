@@ -16,6 +16,7 @@
 #ifndef WINDOW_ADAPTER_IMPL_H
 #define WINDOW_ADAPTER_IMPL_H
 
+#include "arkweb/build/features/features.h"
 #include "third_party/ohos_ndk/includes/ohos_adapter/graphic_adapter.h"
 #include "ohos_sdk/openharmony/native/sysroot/usr/include/native_window/external_window.h"
 #include <fcntl.h>
@@ -33,6 +34,12 @@ public:
     void DestroyNativeWindow(NWebNativeWindow window) override;
 
     int32_t NativeWindowSetBufferGeometry(NWebNativeWindow window, int32_t width, int32_t height) override;
+
+#if BUILDFLAG(ARKWEB_PIP)
+    // Reads the PIP window's current buffer geometry without modifying it.
+    // |height| and |width| follow the GET_BUFFER_GEOMETRY argument order.
+    int32_t NativeWindowGetBufferGeometryProbe(NWebNativeWindow window, int32_t* height, int32_t* width);
+#endif  // BUILDFLAG(ARKWEB_PIP)
 
     void NativeWindowSurfaceCleanCache(NWebNativeWindow window) override;
 

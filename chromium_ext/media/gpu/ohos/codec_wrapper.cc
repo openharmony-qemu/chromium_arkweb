@@ -403,6 +403,8 @@ bool CodecWrapperImpl::SetSurface(
 
 #if BUILDFLAG(ARKWEB_VIDEO_ASSISTANT)
 void CodecWrapperImpl::SetVideoSurface(int32_t widget_id, bool is_surface_pending) {
+  LOG(INFO) << "codec wrapper SetVideoSurface widget=" << widget_id
+            << " pending=" << is_surface_pending;
   if (!is_surface_pending) {
     if (codec_) {
         codec_->SetVideoSurface(widget_id);
@@ -423,6 +425,8 @@ void CodecWrapperImpl::SetPreciseSeekTarget(int64_t target_timestamp) {
 
 void CodecWrapperImpl::PendingSetVideoSurface() {
   if (codec_) {
+    LOG(INFO) << "codec wrapper deferred SetVideoSurface widget="
+              << pending_surface_id_;
     TRACE_EVENT0("media", "CodecWrapperImpl::PendingSetVideoSurface");
     codec_->SetVideoSurface(pending_surface_id_);
     render_video_view_ = pending_surface_id_ > 0;

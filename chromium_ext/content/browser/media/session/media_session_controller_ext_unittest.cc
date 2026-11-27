@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include <utility>
 #include "content/browser/media/session/media_session_controller_ext.h"
 
 #include "content/browser/web_contents/web_contents_impl.h"
@@ -146,7 +147,11 @@ class TestMediaPlayer : public media::mojom::MediaPlayer {
 
   void SetVideoSurface(int32_t widget_id) override {}
 
-  void PipEnable(bool enable) override {}
+  void PipEnable(bool enable, PipEnableCallback callback) override {
+    if (callback) {
+      std::move(callback).Run();
+    }
+  }
 
   void PipDown(bool enable) override {}
 

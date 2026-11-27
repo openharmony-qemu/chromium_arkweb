@@ -19,9 +19,18 @@
 #include <native_window/external_window.h>
 #include <native_buffer/native_buffer.h>
 #include "arkweb/ohos_nweb/src/nweb_hilog.h"
+#include "arkweb/build/features/features.h"
+#include "base/containers/span.h"
+#include "base/hash/hash.h"
 
 
 namespace OHOS::NWeb {
+
+#if BUILDFLAG(ARKWEB_PIP)
+uint32_t PipWindowTag(const void* window) {
+  return static_cast<uint32_t>(base::FastHash(base::byte_span_from_ref(window)));
+}
+#endif  // BUILDFLAG(ARKWEB_PIP)
 
 WindowAdapterNdkImpl& WindowAdapterNdkImpl::GetInstance()
 {
@@ -52,10 +61,39 @@ void WindowAdapterNdkImpl::DestroyNativeWindow(NWebNativeWindow window)
 
 int32_t WindowAdapterNdkImpl::NativeWindowSetBufferGeometry(NWebNativeWindow window, int32_t width, int32_t height)
 {
+#if BUILDFLAG(ARKWEB_PIP)
+    // The PIP window belongs to the application, so the geometry it holds is
+    // the only trace of a relayout that replaced the size we set. Read it back
+    // before overwriting it.
+    int32_t prev_width = 0;
+    int32_t prev_height = 0;
+    OH_NativeWindow_NativeWindowHandleOpt(reinterpret_cast<OHNativeWindow*>(window),
+        GET_BUFFER_GEOMETRY, &prev_width, &prev_height);
+    int32_t set_ret = OH_NativeWindow_NativeWindowHandleOpt(reinterpret_cast<OHNativeWindow*>(window),
+        SET_BUFFER_GEOMETRY, width, height);
+    WVLOG_I("[NativeWindowSize] queue prev=%{public}dx%{public}d -> %{public}dx%{public}d "
+            "window=0x%{public}x ret=%{public}d",
+            prev_width, prev_height, width, height, PipWindowTag(window),
+            set_ret);
+    return set_ret;
+#else
     WVLOG_D("NativeWindowSetBufferGeometry %{public}d * %{public}d", width, height);
     return OH_NativeWindow_NativeWindowHandleOpt(reinterpret_cast<OHNativeWindow*>(window),
         SET_BUFFER_GEOMETRY, width, height);
+#endif  // BUILDFLAG(ARKWEB_PIP)
 }
+
+#if BUILDFLAG(ARKWEB_PIP)
+int32_t WindowAdapterNdkImpl::NativeWindowGetBufferGeometryProbe(NWebNativeWindow window,
+                                                                  int32_t* height, int32_t* width)
+{
+    if (window == nullptr || height == nullptr || width == nullptr) {
+        return -1;
+    }
+    return OH_NativeWindow_NativeWindowHandleOpt(reinterpret_cast<OHNativeWindow*>(window),
+        GET_BUFFER_GEOMETRY, height, width);
+}
+#endif  // BUILDFLAG(ARKWEB_PIP)
 
 void WindowAdapterNdkImpl::NativeWindowSurfaceCleanCache(NWebNativeWindow window) {}
 

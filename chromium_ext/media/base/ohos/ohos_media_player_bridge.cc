@@ -758,6 +758,18 @@ void OHOSMediaPlayerBridge::SetVideoSurfaceOld() {
       LOG(INFO) << "web setVideoSurface  player is nullptr";
       return;
     }
+#if BUILDFLAG(ARKWEB_PIP)
+    if (!native_window_origin_) {
+      // A player created while its element was in PIP never had an in-page
+      // surface at prepare time, so there is no origin window to restore.
+      // Rebinding to a null surface would freeze the picture (audio continues);
+      // leave the decoder untouched and let a fresh in-page surface drive the rebind.
+      LOG(WARNING) << "[ArkWeb PIP] bridge Restore surface skipped: no origin surface (player "
+                      "created during pip)";
+      return;
+    }
+    LOG(INFO) << "[ArkWeb PIP] SetVideoSurfaceOld, bridge Restore surface origin";
+#endif  // BUILDFLAG(ARKWEB_PIP)
     int32_t ret = player_->SetVideoSurfaceNew(native_window_origin_.get());
     if (ret != 0) {
       LOG(ERROR) << "web SetVideoSurface error" << ret;
@@ -769,7 +781,7 @@ void OHOSMediaPlayerBridge::SetVideoSurfaceOld() {
 #if BUILDFLAG(ARKWEB_PIP)
 void OHOSMediaPlayerBridge::PipEnable(bool enable) {
   if (!enable) {
-    LOG(INFO) << "Restore surface";
+    LOG(INFO) << "[ArkWeb PIP] bridge Restore surface";
     SetVideoSurfaceOld();
   }
 }

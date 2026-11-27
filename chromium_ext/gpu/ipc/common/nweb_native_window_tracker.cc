@@ -5,6 +5,9 @@
 #include "nweb_native_window_tracker.h"
 
 #include "base/check.h"
+#include "arkweb/build/features/features.h"
+#include "base/containers/span.h"
+#include "base/hash/hash.h"
 #include "base/logging.h"
 #if BUILDFLAG(IS_OHOS)
 #include "content/renderer/render_remote_proxy_ohos.h"
@@ -13,6 +16,16 @@
 #include "arkweb/ohos_adapter_ndk/ohos_adapter_helper_ext.h"
 
 NWebNativeWindowTracker* g_instance = nullptr;
+
+namespace {
+
+#if BUILDFLAG(ARKWEB_PIP)
+uint32_t PipWindowTag(const void* window) {
+  return static_cast<uint32_t>(base::FastHash(base::byte_span_from_ref(window)));
+}
+#endif  // BUILDFLAG(ARKWEB_PIP)
+
+}  // namespace
 
 //LCOV_EXCL_START
 NWebNativeWindowTracker::NWebNativeWindowTracker()
@@ -32,6 +45,21 @@ int32_t NWebNativeWindowTracker::AddNativeWindow(void* native_window) {
   LOG(DEBUG) << "Add native window id = " << native_window_id;
   return native_window_id;
 }
+
+#if BUILDFLAG(ARKWEB_PIP)
+int32_t NWebNativeWindowTracker::AddNativeWindowWithRef(void* native_window) {
+  base::AutoLock lock(window_map_lock_);
+  OHOS::NWeb::OhosAdapterHelper::GetInstance()
+      .GetWindowAdapterInstance()
+      .AddNativeWindowRef(native_window);
+  int32_t native_window_id = next_native_window_id_++;
+  native_window_map_.emplace(native_window_id, native_window);
+  LOG(INFO) << "[ArkWeb PIP] tracker add+ref id=" << native_window_id
+            << " window=hash" << std::hex << PipWindowTag(native_window)
+            << std::dec;
+  return native_window_id;
+}
+#endif  // BUILDFLAG(ARKWEB_PIP)
 
 void* NWebNativeWindowTracker::GetNativeWindow(int32_t native_window_id, bool is_ref) {
   base::AutoLock lock(window_map_lock_);
@@ -93,6 +121,26 @@ void NWebNativeWindowTracker::DestroyNativeWindow(int32_t native_window_id) {
     }
   }
 }
+
+#if BUILDFLAG(ARKWEB_PIP)
+void NWebNativeWindowTracker::RemoveNativeWindowMappingAndUnref(
+    int32_t native_window_id) {
+  base::AutoLock lock(window_map_lock_);
+  auto it = native_window_map_.find(native_window_id);
+  if (it == native_window_map_.end()) {
+    return;
+  }
+
+  void* native_window = it->second;
+  native_window_map_.erase(it);
+  OHOS::NWeb::OhosAdapterHelper::GetInstance()
+      .GetWindowAdapterInstance()
+      .NativeWindowUnRef(native_window);
+  LOG(INFO) << "[ArkWeb PIP] tracker remove+unref id=" << native_window_id
+            << " window=hash" << std::hex << PipWindowTag(native_window)
+            << std::dec;
+}
+#endif  // BUILDFLAG(ARKWEB_PIP)
 
 bool NWebNativeWindowTracker::CheckNativeWindow(void* native_window)
 {
