@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include "base/run_loop.h"
 #include "services/viz/privileged/mojom/gl/gpu_service.mojom.h"
 #include "components/viz/test/gpu_host_impl_test_api.h"
 #include "testing/gmock/include/gmock/gmock.h"
@@ -219,6 +220,34 @@ TEST_F(GpuHostImplTest, SetTransformHint) {
 TEST_F(GpuHostImplTest, DestroyNativeWindow) {
   TestDestroyNativeWindow();
 }
+
+// Covers async GetSurfaceId overload (with callback + WrapCallbackWithDefaultInvokeIfNotRun).
+TEST_F(GpuHostImplTest, GetSurfaceIdAsync) {
+  auto env = std::make_unique<TestEnvironment>();
+  base::RunLoop run_loop;
+  std::string received;
+  env->gpu_host->GetSurfaceId(456, base::BindOnce(
+      [](base::RunLoop* loop, std::string* out, const std::string& id) {
+        *out = id;
+        loop->Quit();
+      }, &run_loop, &received));
+  run_loop.Run();
+  EXPECT_EQ(received, "");
+}
+
+// Covers Discard when gpu_service_remote_ is null (early return branch).
+TEST_F(GpuHostImplTest, Discard_NullRemote) {
+  DelegateMock delegate;
+  mojo::PendingRemote<viz::mojom::VizMain> viz_main_pending_remote;
+  auto viz_main_receiver = viz_main_pending_remote.InitWithNewPipeAndPassReceiver();
+  VizMainMock viz_main_mock;
+  mojo::Receiver<viz::mojom::VizMain> viz_main_receiver_impl(
+      &viz_main_mock, std::move(viz_main_receiver));
+  GpuHostImpl::InitParams params;
+  GpuHostImpl gpu_host(&delegate, std::move(viz_main_pending_remote), std::move(params));
+  // gpu_service_remote_ is not set, so Discard should early-return.
+  ASSERT_NO_FATAL_FAILURE(gpu_host.Discard(789));
+}
 #endif
 
 TEST_F(GpuHostImplTest, Discard) {
@@ -388,6 +417,12 @@ TEST_F(GpuHostImplTest, DumpBlanklessSnapshot) {
   TestDumpBlanklessSnapshot01();
   TestDumpBlanklessSnapshot02();
 }
+
+// Covers ClearBlanklessSnapshotInfo (calls BlanklessDataController::ClearSnapshot).
+TEST_F(GpuHostImplTest, ClearBlanklessSnapshotInfo) {
+  auto env = std::make_unique<TestEnvironment>();
+  ASSERT_NO_FATAL_FAILURE(env->gpu_host->ClearBlanklessSnapshotInfo(999));
+}
 #endif
 
 #if BUILDFLAG(ARKWEB_SAFEBROWSING)
@@ -421,6 +456,50 @@ TEST_F(GpuHostImplTest, DumpBlanklessSnapshot) {
 
 TEST_F(GpuHostImplTest, SendAntiFraudSnapshotInfo) {
   TestSendAntiFraudSnapshotInfo();
+}
+
+// Covers DumpAntiFraudSnapshot with invalid metadata (early return branch).
+TEST_F(GpuHostImplTest, DumpAntiFraudSnapshot_InvalidMetadata) {
+  DelegateMock delegate;
+  mojo::PendingRemote<viz::mojom::VizMain> viz_main_pending_remote;
+  auto viz_main_receiver = viz_main_pending_remote.InitWithNewPipeAndPassReceiver();
+  VizMainMock viz_main_mock;
+  mojo::Receiver<viz::mojom::VizMain> viz_main_receiver_impl(
+      &viz_main_mock, std::move(viz_main_receiver));
+  GpuHostImpl::InitParams params;
+  GpuHostImpl gpu_host(&delegate, std::move(viz_main_pending_remote), std::move(params));
+
+  // null buffer -> early return
+  ASSERT_NO_FATAL_FAILURE(
+      gpu_host.DumpAntiFraudSnapshot(mojo::ScopedSharedBufferHandle(), nullptr));
+  // valid buffer but invalid metadata (width <= 0) -> early return
+  auto metadata = CreateSbMetaData();
+  metadata->width = -1;
+  mojo::ScopedSharedBufferHandle buffer =
+      mojo::SharedBufferHandle::Create(metadata->size);
+  ASSERT_NO_FATAL_FAILURE(
+      gpu_host.DumpAntiFraudSnapshot(std::move(buffer), std::move(metadata)));
+}
+
+// Covers RequestSnapshotOnce with a bound gpu_service_remote_.
+TEST_F(GpuHostImplTest, RequestSnapshotOnce) {
+  auto env = std::make_unique<TestEnvironment>();
+  EXPECT_CALL(*env->gpu_service_mock, RequestSnapshotOnce()).Times(1);
+  ASSERT_NO_FATAL_FAILURE(env->gpu_host->RequestSnapshotOnce());
+  base::RunLoop().RunUntilIdle();
+}
+
+// Covers RequestSnapshotOnce when gpu_service_remote_ is null (early return).
+TEST_F(GpuHostImplTest, RequestSnapshotOnce_NullRemote) {
+  DelegateMock delegate;
+  mojo::PendingRemote<viz::mojom::VizMain> viz_main_pending_remote;
+  auto viz_main_receiver = viz_main_pending_remote.InitWithNewPipeAndPassReceiver();
+  VizMainMock viz_main_mock;
+  mojo::Receiver<viz::mojom::VizMain> viz_main_receiver_impl(
+      &viz_main_mock, std::move(viz_main_receiver));
+  GpuHostImpl::InitParams params;
+  GpuHostImpl gpu_host(&delegate, std::move(viz_main_pending_remote), std::move(params));
+  ASSERT_NO_FATAL_FAILURE(gpu_host.RequestSnapshotOnce());
 }
 #endif
 
@@ -458,6 +537,66 @@ TEST_F(GpuHostImplTest, ReportDynamicFrameLossWithMaxValues) {
   data->max_app_frame_time = INT32_MAX;
   data->web_id = INT32_MAX;
   ASSERT_NO_FATAL_FAILURE(env->gpu_host->ReportDynamicFrameLoss(std::move(data)));
+}
+#endif
+
+#if BUILDFLAG(IS_ARKWEB)
+// Covers SetVisible forwarding to gpu_service_remote_.
+TEST_F(GpuHostImplTest, SetVisible) {
+  auto env = std::make_unique<TestEnvironment>();
+#if BUILDFLAG(ARKWEB_SLIDE_LTPO)
+  EXPECT_CALL(*env->gpu_service_mock, SetVisible(1, true)).Times(1);
+#endif
+  ASSERT_NO_FATAL_FAILURE(env->gpu_host->SetVisible(1, true));
+  base::RunLoop().RunUntilIdle();
+}
+#endif
+
+#if BUILDFLAG(ARKWEB_SLIDE_LTPO)
+TEST_F(GpuHostImplTest, SetHasTouchPoint) {
+  auto env = std::make_unique<TestEnvironment>();
+  EXPECT_CALL(*env->gpu_service_mock, SetHasTouchPoint(true)).Times(1);
+  ASSERT_NO_FATAL_FAILURE(env->gpu_host->SetHasTouchPoint(true));
+  base::RunLoop().RunUntilIdle();
+}
+
+TEST_F(GpuHostImplTest, ReportSlidingFrameRate) {
+  auto env = std::make_unique<TestEnvironment>();
+  EXPECT_CALL(*env->gpu_service_mock, ReportSlidingFrameRate(90)).Times(1);
+  ASSERT_NO_FATAL_FAILURE(env->gpu_host->ReportSlidingFrameRate(90));
+  base::RunLoop().RunUntilIdle();
+}
+
+TEST_F(GpuHostImplTest, SetLTPOStrategy) {
+  auto env = std::make_unique<TestEnvironment>();
+  EXPECT_CALL(*env->gpu_service_mock, SetLTPOStrategy(2)).Times(1);
+  ASSERT_NO_FATAL_FAILURE(env->gpu_host->SetLTPOStrategy(2));
+  base::RunLoop().RunUntilIdle();
+}
+#endif
+
+#if BUILDFLAG(ARKWEB_INVISIBLE_RENDER_THROTTLE)
+TEST_F(GpuHostImplTest, SetWebComponentVisible) {
+  auto env = std::make_unique<TestEnvironment>();
+  EXPECT_CALL(*env->gpu_service_mock, SetWebComponentVisible(1, false)).Times(1);
+  ASSERT_NO_FATAL_FAILURE(env->gpu_host->SetWebComponentVisible(1, false));
+  base::RunLoop().RunUntilIdle();
+}
+
+TEST_F(GpuHostImplTest, InitInvisibleThrottle) {
+  auto env = std::make_unique<TestEnvironment>();
+  EXPECT_CALL(*env->gpu_service_mock, InitInvisibleThrottle(1, 100, 50)).Times(1);
+  ASSERT_NO_FATAL_FAILURE(env->gpu_host->InitInvisibleThrottle(1, 100, 50));
+  base::RunLoop().RunUntilIdle();
+}
+#endif
+
+#if BUILDFLAG(ARKWEB_D_VSYNC)
+TEST_F(GpuHostImplTest, SetIsFling) {
+  auto env = std::make_unique<TestEnvironment>();
+  EXPECT_CALL(*env->gpu_service_mock, SetIsFling(true)).Times(1);
+  ASSERT_NO_FATAL_FAILURE(env->gpu_host->SetIsFling(true));
+  base::RunLoop().RunUntilIdle();
 }
 #endif
 

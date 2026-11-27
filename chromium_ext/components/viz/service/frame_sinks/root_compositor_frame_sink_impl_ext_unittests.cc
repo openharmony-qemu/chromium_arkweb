@@ -13,7 +13,9 @@
  * limitations under the License.
  */
 
-#include "arkweb/chromium_ext/components/viz/service/frame_sinks/root_compositor_frame_sink_impl_ext.h"
+#include <ranges>
+
+#include "ui/gfx/geometry/rect.h"
 #include "components/viz/test/test_output_surface_provider.h"
 #include "services/viz/privileged/mojom/compositing/frame_sink_manager.mojom.h"
 #include "components/viz/test/mock_display_client.h"
@@ -22,6 +24,7 @@
 #include "testing/gtest/include/gtest/gtest.h"
 
 #define private public
+#include "arkweb/chromium_ext/components/viz/service/frame_sinks/root_compositor_frame_sink_impl_ext.h"
 #include "components/viz/service/frame_sinks/frame_sink_manager_impl.h"
 #undef private
 
@@ -66,6 +69,7 @@ struct RootCompositorFrameSinkData {
 };
 
 TEST_F(RootCompositorFrameSinkImplExtTest, RootCompositorFrameSinkImplExtTest01) {
+  dealed = false;
   TestOutputSurfaceProvider output_surface_provider_;
   FrameSinkManagerImpl managerImpl((FrameSinkManagerImpl::InitParams(&output_surface_provider_)));
 
@@ -79,7 +83,7 @@ TEST_F(RootCompositorFrameSinkImplExtTest, RootCompositorFrameSinkImplExtTest01)
 
     ASSERT_NO_FATAL_FAILURE(sinkImplExt->SetShouldFrameSubmissionBeforeDraw(false, base::DoNothing()));
     sinkImplExt->SetShouldFrameSubmissionBeforeDraw(true, base::BindOnce(&DealFunc));
-    EXPECT_EQ(dealed, true);
+    EXPECT_TRUE(dealed);
 
     ASSERT_NO_FATAL_FAILURE(sinkImplExt->EvictFrameBackBuffers());
 #if BUILDFLAG(ARKWEB_CLEAN_BUFFERS_WHEN_INVISIBLE)
@@ -93,6 +97,94 @@ TEST_F(RootCompositorFrameSinkImplExtTest, RootCompositorFrameSinkImplExtTest01)
     ASSERT_NO_FATAL_FAILURE(sinkImplExt->UpdateFocusAndScreenStatus(true, false));
     ASSERT_NO_FATAL_FAILURE(sinkImplExt->UpdateFocusAndScreenStatus(false, true));
     ASSERT_NO_FATAL_FAILURE(sinkImplExt->UpdateFocusAndScreenStatus(false, false));
+
+    // Cover additional ext functions that forward to display_utils or
+    // external_begin_frame_source_. These are no-crash smoke tests.
+#if BUILDFLAG(ARKWEB_SYNC_RENDER)
+    ASSERT_NO_FATAL_FAILURE(sinkImplExt->SetDrawRect(gfx::Rect(0, 0, 100, 100)));
+#endif
+#if BUILDFLAG(ARKWEB_SAME_LAYER)
+    ASSERT_NO_FATAL_FAILURE(sinkImplExt->SetNativeInnerWeb(true));
+    ASSERT_NO_FATAL_FAILURE(sinkImplExt->SetNativeInnerWeb(false));
+#endif
+#if BUILDFLAG(ARKWEB_VSYNC_SCHEDULE)
+    ASSERT_NO_FATAL_FAILURE(sinkImplExt->SetBypassVsyncCondition(1));
+#endif
+#if BUILDFLAG(ARKWEB_OCCLUDED_OPT)
+    ASSERT_NO_FATAL_FAILURE(sinkImplExt->SetEnableLowerFrameRate(true));
+    ASSERT_NO_FATAL_FAILURE(sinkImplExt->SetEnableLowerFrameRate(false));
+    ASSERT_NO_FATAL_FAILURE(sinkImplExt->SetEnableHalfFrameRate(true));
+    ASSERT_NO_FATAL_FAILURE(sinkImplExt->SetEnableHalfFrameRate(false));
+#endif
+#if BUILDFLAG(ARKWEB_VIDEO_LTPO)
+    ASSERT_NO_FATAL_FAILURE(sinkImplExt->UpdateVSyncFrequency(60));
+    ASSERT_NO_FATAL_FAILURE(sinkImplExt->ResetVSyncFrequency());
+#endif
+#if BUILDFLAG(ARKWEB_INPUT_EVENTS)
+    ASSERT_NO_FATAL_FAILURE(sinkImplExt->SendInternalBeginFrame());
+#endif
+#if BUILDFLAG(IS_ARKWEB) && BUILDFLAG(ARKWEB_PERFORMANCE_JITTER)
+    ASSERT_NO_FATAL_FAILURE(sinkImplExt->SetCurrentFrameSinkId(frameSinkId));
+#endif
+#if BUILDFLAG(ARKWEB_MAXIMIZE_RESIZE)
+    // RestoreRenderFit with null managerImplUtils -> no-op
+    ASSERT_NO_FATAL_FAILURE(sinkImplExt->RestoreRenderFit(frameSinkId));
+#endif
+#if BUILDFLAG(ARKWEB_ROTATE_RESIZE)
+    // ModifyRenderFit with null managerImplUtils -> no-op
+    ASSERT_NO_FATAL_FAILURE(sinkImplExt->ModifyRenderFit(1, frameSinkId));
+#endif
+#if BUILDFLAG(ARKWEB_PIP)
+    ASSERT_NO_FATAL_FAILURE(sinkImplExt->SetPipActive(true));
+    ASSERT_NO_FATAL_FAILURE(sinkImplExt->SetPipActive(false));
+#endif
+#if BUILDFLAG(ARKWEB_DFX_DUMP)
+    ASSERT_NO_FATAL_FAILURE(sinkImplExt->SetAsyncStackId(12345));
+#endif
+  }
+}
+
+// Cover SetShouldFrameSubmissionBeforeDraw with a null callback (else branch:
+// callback is falsy, std::move(callback).Run() is skipped).
+TEST_F(RootCompositorFrameSinkImplExtTest,
+       SetShouldFrameSubmissionBeforeDraw_NullCallback) {
+  TestOutputSurfaceProvider output_surface_provider_;
+  FrameSinkManagerImpl managerImpl(
+      (FrameSinkManagerImpl::InitParams(&output_surface_provider_)));
+
+  RootCompositorFrameSinkData root_data;
+  managerImpl.CreateRootCompositorFrameSink(root_data.BuildParams(frameSinkId));
+  for (auto& item : managerImpl.root_sink_map_) {
+    ASSERT_NE(item.second, nullptr);
+    auto sinkImpl = std::move(item.second);
+    RootCompositorFrameSinkImplExt* sinkImplExt =
+        static_cast<RootCompositorFrameSinkImplExt*>(sinkImpl.get());
+#if BUILDFLAG(ARKWEB_COMPOSITE_RENDER)
+    ASSERT_NO_FATAL_FAILURE(
+        sinkImplExt->SetShouldFrameSubmissionBeforeDraw(
+            true, mojom::DisplayPrivate::SetShouldFrameSubmissionBeforeDrawCallback()));
+#endif
+  }
+}
+
+// Cover SetDrawMode with different mode values.
+TEST_F(RootCompositorFrameSinkImplExtTest, SetDrawMode_MultipleValues) {
+  TestOutputSurfaceProvider output_surface_provider_;
+  FrameSinkManagerImpl managerImpl(
+      (FrameSinkManagerImpl::InitParams(&output_surface_provider_)));
+
+  RootCompositorFrameSinkData root_data;
+  managerImpl.CreateRootCompositorFrameSink(root_data.BuildParams(frameSinkId));
+  for (auto& item : managerImpl.root_sink_map_) {
+    ASSERT_NE(item.second, nullptr);
+    auto sinkImpl = std::move(item.second);
+    RootCompositorFrameSinkImplExt* sinkImplExt =
+        static_cast<RootCompositorFrameSinkImplExt*>(sinkImpl.get());
+#if BUILDFLAG(ARKWEB_SYNC_RENDER)
+    ASSERT_NO_FATAL_FAILURE(sinkImplExt->SetDrawMode(0));
+    ASSERT_NO_FATAL_FAILURE(sinkImplExt->SetDrawMode(2));
+    ASSERT_NO_FATAL_FAILURE(sinkImplExt->SetDrawMode(-1));
+#endif
   }
 }
 

@@ -43,7 +43,9 @@ class FrameAvailableListenerTest : public FrameAvailableListener {
 public:
     FrameAvailableListenerTest() {}
     ~FrameAvailableListenerTest() {}
-    void OnFrameAvailableListener() override { return nullptr; }
+    void OnFrameAvailableListener() override { called_ = true; }
+
+    bool called_ = false;
 };
 
 void NativeImageAdapterImplTest::SetUpTestCase() {}
@@ -291,5 +293,35 @@ TEST_F(NativeImageAdapterImplTest, NativeImageAdapterImplTest_011)
     EXPECT_EQ(height, handle.height);
     g_mock_OH_NativeWindow_GetBufferHandleFromNative = nullptr;
     delete[] reinterpret_cast<uint8_t*>(windowBuffer);
+}
+
+// Test OnFrameAvailable static method with nullptr context: early return, no crash.
+TEST_F(NativeImageAdapterImplTest, OnFrameAvailable_NullContext_NoCrash)
+{
+    ASSERT_NO_FATAL_FAILURE(NativeImageAdapterImpl::OnFrameAvailable(nullptr));
+}
+
+// Test OnFrameAvailable with an invalid callback index: GetCallback returns
+// nullptr, logs error, no crash.
+TEST_F(NativeImageAdapterImplTest, OnFrameAvailable_InvalidIndex_NoCrash)
+{
+    void* context = reinterpret_cast<void*>(static_cast<size_t>(99999));
+    ASSERT_NO_FATAL_FAILURE(NativeImageAdapterImpl::OnFrameAvailable(context));
+}
+
+// Test OnFrameAvailable with a valid callback: add a listener to the static
+// callback_wrapper_, then call OnFrameAvailable with the corresponding index.
+TEST_F(NativeImageAdapterImplTest, OnFrameAvailable_ValidCallback_InvokesListener)
+{
+    auto listener = std::make_shared<FrameAvailableListenerTest>();
+    size_t index = NativeImageAdapterImpl::callback_wrapper_.AddCallback(listener);
+    ASSERT_GT(index, 0u);
+
+    void* context = reinterpret_cast<void*>(index);
+    ASSERT_NO_FATAL_FAILURE(NativeImageAdapterImpl::OnFrameAvailable(context));
+    EXPECT_TRUE(listener->called_);
+
+    // Clean up.
+    NativeImageAdapterImpl::callback_wrapper_.Clear(index);
 }
 } // namespace OHOS::NWeb
