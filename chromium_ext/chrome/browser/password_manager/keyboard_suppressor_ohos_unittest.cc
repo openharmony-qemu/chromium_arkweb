@@ -41,7 +41,8 @@ class KeyboardSuppressorOhosRenderFrameTest
   void SetUp() override {
     content::RenderViewHostTestHarness::SetUp();
     ASSERT_NE(autofill_client_injector_[web_contents()], nullptr);
-    NavigateAndCommit(GURL("https://example.test/"));
+    content::RenderFrameHostTester::For(main_rfh())
+        ->InitializeRenderFrameIfNeeded();
   }
 
  protected:
@@ -91,7 +92,8 @@ TEST_F(KeyboardSuppressorOhosTest, KeyboardSuppressorOhosTest_Unsuppress_001) {
   EXPECT_EQ(keyboardSuppressorOhos.suppressed_driver_, false);
 }
 
-TEST_F(KeyboardSuppressorOhosTest, KeyboardSuppressorOhosTest_Suppress_WithDriverNotInited_001) {
+TEST_F(KeyboardSuppressorOhosTest,
+       KeyboardSuppressorOhosTest_Suppress_WithDriverNotInited_001) {
   base::TimeDelta timeout = base::Milliseconds(100);
   KeyboardSuppressorOhos keyboardSuppressorOhos(nullptr, timeout);
 
@@ -104,7 +106,8 @@ TEST_F(KeyboardSuppressorOhosTest, KeyboardSuppressorOhosTest_Suppress_WithDrive
   EXPECT_FALSE(keyboardSuppressorOhos.suppressed_driver_);
 }
 
-TEST_F(KeyboardSuppressorOhosTest, KeyboardSuppressorOhosTest_Unsuppress_AlreadyFalse_001) {
+TEST_F(KeyboardSuppressorOhosTest,
+       KeyboardSuppressorOhosTest_Unsuppress_AlreadyFalse_001) {
   base::TimeDelta timeout = base::Milliseconds(100);
   KeyboardSuppressorOhos keyboardSuppressorOhos(nullptr, timeout);
 
@@ -118,9 +121,11 @@ TEST_F(KeyboardSuppressorOhosTest, KeyboardSuppressorOhosTest_Unsuppress_Already
  * @tc.desc: test of destructor in KeyboardSuppressorOhosTest
  * @tc.type: FUNC.
  */
-TEST_F(KeyboardSuppressorOhosTest, KeyboardSuppressorOhosTest_Destructor_Unsuppress_001) {
+TEST_F(KeyboardSuppressorOhosTest,
+       KeyboardSuppressorOhosTest_Destructor_Unsuppress_001) {
   base::TimeDelta timeout = base::Milliseconds(100);
-  KeyboardSuppressorOhos* keyboardSuppressorOhos = new KeyboardSuppressorOhos(nullptr, timeout);
+  KeyboardSuppressorOhos* keyboardSuppressorOhos =
+      new KeyboardSuppressorOhos(nullptr, timeout);
   keyboardSuppressorOhos->suppressed_driver_ = true;
   delete keyboardSuppressorOhos;
 }
@@ -199,4 +204,53 @@ TEST_F(KeyboardSuppressorOhosRenderFrameTest,
   // suppressor is destroyed and cover the null-self branch.
   content::SendTextInputStateChangedToWidget(render_widget_host,
                                              ui::mojom::TextInputState::New());
+}
+
+TEST_F(KeyboardSuppressorOhosRenderFrameTest,
+       KeyboardSuppressorOhosTest_OnDriverCreated_SuppressPath) {
+  KeyboardSuppressorOhos keyboard_suppressor(nullptr, base::Milliseconds(100));
+  autofill::ContentAutofillDriver* driver = GetDriver();
+  ASSERT_NE(driver, nullptr);
+
+  // OnContentAutofillDriverCreated routes into InitSuppressor, which must
+  // register the IME suppression callback and mark the suppressor inited.
+  keyboard_suppressor.OnContentAutofillDriverCreated(
+      GetAutofillClient()->GetAutofillDriverFactory(), *driver);
+  EXPECT_TRUE(keyboard_suppressor.is_suppressor_inited_);
+
+  // Suppress with an already-inited suppressor must skip InitSuppressor and
+  // start the unsuppress timer.
+  keyboard_suppressor.Suppress(driver);
+  EXPECT_TRUE(keyboard_suppressor.suppressed_driver_);
+  EXPECT_TRUE(keyboard_suppressor.unsuppress_timer_.IsRunning());
+}
+
+TEST_F(KeyboardSuppressorOhosRenderFrameTest,
+       KeyboardSuppressorOhosTest_OnFactoryDestroyed_UnsuppressPath) {
+  const base::TimeDelta timeout = base::Milliseconds(100);
+  KeyboardSuppressorOhos keyboard_suppressor(nullptr, timeout);
+  autofill::ContentAutofillDriver* driver = GetDriver();
+  ASSERT_NE(driver, nullptr);
+
+  keyboard_suppressor.Suppress(driver);
+  ASSERT_TRUE(keyboard_suppressor.suppressed_driver_);
+  ASSERT_TRUE(keyboard_suppressor.unsuppress_timer_.IsRunning());
+
+  // Factory destroyed must stop suppression, stop the timer, and reset the
+  // observation.
+  keyboard_suppressor.OnContentAutofillDriverFactoryDestroyed(
+      GetAutofillClient()->GetAutofillDriverFactory());
+  EXPECT_FALSE(keyboard_suppressor.suppressed_driver_);
+  EXPECT_FALSE(keyboard_suppressor.unsuppress_timer_.IsRunning());
+}
+
+TEST_F(KeyboardSuppressorOhosRenderFrameTest,
+       KeyboardSuppressorOhosTest_ConstructorWithAutofillClient) {
+  // Non-null autofill client exercises the constructor observation branch
+  // which attaches to the driver factory without immediate callbacks.
+  KeyboardSuppressorOhos keyboard_suppressor(GetAutofillClient(),
+                                             base::Milliseconds(100));
+  EXPECT_FALSE(keyboard_suppressor.is_suppressor_inited_);
+  EXPECT_FALSE(keyboard_suppressor.suppressed_driver_);
+  EXPECT_FALSE(keyboard_suppressor.unsuppress_timer_.IsRunning());
 }
