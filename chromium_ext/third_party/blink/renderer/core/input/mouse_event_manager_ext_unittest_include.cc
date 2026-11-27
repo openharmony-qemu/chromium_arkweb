@@ -22,6 +22,9 @@
 #include "third_party/blink/renderer/core/testing/null_execution_context.h"
 #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
 #include "third_party/blink/renderer/platform/testing/task_environment.h"
+#include "third_party/blink/renderer/core/page/autoscroll_controller.h"
+#include "third_party/blink/renderer/core/page/page.h"
+#include "arkweb/chromium_ext/base/ohos/sys_info_utils_ext.h"
 
 namespace blink {
 
@@ -217,6 +220,47 @@ class MouseEventManagerExtTest : public SimTestExt {
                      R"HTML(" width="50%" height="auto"> 
       </body>
     )HTML");
+  }
+
+  // Same markup as SetUpHtmlSmallImage, but forces a layout frame so the
+  // images are actually decoded and hit-testable.
+  void SetUpHtmlSmallImageWithFrame() {
+    WebView().MainFrameViewWidget()->Resize(gfx::Size(200, 600));
+    SimRequest request("https://example.com/test.html", "text/html");
+    LoadURL("https://example.com/test.html");
+
+    request.Complete(R"HTML(
+      <!DOCTYPE html>
+      <head></head>
+      <body>
+        <img src="data:image/png;base64,)HTML" +
+                     String(BASE64_RED_IMAGE_DATA_99_100) +
+                     R"HTML(" width="100%" height="auto">
+        <img src="data:image/png;base64,)HTML" +
+                     String(BASE64_RED_IMAGE_DATA_100_99) +
+                     R"HTML(" width="100%" height="auto">
+        <img src="data:image/png;base64,)HTML" +
+                     String(BASE64_RED_IMAGE_DATA_100_100) +
+                     R"HTML(" width="50%" height="auto">
+      </body>
+    )HTML");
+    Compositor().BeginFrame();
+  }
+
+  void SetUpHtmlHugeImage() {
+    WebView().MainFrameViewWidget()->Resize(gfx::Size(200, 600));
+    SimRequest request("https://example.com/test.html", "text/html");
+    LoadURL("https://example.com/test.html");
+
+    request.Complete(R"HTML(
+      <!DOCTYPE html>
+      <head></head>
+      <body>
+        <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20000' height='20000'/%3E"
+             width="100%" height="auto">
+      </body>
+    )HTML");
+    Compositor().BeginFrame();
   }
 };
 
@@ -440,6 +484,43 @@ TEST_F(MouseEventManagerExtTest, CreateOverlayMouse_SmallImage) {
   EXPECT_FALSE(GetOverlayCreatingRef());
 }
 
+// Image area exceeds kMaxAnalyzedImageArea (10240 * 10240).
+TEST_F(MouseEventManagerExtTest, CreateOverlay_ImageTooLarge) {
+  SetUpHtmlHugeImage();
+  SimTestExt::LogCatch();
+
+  CreateOverlayOnPoint(gfx::PointF(100, 100));
+  EXPECT_FALSE(GetOverlayCreatingRef());
+  EXPECT_TRUE(SimTestExt::LogCheck("image is too large"));
+}
+
+// Image width below kMinAnalyzedImageWidth (100).
+TEST_F(MouseEventManagerExtTest, CreateOverlay_ImageBelowMinWidth) {
+  SetUpHtmlSmallImageWithFrame();
+
+  CreateOverlayOnPoint(gfx::PointF(100, 100));
+  EXPECT_FALSE(GetOverlayCreatingRef());
+}
+
+// Image height below kMinAnalyzedImageHeight (100).
+TEST_F(MouseEventManagerExtTest, CreateOverlay_MinSizeRejectedByHeight) {
+  SetUpHtmlSmallImageWithFrame();
+
+  CreateOverlayOnPoint(gfx::PointF(100, 300));
+  EXPECT_FALSE(GetOverlayCreatingRef());
+}
+
+// 100x100 image rendered at 50% page width: ratio below
+// kMinAnalyzedImageToPageRatio (0.8). On PC/2in1 devices the product code
+// bypasses the ratio check (mouse_event_manager_ext.cc:299), so the overlay is
+// created regardless of the ratio.
+TEST_F(MouseEventManagerExtTest, CreateOverlay_MinSizeRejectedByPageRatio) {
+  SetUpHtmlSmallImageWithFrame();
+
+  CreateOverlayOnPoint(gfx::PointF(50, 450));
+  EXPECT_EQ(GetOverlayCreatingRef(), base::ohos::IsPcDevice());
+}
+
 TEST_F(MouseEventManagerExtTest, CloseAIOverlay) {
   SetUpHtmlDefault();
   CreateOverlayOnPoint(gfx::PointF(100, 100));  // create overlay first
@@ -505,6 +586,35 @@ TEST_F(MouseEventManagerExtTest, HandleCreateOverlayWhenDragControlsTimer) {
       WebInputEvent::Type::kMouseDown, gfx::PointF(100, 100)));
   manager.HandleCreateOverlayWhenDrag(targeted_event);
   EXPECT_FALSE(manager.create_overlay_timer_.IsRunning());
+}
+
+// Middle-click autoscroll in progress: the third operand of the condition is
+// true, so the timer is stopped instead of reset.
+TEST_F(MouseEventManagerExtTest,
+       HandleCreateOverlayWhenDrag_AutoscrollInProgress) {
+  SetUpHtmlDefault();
+  auto& manager = GetMouseEventManagerExt();
+  AutoscrollController& autoscroll_controller =
+      GetLocalFrame().GetPage()->GetAutoscrollController();
+  autoscroll_controller.StartMiddleClickAutoscroll(
+      &GetLocalFrame(), GetDocument().GetLayoutView(), gfx::PointF(),
+      gfx::PointF());
+  ASSERT_TRUE(autoscroll_controller.MiddleClickAutoscrollInProgress());
+
+  WebMouseEvent mouse_move(
+      WebInputEvent::Type::kMouseMove, gfx::PointF(100, 100),
+      gfx::PointF(100, 100), WebPointerProperties::Button::kNoButton, 0,
+      WebInputEvent::kNoModifiers, WebInputEvent::GetStaticTimeStampForTests());
+  mouse_move.SetFrameScale(1);
+  HitTestLocation location(gfx::PointF(100, 100));
+  HitTestResult hit_result = GetHitTestResultForTest(gfx::PointF(100, 100));
+  MouseEventWithHitTestResults targeted_event(mouse_move, location, hit_result);
+
+  manager.create_overlay_timer_.Reset();
+  manager.HandleCreateOverlayWhenDrag(targeted_event);
+  EXPECT_FALSE(manager.create_overlay_timer_.IsRunning());
+
+  autoscroll_controller.StopMiddleClickAutoscroll(&GetLocalFrame());
 }
 
 TEST_F(MouseEventManagerExtTest, IsValidOverlayNode002) {

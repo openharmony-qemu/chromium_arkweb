@@ -32,6 +32,7 @@
 
 #include "base/test/scoped_logging_settings.h"
 #include "components/pdf/browser/pdf_document_helper_client.h"
+#include "content/browser/renderer_host/render_frame_host_impl.h"
 #include "content/public/test/test_renderer_host.h"
 #include "mojo/public/cpp/bindings/receiver.h"
 
@@ -341,6 +342,28 @@ TEST_F(PDFDocumentHelperTest, UpdateScaleFactorUsesValidMainFrameScale) {
   helper->UpdateScaleFactor();
 
   EXPECT_GT(helper->page_scale_factor_, 0.0f);
+}
+
+TEST_F(PDFDocumentHelperTest, UpdateScaleFactorInvalidScaleKeepsPrevious) {
+  content::RenderFrameHostTester* tester =
+      content::RenderFrameHostTester::For(main_rfh());
+  ASSERT_NE(tester, nullptr);
+  tester->InitializeRenderFrameIfNeeded();
+  content::RenderFrameHost* subframe = tester->AppendChild("subframe");
+  auto mock_client = std::make_unique<MockPDFDocumentHelperClient>();
+  PDFDocumentHelper::CreateForCurrentDocument(subframe, std::move(mock_client));
+  auto* helper = PDFDocumentHelper::GetForCurrentDocument(subframe);
+  ASSERT_NE(helper, nullptr);
+  helper->page_scale_factor_ = 2.5f;
+
+  auto* main_impl = static_cast<content::RenderFrameHostImpl*>(main_rfh());
+  main_impl->ScaleFactorChanged(0.0f);
+  helper->UpdateScaleFactor();
+  EXPECT_FLOAT_EQ(helper->page_scale_factor_, 2.5f);
+
+  main_impl->ScaleFactorChanged(std::numeric_limits<float>::quiet_NaN());
+  helper->UpdateScaleFactor();
+  EXPECT_FLOAT_EQ(helper->page_scale_factor_, 2.5f);
 }
 
 TEST_F(PDFDocumentHelperTest, RemoteClientReceivesClearAndScaleChanged) {
