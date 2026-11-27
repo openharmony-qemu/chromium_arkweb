@@ -85,8 +85,27 @@ size_t HwextActorOwnerRegistry::GetTaskCountForOwner(
     if (owner == extension_id) {
       ++count;
     }
+
   }
   return count;
+}
+
+bool HwextActorOwnerRegistry::TryMarkBatchInFlight(
+    const actor::TaskId& task_id) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  return batch_in_flight_.insert(task_id).second;
+}
+
+void HwextActorOwnerRegistry::ClearBatchInFlight(
+    const actor::TaskId& task_id) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  batch_in_flight_.erase(task_id);
+}
+
+bool HwextActorOwnerRegistry::IsBatchInFlight(
+    const actor::TaskId& task_id) const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  return batch_in_flight_.contains(task_id);
 }
 
 }  // namespace extensions

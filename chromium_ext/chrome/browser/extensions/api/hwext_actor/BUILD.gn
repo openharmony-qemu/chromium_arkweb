@@ -21,6 +21,12 @@ source_set("hwext_actor") {
   sources = [
     "hwext_actor_api.cc",
     "hwext_actor_api.h",
+    "//arkweb/chromium_ext/chrome/browser/actor/arkweb_actor_tab.cc",
+    "//arkweb/chromium_ext/chrome/browser/actor/arkweb_actor_tab.h",
+    "//arkweb/chromium_ext/chrome/browser/actor/arkweb_actor_tab_registry.cc",
+    "//arkweb/chromium_ext/chrome/browser/actor/arkweb_actor_tab_registry.h",
+    "json_action_converter.cc",
+    "json_action_converter.h",
     "hwext_actor_event_router.cc",
     "hwext_actor_event_router.h",
     "hwext_actor_event_router_factory.cc",
