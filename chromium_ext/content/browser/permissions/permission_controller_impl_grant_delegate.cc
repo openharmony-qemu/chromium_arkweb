@@ -90,13 +90,16 @@ void PermissionControllerImpl::GrantPermissionOverridesToDelegate(
   }
 
   // Filter to supported permission types (deduplicated).
+  // GEOLOCATION is deliberately NOT dispatched to the delegate at grant time:
+  // The actual geolocation request is handled at use time (see OverridePermissions
+  // in content/browser/permissions/permission_controller_impl.cc), which still
+  // routes through the delegate so the app can run its dialog flow.
   std::set<PermissionType> seen;
   std::vector<PermissionType> supported;
   for (auto permission : permissions) {
     if (seen.count(permission))
       continue;
     switch (permission) {
-      case PermissionType::GEOLOCATION:
       case PermissionType::NOTIFICATIONS:
       case PermissionType::AUDIO_CAPTURE:
       case PermissionType::VIDEO_CAPTURE:
