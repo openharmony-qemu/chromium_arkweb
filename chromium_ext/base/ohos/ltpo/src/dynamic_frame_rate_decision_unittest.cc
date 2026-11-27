@@ -26,6 +26,8 @@
 #include "ohos_adapter_helper.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
+extern "C" __attribute__((weak)) int __llvm_profile_write_file(void);
+
 namespace base {
 namespace ohos {
 
@@ -1402,7 +1404,32 @@ TEST(DynamicFrameRateDecisionTest, ThrottleRatio002) {
   int32_t ratio = dynamixFrameRateDecision.ThrottleRatio();
   EXPECT_EQ(ratio, 1);
 }
+
+// SetWebComponentVisibleImpl: 001 - direct call with valid throttler
+TEST(DynamicFrameRateDecisionTest, SetWebComponentVisibleImpl001) {
+  DynamicFrameRateDecision dynamixFrameRateDecision;
+  dynamixFrameRateDecision.invisible_throttler_ =
+      std::make_unique<InvisibleRenderingThrottler>();
+  dynamixFrameRateDecision.invisible_throttler_->InitConfigWithParams(5000, 2);
+  dynamixFrameRateDecision.SetWebComponentVisibleImpl(1, true);
+  dynamixFrameRateDecision.SetWebComponentVisibleImpl(1, false);
+  EXPECT_NE(dynamixFrameRateDecision.invisible_throttler_, nullptr);
+}
 #endif  // BUILDFLAG(ARKWEB_INVISIBLE_RENDER_THROTTLE)
+
+// UpdateTimeOutFramePreferredRate: 001 - invoke free function entry.
+// Declared in dynamic_frame_rate_decision.cc; singleton linker is disabled so
+// UpdateFramePreferredRate() early-returns inside.
+void UpdateTimeOutFramePreferredRate();
+
+TEST(DynamicFrameRateDecisionTest, UpdateTimeOutFramePreferredRate001) {
+  UpdateTimeOutFramePreferredRate();
+  EXPECT_FALSE(DynamicFrameRateDecision::GetInstance()
+                   .frame_rate_linker_enable_);
+    if (__llvm_profile_write_file) {
+      __llvm_profile_write_file();
+    }
+}
 
 }  // namespace ohos
 }  // namespace base

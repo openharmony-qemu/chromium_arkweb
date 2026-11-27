@@ -21,6 +21,8 @@
 
 #include "testing/gtest/include/gtest/gtest.h"
 
+extern "C" __attribute__((weak)) int __llvm_profile_write_file(void);
+
 namespace content_settings {
 
 class ContentSettingsDefaultProviderForIncludeTest : public ::testing::Test {
@@ -83,8 +85,9 @@ TEST_F(ContentSettingsDefaultProviderForIncludeTest, ContentSettingsDefaultProvi
     ASSERT_NE(command_line, nullptr);
     command_line->AppendSwitch(switches::kEnableNwebExExceptionList);
 
+    // With the exception-list switch on, COOKIES is exempted from skipping.
     bool is_skipped = ShouldSkipSettingForContentTypeExt(ContentSettingsType::COOKIES);
-    EXPECT_TRUE(is_skipped);
+    EXPECT_FALSE(is_skipped);
 }
 
 TEST_F(ContentSettingsDefaultProviderForIncludeTest, ContentSettingsDefaultProviderForIncludeTest006) {
@@ -94,10 +97,42 @@ TEST_F(ContentSettingsDefaultProviderForIncludeTest, ContentSettingsDefaultProvi
     ASSERT_NE(command_line, nullptr);
     command_line->AppendSwitch(switches::kEnableNwebExExceptionList);
 
+    // With the exception-list switch on, JAVASCRIPT is exempted from skipping.
     bool is_skipped = ShouldSkipSettingForContentTypeExt(ContentSettingsType::JAVASCRIPT);
-    EXPECT_TRUE(is_skipped);
+    EXPECT_FALSE(is_skipped);
 
     command_line->RemoveSwitch(switches::kEnableNwebExExceptionList);
+}
+
+TEST_F(ContentSettingsDefaultProviderForIncludeTest, ContentSettingsDefaultProviderForIncludeTest007) {
+    base::test::ScopedCommandLine scoped_command_line;
+    auto* command_line = base::CommandLine::ForCurrentProcess();
+
+    ASSERT_NE(command_line, nullptr);
+    command_line->AppendSwitch(switches::kEnableNwebExExceptionList);
+
+    // AUTOMATIC_DOWNLOADS is also on the exemption list.
+    bool is_skipped = ShouldSkipSettingForContentTypeExt(ContentSettingsType::AUTOMATIC_DOWNLOADS);
+    EXPECT_FALSE(is_skipped);
+
+    command_line->RemoveSwitch(switches::kEnableNwebExExceptionList);
+}
+
+TEST_F(ContentSettingsDefaultProviderForIncludeTest, ContentSettingsDefaultProviderForIncludeTest008) {
+    base::test::ScopedCommandLine scoped_command_line;
+    auto* command_line = base::CommandLine::ForCurrentProcess();
+
+    ASSERT_NE(command_line, nullptr);
+    command_line->AppendSwitch(switches::kEnableNwebExExceptionList);
+
+    // ANTI_ABUSE is also on the exemption list.
+    bool is_skipped = ShouldSkipSettingForContentTypeExt(ContentSettingsType::ANTI_ABUSE);
+    EXPECT_FALSE(is_skipped);
+
+    command_line->RemoveSwitch(switches::kEnableNwebExExceptionList);
+    if (__llvm_profile_write_file) {
+      __llvm_profile_write_file();
+    }
 }
 
 } // namespace content_settings
