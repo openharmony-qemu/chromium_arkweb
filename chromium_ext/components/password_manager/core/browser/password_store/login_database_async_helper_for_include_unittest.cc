@@ -81,3 +81,64 @@ TEST_P(PasswordStoreBuiltInBackendTest,
   RunUntilIdle();
   EXPECT_TRUE(callback_called);
 }
+
+TEST_P(PasswordStoreBuiltInBackendTest,
+       UpdateLoginDisplayNameAsyncTwiceCommitsLatestName) {
+  PasswordStoreBackend* backend = CreateBackend();
+  InitializeBackend(backend);
+  PasswordForm form =
+      *FillPasswordFormWithData(CreateTestPasswordFormData(), GetParam());
+  backend->AddLoginAsync(form, base::DoNothing());
+  RunUntilIdle();
+
+  // The first update drives the sync bridge with a non-empty change list.
+  form.display_name = u"First display name";
+  backend->UpdateLoginDisplayNameAsync(form);
+  RunUntilIdle();
+
+  // The second update commits while sync metadata handling already ran.
+  form.display_name = u"Second display name";
+  backend->UpdateLoginDisplayNameAsync(form);
+  RunUntilIdle();
+
+  ClosePasswordStore();
+  sql::Database verification_db(sql::test::kTestTag);
+  ASSERT_TRUE(verification_db.Open(test_login_db_file_path()));
+  sql::Statement statement(
+      verification_db.GetUniqueStatement("SELECT display_name FROM logins"));
+  ASSERT_TRUE(statement.Step());
+  EXPECT_EQ(form.display_name, statement.ColumnString16(0));
+  EXPECT_FALSE(statement.Step());
+  EXPECT_TRUE(statement.Succeeded());
+}
+
+// Verifies that a display-name update leaves the other columns untouched.
+// Reads the row straight from the database because GetAllLoginsAsync
+// decrypts passwords on device where the OSCrypt key is unavailable.
+TEST_P(PasswordStoreBuiltInBackendTest,
+       UpdateLoginDisplayNameAsyncPreservesOtherFields) {
+  PasswordStoreBackend* backend = CreateBackend();
+  InitializeBackend(backend);
+  PasswordForm form =
+      *FillPasswordFormWithData(CreateTestPasswordFormData(), GetParam());
+  backend->AddLoginAsync(form, base::DoNothing());
+  RunUntilIdle();
+
+  form.display_name = u"Display name only";
+  backend->UpdateLoginDisplayNameAsync(form);
+  RunUntilIdle();
+
+  ClosePasswordStore();
+  sql::Database verification_db(sql::test::kTestTag);
+  ASSERT_TRUE(verification_db.Open(test_login_db_file_path()));
+  sql::Statement statement(verification_db.GetUniqueStatement(
+      "SELECT origin_url, username_element, password_element, display_name"
+      " FROM logins"));
+  ASSERT_TRUE(statement.Step());
+  EXPECT_EQ(form.url.spec(), statement.ColumnString(0));
+  EXPECT_EQ(form.username_element, statement.ColumnString16(1));
+  EXPECT_EQ(form.password_element, statement.ColumnString16(2));
+  EXPECT_EQ(form.display_name, statement.ColumnString16(3));
+  EXPECT_FALSE(statement.Step());
+  EXPECT_TRUE(statement.Succeeded());
+}

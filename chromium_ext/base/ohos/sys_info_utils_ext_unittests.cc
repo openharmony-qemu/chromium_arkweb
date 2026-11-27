@@ -16,7 +16,10 @@
 #include <memory>
 
 #include "arkweb/ohos_adapter_ndk/interfaces/ohos_adapter_helper.h"
-#include "ohos_sdk/openharmony/native/llvm/bin/../include/libcxx-ohos/include/c++/v1/__ranges/lazy_split_view.h"
+// Pre-expand lazy_split_view before the private->public define below.
+// Its include guard then makes the later transitive include a no-op,
+// otherwise the define breaks its private forward declarations.
+#include "third_party/libc++/src/include/__ranges/lazy_split_view.h"
 #define private public
 #include "arkweb/chromium_ext/base/ohos/sys_info_utils_ext.cc"
 #undef private
@@ -195,6 +198,61 @@ TEST_F(SystemPropertiesTest, DevicePredicatesCoverTrueAndFalse) {
   EXPECT_FALSE(IsEmulator());
 }
 
+TEST_F(SystemPropertiesTest, is_pc_mode_CachedFlagFromConstructor) {
+  EXPECT_EQ(properties_->is_pc_mode(), properties_->is_pc_mode_);
+}
+
+TEST_F(SystemPropertiesTest, get_pixel_ratio_DefaultTwo) {
+  EXPECT_FLOAT_EQ(properties_->get_pixel_ratio(), 2.0f);
+}
+
+TEST_F(SystemPropertiesTest, get_pixel_ratio_SetterUpdatesValue) {
+  const float original = properties_->get_pixel_ratio();
+  properties_->set_pixel_ratio(3.0f);
+  EXPECT_FLOAT_EQ(properties_->get_pixel_ratio(), 3.0f);
+  properties_->set_pixel_ratio(original);
+}
+
+TEST_F(SystemPropertiesTest, is_emulator_ProductModelMatch) {
+  const std::string original = properties_->product_model_;
+  properties_->product_model_ = "emulator";
+  EXPECT_TRUE(properties_->is_emulator());
+  properties_->product_model_ = "other";
+  EXPECT_FALSE(properties_->is_emulator());
+  properties_->product_model_ = original;
+}
+
+TEST_F(SystemPropertiesTest, is_emulator_EmptyProductModel) {
+  const std::string original = properties_->product_model_;
+  properties_->product_model_ = "";
+  EXPECT_FALSE(properties_->is_emulator());
+  properties_->product_model_ = original;
+}
+
+TEST_F(SystemPropertiesTest, DeviceTypeAccessors) {
+  EXPECT_EQ(properties_->device_type(), properties_->device_type_);
+}
+
+TEST_F(SystemPropertiesTest, api_version_CachedFromAdapter) {
+  EXPECT_EQ(properties_->api_version(), properties_->api_version_);
+}
+
+TEST_F(SystemPropertiesTest, ua_model_CachedFromAdapter) {
+  EXPECT_EQ(properties_->ua_model(), properties_->ua_model_);
+}
+
+TEST_F(SystemPropertiesTest, os_dist_version_CachedFromAdapter) {
+  EXPECT_EQ(properties_->os_dist_version(), properties_->os_dist_version_);
+}
+
+TEST_F(SystemPropertiesTest, SetPageScale_Toggle) {
+  EXPECT_EQ(IsPageScale(), g_page_scale);
+  SetPageScale(!g_page_scale);
+  EXPECT_EQ(IsPageScale(), !original_page_scale_);
+  SetPageScale(original_page_scale_);
+  EXPECT_EQ(IsPageScale(), original_page_scale_);
+}
+
 TEST_F(SystemPropertiesTest, NotifyIsPcModeReturnsFalseWhenUnsupported) {
   InstallMockAdapter();
   EXPECT_CALL(
@@ -304,6 +362,56 @@ TEST_F(SystemPropertiesTest, MutableGlobalStateAccessors) {
   SetPageScale(original_page_scale);
 }
 
+TEST_F(SystemPropertiesTest, CachedPropertyAccessors_MajorVersions) {
+  const int32_t original_major_version = properties_->major_version_;
+  const int32_t original_senior_version = properties_->senior_version_;
+  const std::string original_os_version = properties_->os_version_;
+  const std::string original_base_os_name = properties_->base_os_name_;
+  properties_->major_version_ = 4;
+  properties_->senior_version_ = 2;
+  properties_->os_version_ = "1.2.3";
+  properties_->base_os_name_ = "BaseTest";
+
+  EXPECT_EQ(MajorVersion(), 4);
+  EXPECT_EQ(SeniorVersion(), 2);
+  EXPECT_EQ(OsVersion(), "1.2.3");
+  EXPECT_EQ(BaseOsName(), "BaseTest");
+
+  properties_->major_version_ = original_major_version;
+  properties_->senior_version_ = original_senior_version;
+  properties_->os_version_ = original_os_version;
+  properties_->base_os_name_ = original_base_os_name;
+}
+
+TEST_F(SystemPropertiesTest, IsCompatibleMode_DefaultInstance) {
+  const ProductDeviceType original_device_type = properties_->device_type_;
+  const std::string original_compatible_device_type =
+      properties_->compatible_device_type_;
+  properties_->device_type_ = ProductDeviceType::DEVICE_TYPE_2IN1;
+  properties_->compatible_device_type_ = "Tablet";
+  EXPECT_TRUE(IsCompatibleMode());
+  properties_->compatible_device_type_ = "unknown";
+  EXPECT_FALSE(IsCompatibleMode());
+  properties_->device_type_ = original_device_type;
+  properties_->compatible_device_type_ = original_compatible_device_type;
+}
+
+TEST_F(SystemPropertiesTest, IsEmulator_DefaultInstance) {
+  const std::string original = properties_->product_model_;
+  properties_->product_model_ = "emulator";
+  EXPECT_TRUE(IsEmulator());
+  properties_->product_model_ = original;
+}
+
+TEST_F(SystemPropertiesTest, IsMobileTabletWearable_DefaultInstance) {
+  const ProductDeviceType original = properties_->device_type_;
+  properties_->device_type_ = ProductDeviceType::DEVICE_TYPE_WEARABLE;
+  EXPECT_TRUE(IsWearableDevice());
+  EXPECT_FALSE(IsMobileDevice());
+  EXPECT_FALSE(IsTabletDevice());
+  properties_->device_type_ = original;
+}
+
 TEST_F(SystemPropertiesTest, CachedPropertyAccessors) {
   const int32_t original_major_version = properties_->major_version_;
   const int32_t original_senior_version = properties_->senior_version_;
@@ -403,7 +511,7 @@ TEST_F(SystemPropertiesTest, IsAiHdrEnabledOhos_Enabled) {
 }
 
 TEST_F(SystemPropertiesTest, IsAiHdrEnabledOhos_CachedAfterFirstCall) {
-  // IsAiHdrEnabledOhos result is cached; returns same value without re-querying.
+  // Result is cached; same value returned without re-querying.
   EXPECT_TRUE(IsAiHdrEnabledOhos());
 }
 }  // namespace ohos

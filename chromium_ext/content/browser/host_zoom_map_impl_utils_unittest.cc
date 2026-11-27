@@ -107,5 +107,23 @@ TEST_F(HostZoomMapImplUtilsTest, IsZoomTooFast_FrequencyLimit4) {
   time += base::Milliseconds(30);
   EXPECT_FALSE(utils_->IsZoomTooFast(host, time, zoom_level));
 }
+
+/**
+ * @tc.name: IsZoomTooFast_MultipleHosts
+ * @tc.desc: Test that zoom history is tracked per host independently
+ * @tc.type: FUNC
+ */
+TEST_F(HostZoomMapImplUtilsTest, IsZoomTooFast_MultipleHosts) {
+  base::Time now = base::Time::Now();
+  double zoom_level = 1.0;
+  EXPECT_FALSE(utils_->IsZoomTooFast("a.com", now, zoom_level));
+  // A different host has no recorded zoom history yet.
+  EXPECT_FALSE(utils_->IsZoomTooFast("b.com", now, zoom_level));
+  // The second zoom on b.com within the frequency limit is rejected.
+  EXPECT_TRUE(utils_->IsZoomTooFast("b.com", now, zoom_level));
+  // The frequency state of a.com is unaffected by b.com zoom events.
+  base::Time later = now + base::Milliseconds(40);
+  EXPECT_FALSE(utils_->IsZoomTooFast("a.com", later, zoom_level));
+}
 #endif
 }  // namespace content
