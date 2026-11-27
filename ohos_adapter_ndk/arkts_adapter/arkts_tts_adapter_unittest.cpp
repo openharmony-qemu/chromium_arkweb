@@ -16,9 +16,12 @@
 #include "arkweb/build/features/features.h"
 #if BUILDFLAG(ARKWEB_TEST)
 
+#include <atomic>
+#include <chrono>
 #include <cstring>
 #include <memory>
 #include <ranges>
+#include <thread>
 
 #include <bundle/native_interface_bundle.h>
 #include <gmock/gmock.h>
@@ -102,9 +105,98 @@ class ArktsTtsAdapterTest : public testing::Test {
     mock_napi_.reset();
   }
 
+  // Process() drives the napi runtime through several out-param based calls.
+  // The mocks must fill those out-params, otherwise the implementation reads
+  // uninitialized values and exits early.
+  void SetUpRuntimeMocks(napi_env env, napi_handle_scope scope, napi_ref ref,
+                         napi_value engine) {
+    ON_CALL(*g_MockNapiFunctions, napi_create_ark_runtime(testing::_))
+        .WillByDefault(testing::DoAll(testing::SetArgPointee<0>(env),
+                                      testing::Return(napi_ok)));
+    ON_CALL(*g_MockNapiFunctions, napi_open_handle_scope(env, testing::_))
+        .WillByDefault(testing::DoAll(testing::SetArgPointee<1>(scope),
+                                      testing::Return(napi_ok)));
+    ON_CALL(*g_MockNapiFunctions, napi_close_handle_scope(env, scope))
+        .WillByDefault(testing::Return(napi_ok));
+    ON_CALL(*g_MockNapiFunctions, napi_destroy_ark_runtime(testing::_))
+        .WillByDefault(testing::Return(napi_ok));
+    ON_CALL(*g_MockNapiFunctions, napi_run_event_loop(env, testing::_))
+        .WillByDefault(testing::Return(napi_ok));
+    ON_CALL(*g_MockNapiFunctions, napi_get_reference_value(env, ref, testing::_))
+        .WillByDefault(testing::DoAll(testing::SetArgPointee<2>(engine),
+                                      testing::Return(napi_ok)));
+  }
+
+  // CreateEngine() returns the napi_create_function out-param; without this
+  // ON_CALL the mock leaves it default(null), so Process() exits from the
+  // START case and never reaches WAIT_ENGINE_CALLBACK.
+  void SetUpCreateEngineMock(napi_env env) {
+    napi_value createEngineCb = reinterpret_cast<napi_value>(0x6);
+    ON_CALL(*g_MockNapiFunctions,
+            napi_create_function(env, "createEngine", testing::_, testing::_,
+                                 testing::_, testing::_))
+        .WillByDefault(testing::DoAll(testing::SetArgPointee<5>(createEngineCb),
+                                      testing::Return(napi_ok)));
+  }
+
+  void SetUpNamedPropertyMock(napi_env env, napi_value engine,
+                              const char* name, napi_value func) {
+    ON_CALL(*g_MockNapiFunctions,
+            napi_get_named_property(env, engine, name, testing::_))
+        .WillByDefault(testing::DoAll(testing::SetArgPointee<3>(func),
+                                      testing::Return(napi_ok)));
+  }
+
+  // Speak() bails out early when the napi_create_object out-param (e.g.
+  // jsExtraParams) stays null: SpeakExtraParams* short-circuit on the null
+  // jsExtraParams before reaching the mocked speak call.
+  void SetUpSpeakParamsMocks(napi_env env) {
+    ON_CALL(*g_MockNapiFunctions, napi_create_object(env, testing::_))
+        .WillByDefault(testing::DoAll(
+            testing::SetArgPointee<1>(reinterpret_cast<napi_value>(0x7)),
+            testing::Return(napi_ok)));
+    ON_CALL(*g_MockNapiFunctions,
+            napi_create_string_utf8(env, testing::_, testing::_, testing::_))
+        .WillByDefault(testing::Return(napi_ok));
+    ON_CALL(*g_MockNapiFunctions,
+            napi_set_named_property(env, testing::_, testing::_, testing::_))
+        .WillByDefault(testing::Return(napi_ok));
+    ON_CALL(*g_MockNapiFunctions, napi_create_double(env, testing::_, testing::_))
+        .WillByDefault(testing::Return(napi_ok));
+    ON_CALL(*g_MockNapiFunctions, napi_create_int32(env, testing::_, testing::_))
+        .WillByDefault(testing::Return(napi_ok));
+  }
+
   std::unique_ptr<MockNapiFunctions> mock_napi_;
   const int TEST_NWEB = 1001;
 };
+
+// Process() resets the state machine to START on entry, so a test cannot
+// pre-seed a state before calling it. Instead an external thread waits for the
+// loop to settle on WAIT_ENGINE_CALLBACK and then drives the transition under
+// test. Polling replaces fixed sleeps so the tests stay deterministic under
+// load.
+static bool WaitForState(ArktsTtsAdapter& adapter, int nweb, TtsState expected,
+                         int timeout_ms = 3000) {
+  for (int waited = 0; waited < timeout_ms; waited += 5) {
+    if (adapter.GetState(nweb) == expected) {
+      return true;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  return adapter.GetState(nweb) == expected;
+}
+
+static bool WaitForCount(const std::atomic<int>& counter, int expected,
+                         int timeout_ms = 3000) {
+  for (int waited = 0; waited < timeout_ms; waited += 5) {
+    if (counter.load() >= expected) {
+      return true;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  return counter.load() >= expected;
+}
 
 TEST_F(ArktsTtsAdapterTest, TtsEngineParams_001) {
   std::map<std::string, std::string> extraParams{
@@ -2889,6 +2981,698 @@ TEST_F(ArktsTtsAdapterTest, ListVoicesCallback_006_GetNamedPropertyFailure) {
 
   auto voices = ArktsTtsAdapter::GetInstance().GetVoiceInfos();
   EXPECT_TRUE(voices.empty());
+}
+
+// ==================== Process() state machine loop branches ====================
+// Process() runs a polling loop; each test drives one transition inside the
+// loop, then flips exit_ via Exit() from another thread (or pre-seeds exit_)
+// so the loop terminates deterministically.
+
+TEST_F(ArktsTtsAdapterTest, Process_005_StartCreateEngineFailure) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  int nweb = TEST_NWEB;
+  napi_env env = reinterpret_cast<napi_env>(0x1);
+  napi_handle_scope scope = reinterpret_cast<napi_handle_scope>(0x2);
+
+  ON_CALL(*g_MockNapiFunctions, napi_create_ark_runtime(testing::_))
+      .WillByDefault(testing::DoAll(testing::SetArgPointee<0>(env),
+                                    testing::Return(napi_ok)));
+  ON_CALL(*g_MockNapiFunctions, napi_open_handle_scope(env, testing::_))
+      .WillByDefault(testing::DoAll(testing::SetArgPointee<1>(scope),
+                                    testing::Return(napi_ok)));
+  ON_CALL(*g_MockNapiFunctions, napi_close_handle_scope(env, scope))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions, napi_destroy_ark_runtime(testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions, napi_run_event_loop(env, testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+  // CreateEngine fails at load module -> the START branch calls Exit() and the
+  // loop ends without any external driver. The EXPECT_CALL proves the START
+  // branch actually ran (state_ is erased before Process() returns, so
+  // GetState()/IsExit() alone cannot distinguish the branches).
+  EXPECT_CALL(*g_MockNapiFunctions,
+              napi_load_module_with_info(env, testing::_, testing::_, testing::_))
+      .Times(testing::AtLeast(1))
+      .WillRepeatedly(testing::Return(napi_invalid_arg));
+
+  adapter.SetNweb(nweb);
+  adapter.Process(nweb, TtsState::NONE);
+  EXPECT_TRUE(adapter.IsExit(nweb));
+  adapter.EraseNweb(nweb);
+}
+
+TEST_F(ArktsTtsAdapterTest, Process_006_EngineOkTransition) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  int nweb = TEST_NWEB;
+  napi_env env = reinterpret_cast<napi_env>(0x1);
+  napi_handle_scope scope = reinterpret_cast<napi_handle_scope>(0x2);
+  std::atomic<int> callback_count(0);
+
+  ON_CALL(*g_MockNapiFunctions, napi_create_ark_runtime(testing::_))
+      .WillByDefault(testing::DoAll(testing::SetArgPointee<0>(env),
+                                    testing::Return(napi_ok)));
+  ON_CALL(*g_MockNapiFunctions, napi_open_handle_scope(env, testing::_))
+      .WillByDefault(testing::DoAll(testing::SetArgPointee<1>(scope),
+                                    testing::Return(napi_ok)));
+  ON_CALL(*g_MockNapiFunctions, napi_close_handle_scope(env, scope))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions, napi_destroy_ark_runtime(testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions, napi_run_event_loop(env, testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+
+  // CreateEngine() returns the napi_create_function out-param; without this
+  // ON_CALL the mock leaves it default(null), so Process() exits from the
+  // START case and never reaches WAIT_ENGINE_CALLBACK.
+  napi_value createEngineCb = reinterpret_cast<napi_value>(0x6);
+  ON_CALL(*g_MockNapiFunctions,
+          napi_create_function(env, "createEngine", testing::_, testing::_,
+                               testing::_, testing::_))
+      .WillByDefault(testing::DoAll(
+          testing::SetArgPointee<5>(createEngineCb),
+          testing::Return(napi_ok)));
+
+  adapter.SetNweb(nweb);
+  adapter.Register(nweb, [&callback_count](int, TtsState state, bool ok) {
+    if (state == TtsState::SPEAK_START && ok) {
+      callback_count++;
+    }
+  });
+  // The ENGINE_OK branch transitions to the state passed to Process(); use
+  // SPEAK_START so the next iteration invokes the callback (observable side
+  // effect proving the branch was reached).
+  std::thread driver([&adapter, nweb, &callback_count]() {
+    if (WaitForState(adapter, nweb, TtsState::WAIT_ENGINE_CALLBACK)) {
+      adapter.TransitionTo(nweb, TtsState::ENGINE_OK);
+    } else {
+      adapter.Exit(nweb);
+      return;
+    }
+    WaitForCount(callback_count, 1);
+    adapter.Exit(nweb);
+  });
+  adapter.Process(nweb, TtsState::SPEAK_START);
+  driver.join();
+  EXPECT_GE(callback_count.load(), 1);
+  adapter.EraseNweb(nweb);
+}
+
+TEST_F(ArktsTtsAdapterTest, Process_007_SpeakStartCallback) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  int nweb = TEST_NWEB;
+  napi_env env = reinterpret_cast<napi_env>(0x1);
+  napi_handle_scope scope = reinterpret_cast<napi_handle_scope>(0x2);
+  std::atomic<int> callback_count(0);
+
+  ON_CALL(*g_MockNapiFunctions, napi_create_ark_runtime(testing::_))
+      .WillByDefault(testing::DoAll(testing::SetArgPointee<0>(env),
+                                    testing::Return(napi_ok)));
+  ON_CALL(*g_MockNapiFunctions, napi_open_handle_scope(env, testing::_))
+      .WillByDefault(testing::DoAll(testing::SetArgPointee<1>(scope),
+                                    testing::Return(napi_ok)));
+  ON_CALL(*g_MockNapiFunctions, napi_close_handle_scope(env, scope))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions, napi_destroy_ark_runtime(testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions, napi_run_event_loop(env, testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+
+  // CreateEngine() returns the napi_create_function out-param; without this
+  // ON_CALL the mock leaves it default(null), so Process() exits from the
+  // START case and never reaches WAIT_ENGINE_CALLBACK.
+  napi_value createEngineCb = reinterpret_cast<napi_value>(0x6);
+  ON_CALL(*g_MockNapiFunctions,
+          napi_create_function(env, "createEngine", testing::_, testing::_,
+                               testing::_, testing::_))
+      .WillByDefault(testing::DoAll(
+          testing::SetArgPointee<5>(createEngineCb),
+          testing::Return(napi_ok)));
+
+  adapter.SetNweb(nweb);
+  adapter.Register(nweb, [&callback_count](int, TtsState state, bool ok) {
+    if (state == TtsState::SPEAK_START) {
+      EXPECT_TRUE(ok);
+      callback_count++;
+    }
+  });
+  // Wait for the loop to leave START, then drive SPEAK_START: the branch calls
+  // Callback(SPEAK_START,true) and transitions to NONE; exit once the callback
+  // is observed.
+  std::thread driver([&adapter, nweb, &callback_count]() {
+    if (WaitForState(adapter, nweb, TtsState::WAIT_ENGINE_CALLBACK)) {
+      adapter.TransitionTo(nweb, TtsState::SPEAK_START);
+    } else {
+      adapter.Exit(nweb);
+      return;
+    }
+    WaitForCount(callback_count, 1);
+    adapter.Exit(nweb);
+  });
+  adapter.Process(nweb, TtsState::NONE);
+  driver.join();
+  EXPECT_GE(callback_count.load(), 1);
+  adapter.EraseNweb(nweb);
+}
+
+TEST_F(ArktsTtsAdapterTest, Process_008_ErrorStateCallbackAndExit) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  int nweb = TEST_NWEB;
+  napi_env env = reinterpret_cast<napi_env>(0x1);
+  napi_handle_scope scope = reinterpret_cast<napi_handle_scope>(0x2);
+  std::atomic<int> error_count(0);
+
+  ON_CALL(*g_MockNapiFunctions, napi_create_ark_runtime(testing::_))
+      .WillByDefault(testing::DoAll(testing::SetArgPointee<0>(env),
+                                    testing::Return(napi_ok)));
+  ON_CALL(*g_MockNapiFunctions, napi_open_handle_scope(env, testing::_))
+      .WillByDefault(testing::DoAll(testing::SetArgPointee<1>(scope),
+                                    testing::Return(napi_ok)));
+  ON_CALL(*g_MockNapiFunctions, napi_close_handle_scope(env, scope))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions, napi_destroy_ark_runtime(testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions, napi_run_event_loop(env, testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+
+  // CreateEngine() returns the napi_create_function out-param; without this
+  // ON_CALL the mock leaves it default(null), so Process() exits from the
+  // START case and never reaches WAIT_ENGINE_CALLBACK.
+  napi_value createEngineCb = reinterpret_cast<napi_value>(0x6);
+  ON_CALL(*g_MockNapiFunctions,
+          napi_create_function(env, "createEngine", testing::_, testing::_,
+                               testing::_, testing::_))
+      .WillByDefault(testing::DoAll(
+          testing::SetArgPointee<5>(createEngineCb),
+          testing::Return(napi_ok)));
+
+  adapter.SetNweb(nweb);
+  adapter.Register(nweb, [&error_count](int, TtsState state, bool ok) {
+    if (state == TtsState::ERROR) {
+      EXPECT_FALSE(ok);
+      error_count++;
+    }
+  });
+  // The ERROR branch calls Callback(ERROR,false) then Exit() itself, so the
+  // loop ends without a further external Exit.
+  std::thread driver([&adapter, nweb]() {
+    if (WaitForState(adapter, nweb, TtsState::WAIT_ENGINE_CALLBACK)) {
+      adapter.TransitionTo(nweb, TtsState::ERROR);
+    } else {
+      adapter.Exit(nweb);
+    }
+  });
+  adapter.Process(nweb, TtsState::NONE);
+  driver.join();
+  EXPECT_GE(error_count.load(), 1);
+  adapter.EraseNweb(nweb);
+}
+
+TEST_F(ArktsTtsAdapterTest, Process_009_FinishedSuccessCallbackAndExit) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  int nweb = TEST_NWEB;
+  napi_env env = reinterpret_cast<napi_env>(0x1);
+  napi_handle_scope scope = reinterpret_cast<napi_handle_scope>(0x2);
+  std::atomic<int> finish_count(0);
+
+  ON_CALL(*g_MockNapiFunctions, napi_create_ark_runtime(testing::_))
+      .WillByDefault(testing::DoAll(testing::SetArgPointee<0>(env),
+                                    testing::Return(napi_ok)));
+  ON_CALL(*g_MockNapiFunctions, napi_open_handle_scope(env, testing::_))
+      .WillByDefault(testing::DoAll(testing::SetArgPointee<1>(scope),
+                                    testing::Return(napi_ok)));
+  ON_CALL(*g_MockNapiFunctions, napi_close_handle_scope(env, scope))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions, napi_destroy_ark_runtime(testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions, napi_run_event_loop(env, testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+
+  // CreateEngine() returns the napi_create_function out-param; without this
+  // ON_CALL the mock leaves it default(null), so Process() exits from the
+  // START case and never reaches WAIT_ENGINE_CALLBACK.
+  napi_value createEngineCb = reinterpret_cast<napi_value>(0x6);
+  ON_CALL(*g_MockNapiFunctions,
+          napi_create_function(env, "createEngine", testing::_, testing::_,
+                               testing::_, testing::_))
+      .WillByDefault(testing::DoAll(
+          testing::SetArgPointee<5>(createEngineCb),
+          testing::Return(napi_ok)));
+
+  adapter.SetNweb(nweb);
+  adapter.Register(nweb, [&finish_count](int, TtsState state, bool ok) {
+    if (state == TtsState::FINISHED_SUCCESS) {
+      EXPECT_TRUE(ok);
+      finish_count++;
+    }
+  });
+  // The FINISHED_SUCCESS branch calls Callback(...,true) then Exit() itself.
+  std::thread driver([&adapter, nweb]() {
+    if (WaitForState(adapter, nweb, TtsState::WAIT_ENGINE_CALLBACK)) {
+      adapter.TransitionTo(nweb, TtsState::FINISHED_SUCCESS);
+    } else {
+      adapter.Exit(nweb);
+    }
+  });
+  adapter.Process(nweb, TtsState::NONE);
+  driver.join();
+  EXPECT_GE(finish_count.load(), 1);
+  adapter.EraseNweb(nweb);
+}
+
+TEST_F(ArktsTtsAdapterTest, Process_010_StopStateExit) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  int nweb = TEST_NWEB;
+  napi_env env = reinterpret_cast<napi_env>(0x1);
+  napi_handle_scope scope = reinterpret_cast<napi_handle_scope>(0x2);
+  napi_ref ref = reinterpret_cast<napi_ref>(0x3);
+  napi_value engine = reinterpret_cast<napi_value>(0x4);
+  napi_value stopFunc = reinterpret_cast<napi_value>(0x5);
+
+  SetUpRuntimeMocks(env, scope, ref, engine);
+  SetUpNamedPropertyMock(env, engine, "stop", stopFunc);
+  // CreateEngine() also invokes napi_call_function (with a null function), so a
+  // narrow EXPECT_CALL would treat that call as unexpected. Match all calls and
+  // count the ones that target the engine's stop function.
+  std::atomic<int> stop_calls(0);
+  EXPECT_CALL(*g_MockNapiFunctions,
+              napi_call_function(env, testing::_, testing::_, testing::_,
+                                 testing::_, testing::_))
+      .Times(testing::AnyNumber())
+      .WillRepeatedly(testing::Invoke(
+          [&stop_calls, stopFunc](napi_env, napi_value, napi_value func,
+                                  size_t, const napi_value*, napi_value*) {
+            if (func == stopFunc) {
+              stop_calls++;
+            }
+            return napi_ok;
+          }));
+
+  SetUpCreateEngineMock(env);
+
+  adapter.SetNweb(nweb);
+  adapter.SetRef(nweb, ref);
+  std::thread driver([&adapter, nweb]() {
+    if (WaitForState(adapter, nweb, TtsState::WAIT_ENGINE_CALLBACK)) {
+      adapter.TransitionTo(nweb, TtsState::STOP);
+    } else {
+      adapter.Exit(nweb);
+    }
+  });
+  adapter.Process(nweb, TtsState::NONE);
+  driver.join();
+  EXPECT_GE(stop_calls.load(), 1);
+  adapter.EraseNweb(nweb);
+}
+
+TEST_F(ArktsTtsAdapterTest, Process_011_ListenerFailCallbackAndExit) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  int nweb = TEST_NWEB;
+  napi_env env = reinterpret_cast<napi_env>(0x1);
+  napi_handle_scope scope = reinterpret_cast<napi_handle_scope>(0x2);
+  napi_ref ref = reinterpret_cast<napi_ref>(0x3);
+  std::atomic<int> error_count(0);
+
+  ON_CALL(*g_MockNapiFunctions, napi_create_ark_runtime(testing::_))
+      .WillByDefault(testing::DoAll(testing::SetArgPointee<0>(env),
+                                    testing::Return(napi_ok)));
+  ON_CALL(*g_MockNapiFunctions, napi_open_handle_scope(env, testing::_))
+      .WillByDefault(testing::DoAll(testing::SetArgPointee<1>(scope),
+                                    testing::Return(napi_ok)));
+  ON_CALL(*g_MockNapiFunctions, napi_close_handle_scope(env, scope))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions, napi_destroy_ark_runtime(testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions, napi_run_event_loop(env, testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+  // GetEngine fails -> SetListener gets nullptr engine -> returns nullptr
+  ON_CALL(*g_MockNapiFunctions, napi_get_reference_value(env, ref, testing::_))
+      .WillByDefault(testing::Return(napi_invalid_arg));
+
+  // CreateEngine() returns the napi_create_function out-param; without this
+  // ON_CALL the mock leaves it default(null), so Process() exits from the
+  // START case and never reaches WAIT_ENGINE_CALLBACK.
+  napi_value createEngineCb = reinterpret_cast<napi_value>(0x6);
+  ON_CALL(*g_MockNapiFunctions,
+          napi_create_function(env, "createEngine", testing::_, testing::_,
+                               testing::_, testing::_))
+      .WillByDefault(testing::DoAll(
+          testing::SetArgPointee<5>(createEngineCb),
+          testing::Return(napi_ok)));
+
+  adapter.SetNweb(nweb);
+  adapter.SetRef(nweb, ref);
+  adapter.Register(nweb, [&error_count](int, TtsState state, bool ok) {
+    if (state == TtsState::ERROR) {
+      EXPECT_FALSE(ok);
+      error_count++;
+    }
+  });
+  // The LISTENER branch fails SetListener (null engine) -> Callback(ERROR,false)
+  // then Exit() itself.
+  std::thread driver([&adapter, nweb]() {
+    if (WaitForState(adapter, nweb, TtsState::WAIT_ENGINE_CALLBACK)) {
+      adapter.TransitionTo(nweb, TtsState::LISTENER);
+    } else {
+      adapter.Exit(nweb);
+    }
+  });
+  adapter.Process(nweb, TtsState::NONE);
+  driver.join();
+  EXPECT_GE(error_count.load(), 1);
+  adapter.EraseNweb(nweb);
+}
+
+TEST_F(ArktsTtsAdapterTest, Process_012_SpeakStateCallsSpeak) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  int nweb = TEST_NWEB;
+  napi_env env = reinterpret_cast<napi_env>(0x1);
+  napi_handle_scope scope = reinterpret_cast<napi_handle_scope>(0x2);
+  napi_ref ref = reinterpret_cast<napi_ref>(0x3);
+  napi_value engine = reinterpret_cast<napi_value>(0x4);
+  napi_value speakFunc = reinterpret_cast<napi_value>(0x5);
+  std::atomic<int> speak_calls(0);
+
+  SetUpRuntimeMocks(env, scope, ref, engine);
+  SetUpNamedPropertyMock(env, engine, "speak", speakFunc);
+  SetUpSpeakParamsMocks(env);
+  ON_CALL(*g_MockNapiFunctions,
+          napi_call_function(env, engine, speakFunc, 2, testing::_, testing::_))
+      .WillByDefault(testing::Invoke([&speak_calls](napi_env, napi_value,
+                                                    napi_value, size_t,
+                                                    const napi_value*,
+                                                    napi_value*) {
+        speak_calls++;
+        return napi_ok;
+      }));
+
+  SetUpCreateEngineMock(env);
+
+  adapter.SetNweb(nweb);
+  adapter.SetRef(nweb, ref);
+  adapter.SetText(nweb, "hello tts");
+  // The SPEAK branch calls Speak() then transitions to NONE; exit once the
+  // engine's speak function has been invoked.
+  std::thread driver([&adapter, nweb, &speak_calls]() {
+    if (WaitForState(adapter, nweb, TtsState::WAIT_ENGINE_CALLBACK)) {
+      adapter.TransitionTo(nweb, TtsState::SPEAK);
+    } else {
+      adapter.Exit(nweb);
+      return;
+    }
+    WaitForCount(speak_calls, 1);
+    adapter.Exit(nweb);
+  });
+  adapter.Process(nweb, TtsState::NONE);
+  driver.join();
+  EXPECT_GE(speak_calls.load(), 1);
+  adapter.EraseNweb(nweb);
+}
+
+TEST_F(ArktsTtsAdapterTest, Process_013_ListVoicesBoundedPump) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  int nweb = TEST_NWEB;
+  napi_env env = reinterpret_cast<napi_env>(0x1);
+  napi_handle_scope scope = reinterpret_cast<napi_handle_scope>(0x2);
+  napi_ref ref = reinterpret_cast<napi_ref>(0x3);
+  napi_value engine = reinterpret_cast<napi_value>(0x4);
+  napi_value listVoicesFunc = reinterpret_cast<napi_value>(0x5);
+
+  SetUpRuntimeMocks(env, scope, ref, engine);
+  SetUpNamedPropertyMock(env, engine, "listVoices", listVoicesFunc);
+  // CreateEngine() also invokes napi_call_function (with a null function), so a
+  // narrow EXPECT_CALL would treat that call as unexpected. Match all calls and
+  // count the ones that target the engine's listVoices function.
+  std::atomic<int> list_voices_calls(0);
+  EXPECT_CALL(*g_MockNapiFunctions,
+              napi_call_function(env, testing::_, testing::_, testing::_,
+                                 testing::_, testing::_))
+      .Times(testing::AnyNumber())
+      .WillRepeatedly(testing::Invoke(
+          [&list_voices_calls, listVoicesFunc](napi_env, napi_value,
+                                               napi_value func, size_t,
+                                               const napi_value*,
+                                               napi_value*) {
+            if (func == listVoicesFunc) {
+              list_voices_calls++;
+            }
+            return napi_ok;
+          }));
+
+  SetUpCreateEngineMock(env);
+
+  adapter.SetNweb(nweb);
+  adapter.SetRef(nweb, ref);
+  std::thread driver([&adapter, nweb]() {
+    if (WaitForState(adapter, nweb, TtsState::WAIT_ENGINE_CALLBACK)) {
+      adapter.TransitionTo(nweb, TtsState::LISTVOICES);
+    } else {
+      adapter.Exit(nweb);
+    }
+  });
+  adapter.Process(nweb, TtsState::NONE);
+  driver.join();
+  EXPECT_GE(list_voices_calls.load(), 1);
+  adapter.EraseNweb(nweb);
+}
+
+// ==================== Engine creation / listener / voices success chains ====
+
+TEST_F(ArktsTtsAdapterTest, CreateEngine_006_SuccessChain) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  napi_env env = reinterpret_cast<napi_env>(0x1);
+  napi_value ttsModule = reinterpret_cast<napi_value>(0x2);
+  napi_value createEngineFunc = reinterpret_cast<napi_value>(0x3);
+  napi_value createEngineCb = reinterpret_cast<napi_value>(0x4);
+  napi_value jsInitParams = reinterpret_cast<napi_value>(0x5);
+  int nweb = TEST_NWEB;
+
+  ON_CALL(*g_MockNapiFunctions,
+          napi_load_module_with_info(env, "@hms.ai.textToSpeech", testing::_,
+                                     testing::_))
+      .WillByDefault(testing::DoAll(testing::SetArgPointee<3>(ttsModule),
+                                    testing::Return(napi_ok)));
+  ON_CALL(*g_MockNapiFunctions,
+          napi_get_named_property(env, ttsModule, "createEngine", testing::_))
+      .WillByDefault(testing::DoAll(testing::SetArgPointee<3>(createEngineFunc),
+                                    testing::Return(napi_ok)));
+  ON_CALL(*g_MockNapiFunctions,
+          napi_create_function(env, "createEngine", testing::_, testing::_,
+                               testing::_, testing::_))
+      .WillByDefault(testing::DoAll(testing::SetArgPointee<5>(createEngineCb),
+                                    testing::Return(napi_ok)));
+  ON_CALL(*g_MockNapiFunctions, napi_create_object(env, testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions,
+          napi_wrap(env, jsInitParams, testing::_, testing::_, testing::_,
+                    testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions,
+          napi_call_function(env, nullptr, createEngineFunc, 2, testing::_,
+                             testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+
+  napi_value result = adapter.CreateEngine(env, nweb);
+  EXPECT_EQ(result, createEngineCb);
+}
+
+TEST_F(ArktsTtsAdapterTest, SetListener_006_SuccessChain) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  napi_env env = reinterpret_cast<napi_env>(0x1);
+  napi_value ttsEngine = reinterpret_cast<napi_value>(0x2);
+  napi_value setListenerFunc = reinterpret_cast<napi_value>(0x3);
+  napi_value jsSpeakListener = reinterpret_cast<napi_value>(0x4);
+  int nweb = TEST_NWEB;
+
+  ON_CALL(*g_MockNapiFunctions,
+          napi_get_named_property(env, ttsEngine, "setListener", testing::_))
+      .WillByDefault(testing::DoAll(testing::SetArgPointee<3>(setListenerFunc),
+                                    testing::Return(napi_ok)));
+  ON_CALL(*g_MockNapiFunctions, napi_create_object(env, testing::_))
+      .WillByDefault(testing::DoAll(testing::SetArgPointee<1>(jsSpeakListener),
+                                    testing::Return(napi_ok)));
+  ON_CALL(*g_MockNapiFunctions,
+          napi_wrap(env, jsSpeakListener, testing::_, testing::_, testing::_,
+                    testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions,
+          napi_define_properties(env, jsSpeakListener, testing::_,
+                                 testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions,
+          napi_call_function(env, ttsEngine, setListenerFunc, 1, testing::_,
+                             testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+
+  napi_value result = adapter.SetListener(env, ttsEngine, nweb);
+  EXPECT_EQ(result, setListenerFunc);
+}
+
+TEST_F(ArktsTtsAdapterTest, ListVoices_007_SuccessChain) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  napi_env env = reinterpret_cast<napi_env>(0x1);
+  napi_value ttsEngine = reinterpret_cast<napi_value>(0x2);
+  napi_value listVoicesFunc = reinterpret_cast<napi_value>(0x3);
+  napi_value jsVoiceQuery = reinterpret_cast<napi_value>(0x4);
+  napi_value listVoiceCb = reinterpret_cast<napi_value>(0x5);
+  int nweb = TEST_NWEB;
+
+  ON_CALL(*g_MockNapiFunctions,
+          napi_get_named_property(env, ttsEngine, "listVoices", testing::_))
+      .WillByDefault(testing::DoAll(testing::SetArgPointee<3>(listVoicesFunc),
+                                    testing::Return(napi_ok)));
+  ON_CALL(*g_MockNapiFunctions, napi_create_object(env, testing::_))
+      .WillByDefault(testing::DoAll(testing::SetArgPointee<1>(jsVoiceQuery),
+                                    testing::Return(napi_ok)));
+  ON_CALL(*g_MockNapiFunctions,
+          napi_create_string_utf8(env, testing::_, testing::_, testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions,
+          napi_set_named_property(env, jsVoiceQuery, testing::_, testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions, napi_create_int32(env, 1, testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions,
+          napi_create_function(env, "listVoice", testing::_, testing::_,
+                               testing::_, testing::_))
+      .WillByDefault(testing::DoAll(testing::SetArgPointee<5>(listVoiceCb),
+                                    testing::Return(napi_ok)));
+  ON_CALL(*g_MockNapiFunctions,
+          napi_call_function(env, ttsEngine, listVoicesFunc, 2, testing::_,
+                             testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+
+  napi_value result = adapter.ListVoices(env, ttsEngine, nweb);
+  EXPECT_EQ(result, nullptr);
+}
+
+TEST_F(ArktsTtsAdapterTest, Speak_007_SuccessChain) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  napi_env env = reinterpret_cast<napi_env>(0x1);
+  napi_value ttsEngine = reinterpret_cast<napi_value>(0x2);
+  napi_value speakFunc = reinterpret_cast<napi_value>(0x3);
+  napi_value jsSpeakParams = reinterpret_cast<napi_value>(0x4);
+  napi_value jsExtraParams = reinterpret_cast<napi_value>(0x5);
+  int nweb = TEST_NWEB;
+
+  ON_CALL(*g_MockNapiFunctions,
+          napi_get_named_property(env, ttsEngine, "speak", testing::_))
+      .WillByDefault(testing::DoAll(testing::SetArgPointee<3>(speakFunc),
+                                    testing::Return(napi_ok)));
+  ON_CALL(*g_MockNapiFunctions, napi_create_object(env, testing::_))
+      .WillByDefault(testing::Invoke([jsExtraParams, jsSpeakParams](
+                                         napi_env, napi_value* result) {
+        *result = jsExtraParams;  // both objects mocked as jsExtraParams value
+        (void)jsSpeakParams;
+        return napi_ok;
+      }));
+  ON_CALL(*g_MockNapiFunctions,
+          napi_create_string_utf8(env, testing::_, testing::_, testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions,
+          napi_create_double(env, testing::_, testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions, napi_create_int32(env, testing::_, testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions,
+          napi_set_named_property(env, jsExtraParams, testing::_, testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+  ON_CALL(*g_MockNapiFunctions,
+          napi_call_function(env, ttsEngine, speakFunc, 2, testing::_,
+                             testing::_))
+      .WillByDefault(testing::Return(napi_ok));
+
+  napi_value result = adapter.Speak(env, ttsEngine, nweb, "hello world");
+  EXPECT_EQ(result, nullptr);
+}
+
+TEST_F(ArktsTtsAdapterTest, GetInstance_002_SameInstanceAfterAccess) {
+  ArktsTtsAdapter& first = ArktsTtsAdapter::GetInstance();
+  ArktsTtsAdapter& second = ArktsTtsAdapter::GetInstance();
+  EXPECT_EQ(&first, &second);
+}
+
+TEST_F(ArktsTtsAdapterTest, HasNweb_002_NotSetReturnsFalse) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  int other = TEST_NWEB + 55;
+  EXPECT_FALSE(adapter.HasNweb(other));
+}
+
+TEST_F(ArktsTtsAdapterTest, GetText_002_NotSetReturnsEmpty) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  EXPECT_EQ(adapter.GetText(TEST_NWEB + 66), "");
+}
+
+TEST_F(ArktsTtsAdapterTest, IsExit_002_NotSetReturnsTrue) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  // nweb without EraseNweb/Exit entry: IsExit returns true (default exit)
+  EXPECT_TRUE(adapter.IsExit(TEST_NWEB + 77));
+}
+
+TEST_F(ArktsTtsAdapterTest, GetRef_002_NotSetReturnsNull) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  EXPECT_EQ(adapter.GetRef(TEST_NWEB + 88), nullptr);
+}
+
+TEST_F(ArktsTtsAdapterTest, EraseNweb_002_EraseWithRefAndEnv) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  int nweb = TEST_NWEB + 99;
+  // Use an env that no other test maps, so GetCurrentId(env) below only
+  // reflects this nweb even when tests share the singleton in one process.
+  napi_env env = reinterpret_cast<napi_env>(0xE2);
+  napi_ref ref = reinterpret_cast<napi_ref>(0x2);
+  adapter.SetNweb(nweb);
+  adapter.SetRef(nweb, ref);
+  adapter.SetCurrentId(env, nweb);
+  EXPECT_CALL(*g_MockNapiFunctions, napi_delete_reference(env, ref))
+      .WillOnce(testing::Return(napi_ok));
+  adapter.EraseNweb(nweb);
+  EXPECT_FALSE(adapter.HasNweb(nweb));
+  EXPECT_EQ(adapter.GetCurrentId(env), -1);
+}
+
+TEST_F(ArktsTtsAdapterTest, EraseNweb_003_EraseWithoutEnvNoDelete) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  int nweb = TEST_NWEB + 11;
+  napi_ref ref = reinterpret_cast<napi_ref>(0x2);
+  adapter.SetNweb(nweb);
+  adapter.SetRef(nweb, ref);
+  // No SetCurrentId: nenv_ has no entry -> napi_delete_reference not called
+  EXPECT_CALL(*g_MockNapiFunctions, napi_delete_reference(testing::_, testing::_))
+      .Times(0);
+  adapter.EraseNweb(nweb);
+  EXPECT_FALSE(adapter.HasNweb(nweb));
+}
+
+TEST_F(ArktsTtsAdapterTest, Callback_003_NoRegisteredCallback) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  // No callback registered for this nweb: Callback() must be a no-op
+  ASSERT_NO_FATAL_FAILURE(adapter.Callback(TEST_NWEB + 22, TtsState::ERROR, false));
+}
+
+TEST_F(ArktsTtsAdapterTest, TransitionTo_005_StartResetsExit) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  int nweb = TEST_NWEB + 33;
+  adapter.SetNweb(nweb);
+  adapter.Exit(nweb);
+  EXPECT_TRUE(adapter.IsExit(nweb));
+  // START transition resets the exit flag for the nweb
+  adapter.TransitionTo(nweb, TtsState::START);
+  EXPECT_FALSE(adapter.IsExit(nweb));
+  adapter.EraseNweb(nweb);
+}
+
+TEST_F(ArktsTtsAdapterTest, GetCurrentId_003_MultipleEnvs) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  napi_env env1 = reinterpret_cast<napi_env>(0x100);
+  napi_env env2 = reinterpret_cast<napi_env>(0x200);
+  int nweb1 = TEST_NWEB + 44;
+  int nweb2 = TEST_NWEB + 45;
+  adapter.SetCurrentId(env1, nweb1);
+  adapter.SetCurrentId(env2, nweb2);
+  EXPECT_EQ(adapter.GetCurrentId(env1), nweb1);
+  EXPECT_EQ(adapter.GetCurrentId(env2), nweb2);
+  adapter.EraseNweb(nweb1);
+  adapter.EraseNweb(nweb2);
 }
 }  // namespace NWeb
 }  // namespace OHOS
