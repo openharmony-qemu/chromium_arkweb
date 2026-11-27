@@ -15,16 +15,21 @@
 
 #include "arkweb/chromium_ext/third_party/blink/renderer/modules/ai/on_device_translation/language_detector_ohos.h"
 
+#include "base/task/single_thread_task_runner.h"
 #include "mojo/public/cpp/bindings/receiver.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/blink/public/mojom/ai/ai_manager.mojom-blink.h"
 #include "third_party/blink/public/mojom/ai/model_streaming_responder.mojom-blink.h"
 #include "third_party/blink/public/platform/task_type.h"
 #include "third_party/blink/renderer/bindings/core/v8/script_promise_tester.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_binding_for_testing.h"
 #include "third_party/blink/renderer/core/dom/abort_controller.h"
 #include "third_party/blink/renderer/core/dom/dom_exception.h"
+#include "third_party/blink/renderer/modules/ai/on_device_translation/language_detector.h"
+#include "third_party/blink/renderer/core/frame/local_dom_window.h"
 #include "third_party/blink/renderer/modules/ai/on_device_translation/resolver_with_abort_signal.h"
 #include "third_party/blink/renderer/platform/testing/task_environment.h"
+#include "third_party/blink/renderer/platform/testing/unit_test_helpers.h"
 
 namespace blink {
 namespace {
@@ -399,6 +404,224 @@ TEST(LanguageDetectorOHOSTest, MixedValidInvalidOnlyParsesValid) {
   EXPECT_FLOAT_EQ(predictions[1].score, 0.5f);
   EXPECT_EQ(predictions[2].language, "unknown");
   EXPECT_FLOAT_EQ(predictions[2].score, 0.0f);
+}
+
+// Fake AIManager bound via the frame broker so LanguageDetectorCreateTask
+// exercises the CreateLanguageDetector path without a browser process.
+// Only CreateLanguageDetector needs a body; every other method is a no-op.
+class FakeAIManager : public mojom::blink::AIManager {
+ public:
+  void Bind(mojo::PendingReceiver<mojom::blink::AIManager> receiver) {
+    receiver_.Bind(std::move(receiver),
+                   scope_->GetExecutionContext()->GetTaskRunner(
+                       TaskType::kInternalDefault));
+  }
+
+  CreateLanguageDetectorCallback take_create_callback() {
+    return std::move(create_callback_);
+  }
+
+  void CreateLanguageDetector(
+      CreateLanguageDetectorCallback callback) override {
+    create_callback_ = std::move(callback);
+  }
+
+  void set_scope(V8TestingScope* scope) { scope_ = scope; }
+
+ private:
+  void CanCreateLanguageModel(
+      mojom::blink::AILanguageModelCreateOptionsPtr options,
+      CanCreateLanguageModelCallback callback) override {}
+  void CreateLanguageModel(
+      mojo::PendingRemote<mojom::blink::AIManagerCreateLanguageModelClient>
+          client,
+      mojom::blink::AILanguageModelCreateOptionsPtr options) override {}
+  void CanCreateSummarizer(
+      mojom::blink::AISummarizerCreateOptionsPtr options,
+      CanCreateSummarizerCallback callback) override {}
+  void CreateSummarizer(
+      mojo::PendingRemote<mojom::blink::AIManagerCreateSummarizerClient>
+          client,
+      mojom::blink::AISummarizerCreateOptionsPtr options) override {}
+  void GetLanguageModelParams(
+      GetLanguageModelParamsCallback callback) override {}
+  void CanCreateWriter(mojom::blink::AIWriterCreateOptionsPtr options,
+                       CanCreateWriterCallback callback) override {}
+  void CreateWriter(
+      mojo::PendingRemote<mojom::blink::AIManagerCreateWriterClient> client,
+      mojom::blink::AIWriterCreateOptionsPtr options) override {}
+  void CanCreateRewriter(mojom::blink::AIRewriterCreateOptionsPtr options,
+                         CanCreateRewriterCallback callback) override {}
+  void CreateRewriter(
+      mojo::PendingRemote<mojom::blink::AIManagerCreateRewriterClient> client,
+      mojom::blink::AIRewriterCreateOptionsPtr options) override {}
+  void CanCreateProofreader(
+      mojom::blink::AIProofreaderCreateOptionsPtr options,
+      CanCreateProofreaderCallback callback) override {}
+  void CreateProofreader(
+      mojo::PendingRemote<mojom::blink::AIManagerCreateProofreaderClient>
+          client,
+      mojom::blink::AIProofreaderCreateOptionsPtr options) override {}
+  void AddModelDownloadProgressObserver(
+      mojo::PendingRemote<mojom::blink::ModelDownloadProgressObserver>
+          observer_remote) override {}
+
+  V8TestingScope* scope_ = nullptr;
+  mojo::Receiver<mojom::blink::AIManager> receiver_{this};
+  CreateLanguageDetectorCallback create_callback_;
+};
+
+// RAII helper installing the FakeAIManager binder on the frame broker.
+class ScopedFakeAIManager {
+ public:
+  explicit ScopedFakeAIManager(V8TestingScope* scope) : scope_(scope) {
+    fake_manager_.set_scope(scope);
+    scope->GetWindow().GetBrowserInterfaceBroker().SetBinderForTesting(
+        mojom::blink::AIManager::Name_,
+        BindRepeating(
+            [](FakeAIManager* fake_manager,
+         mojo::ScopedMessagePipeHandle handle) {
+              fake_manager->Bind(
+                  mojo::PendingReceiver<mojom::blink::AIManager>(
+                      std::move(handle)));
+            },
+            base::Unretained(&fake_manager_)));
+  }
+
+  ~ScopedFakeAIManager() {
+    scope_->GetWindow().GetBrowserInterfaceBroker().SetBinderForTesting(
+        mojom::blink::AIManager::Name_, {});
+  }
+
+  FakeAIManager& fake() { return fake_manager_; }
+
+ private:
+  raw_ptr<V8TestingScope> scope_;
+  FakeAIManager fake_manager_;
+};
+
+// Branch: CreateTask issues CreateLanguageDetector on the bound AIManager.
+TEST(LanguageDetectorOHOSTest, CreateTaskCallsCreateLanguageDetector) {
+  test::TaskEnvironment task_environment;
+  V8TestingScope scope;
+  ScopedFakeAIManager fake_manager(&scope);
+  auto* resolver = MakeGarbageCollected<
+      ScriptPromiseResolver<LanguageDetector>>(scope.GetScriptState());
+  ScriptPromiseTester promise_tester(scope.GetScriptState(),
+                                     resolver->Promise());
+  auto* options = LanguageDetectorCreateOptions::Create();
+
+  LanguageDetectorOHOS::CreateTask(scope.GetScriptState(), resolver, options);
+  test::RunPendingTasks();
+
+  // The FakeAIManager captured the CreateLanguageDetector callback. Drop it
+  // without replying so the RejectOnDestruction cleanup also runs.
+  fake_manager.fake().take_create_callback().Reset();
+  test::RunPendingTasks();
+  promise_tester.WaitUntilSettled();
+
+  EXPECT_TRUE(promise_tester.IsRejected());
+}
+
+// Branch: OnResult with a null pending remote rejects the resolver.
+TEST(LanguageDetectorOHOSTest, CreateTaskNullRemoteRejectsWithUnknownError) {
+  test::TaskEnvironment task_environment;
+  V8TestingScope scope;
+  ScopedFakeAIManager fake_manager(&scope);
+  auto* resolver = MakeGarbageCollected<
+      ScriptPromiseResolver<LanguageDetector>>(scope.GetScriptState());
+  ScriptPromiseTester promise_tester(scope.GetScriptState(),
+                                     resolver->Promise());
+  auto* options = LanguageDetectorCreateOptions::Create();
+
+  LanguageDetectorOHOS::CreateTask(scope.GetScriptState(), resolver, options);
+  test::RunPendingTasks();
+
+  auto callback = fake_manager.fake().take_create_callback();
+  ASSERT_TRUE(callback);
+  auto detector = mojo::PendingRemote<mojom::blink::AILanguageDetector>();
+  std::move(callback).Run(std::move(detector));
+  test::RunPendingTasks();
+  promise_tester.WaitUntilSettled();
+
+  EXPECT_TRUE(promise_tester.IsRejected());
+}
+
+// Branch: expectedInputLanguages set with a supported language passes the
+// GetBestFitLanguages check and the resolver is fulfilled on OnResult.
+TEST(LanguageDetectorOHOSTest, CreateTaskWithSupportedExpectedLanguageResolves) {
+  test::TaskEnvironment task_environment;
+  V8TestingScope scope;
+  MockAILanguageDetector mock_detector;
+  ScopedFakeAIManager fake_manager(&scope);
+  auto* resolver = MakeGarbageCollected<
+      ScriptPromiseResolver<LanguageDetector>>(scope.GetScriptState());
+  ScriptPromiseTester promise_tester(scope.GetScriptState(),
+                                     resolver->Promise());
+  auto* options = LanguageDetectorCreateOptions::Create();
+  Vector<String> expected_languages({"en"});
+  options->setExpectedInputLanguages(std::move(expected_languages));
+
+  LanguageDetectorOHOS::CreateTask(scope.GetScriptState(), resolver, options);
+  test::RunPendingTasks();
+  auto callback = fake_manager.fake().take_create_callback();
+  ASSERT_TRUE(callback);
+  std::move(callback).Run(mock_detector.BindRemote());
+  test::RunPendingTasks();
+  promise_tester.WaitUntilSettled();
+
+  EXPECT_TRUE(promise_tester.IsFulfilled());
+}
+
+// Branch: expectedInputLanguages set with an unsupported language makes
+// GetBestFitLanguages return nullopt, so OnResult rejects the resolver.
+TEST(LanguageDetectorOHOSTest, CreateTaskWithUnsupportedLanguageRejects) {
+  test::TaskEnvironment task_environment;
+  V8TestingScope scope;
+  MockAILanguageDetector mock_detector;
+  ScopedFakeAIManager fake_manager(&scope);
+  auto* resolver = MakeGarbageCollected<
+      ScriptPromiseResolver<LanguageDetector>>(scope.GetScriptState());
+  ScriptPromiseTester promise_tester(scope.GetScriptState(),
+                                     resolver->Promise());
+  auto* options = LanguageDetectorCreateOptions::Create();
+  Vector<String> expected_languages({"xx-pirate"});
+  options->setExpectedInputLanguages(std::move(expected_languages));
+
+  LanguageDetectorOHOS::CreateTask(scope.GetScriptState(), resolver, options);
+  test::RunPendingTasks();
+  auto callback = fake_manager.fake().take_create_callback();
+  ASSERT_TRUE(callback);
+  std::move(callback).Run(mock_detector.BindRemote());
+  test::RunPendingTasks();
+  promise_tester.WaitUntilSettled();
+
+  EXPECT_TRUE(promise_tester.IsRejected());
+}
+
+// Branch: expectedInputLanguages set but empty skips the language check
+// entirely, so OnResult still fulfills the promise.
+TEST(LanguageDetectorOHOSTest, CreateTaskEmptyExpectedLanguagesSkipsCheck) {
+  test::TaskEnvironment task_environment;
+  V8TestingScope scope;
+  MockAILanguageDetector mock_detector;
+  ScopedFakeAIManager fake_manager(&scope);
+  auto* resolver = MakeGarbageCollected<
+      ScriptPromiseResolver<LanguageDetector>>(scope.GetScriptState());
+  ScriptPromiseTester promise_tester(scope.GetScriptState(),
+                                     resolver->Promise());
+  auto* options = LanguageDetectorCreateOptions::Create();
+  options->setExpectedInputLanguages(Vector<String>());
+
+  LanguageDetectorOHOS::CreateTask(scope.GetScriptState(), resolver, options);
+  test::RunPendingTasks();
+  auto callback = fake_manager.fake().take_create_callback();
+  ASSERT_TRUE(callback);
+  std::move(callback).Run(mock_detector.BindRemote());
+  test::RunPendingTasks();
+  promise_tester.WaitUntilSettled();
+
+  EXPECT_TRUE(promise_tester.IsFulfilled());
 }
 
 }  // namespace
