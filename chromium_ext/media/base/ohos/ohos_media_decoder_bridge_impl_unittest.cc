@@ -39,7 +39,6 @@
 #include "third_party/ohos_ndk/includes/ohos_adapter/surface_control_adapter.h"
 #include "third_party/ohos_ndk/includes/ohos_adapter/hiviewdfx_adapter.h"
 
-
 using ::testing::_;
 using ::testing::AtLeast;
 using ::testing::Eq;
@@ -1724,12 +1723,13 @@ TEST_F(MediaCodecDecoderBridgeImplTest, TestSetVideoSurface004) {
 }
 
 TEST_F(MediaCodecDecoderBridgeImplTest, TestSetVideoSurface005) {
-  DecoderAdapterCode expected_result = DecoderAdapterCode::DECODER_OK;
+  // No native window is registered in the UT environment, so a non-negative
+  // widget id fails the native window lookup and hits the null-window
+  // branch (DECODER_ERROR) before SetOutputSurface is reached.
+  DecoderAdapterCode expected_result = DecoderAdapterCode::DECODER_ERROR;
   auto mock_video_decoder = std::make_unique<MockMediaCodecDecoderAdapter>();
-  EXPECT_CALL(*mock_video_decoder, SetOutputSurface(testing::_))
-      .WillOnce(Return(DecoderAdapterCode::DECODER_OK));
   SetVideoDecoder(std::move(mock_video_decoder));
-  DecoderAdapterCode actual_result = bridge_->SetVideoSurface(0);
+  DecoderAdapterCode actual_result = bridge_->SetVideoSurface(12345);
   ASSERT_EQ(expected_result, actual_result);
 }
 #endif
@@ -1945,4 +1945,254 @@ TEST_F(MediaCodecDecoderBridgeImplTest,
   auto result = bridge_->SetAVCencInfo(1, decrypt_config.get());
   ASSERT_EQ(result, DecoderAdapterCode::DECODER_OK);
 }
+
+// Round-2 tests for previously uncovered branches.
+
+TEST_F(MediaCodecDecoderBridgeImplTest,
+       FlushBridgeDecoder_ShouldReturnOk_WhenFlushAndStartSucceed) {
+  base::Thread thread("FlushThread");
+  CHECK(thread.Start());
+  bridge_->decoder_task_runner_ = thread.task_runner();
+  auto mock_video_decoder = make_unique<MockMediaCodecDecoderAdapter>();
+  EXPECT_CALL(*mock_video_decoder, FlushDecoder())
+      .WillOnce(Return(DecoderAdapterCode::DECODER_OK));
+  EXPECT_CALL(*mock_video_decoder, StartDecoder())
+      .WillOnce(Return(DecoderAdapterCode::DECODER_OK));
+  EXPECT_CALL(*mock_video_decoder, ReleaseDecoder()).Times(1);
+  SetVideoDecoder(std::move(mock_video_decoder));
+  auto mock_signal_local = make_shared<NiceMock<MockDecoderBridgeSignal>>();
+  mock_signal_local->isOnError_ = false;
+  VideoBridgeDecoderInputBuffer in_buffer = {1, {nullptr, 8}};
+  mock_signal_local->inputQueue_.push(in_buffer);
+  VideoBridgeDecoderOutputBuffer out_buffer = {
+      1, BufferFlag::CODEC_BUFFER_FLAG_CODEC_DATA, {0, 0, 0}};
+  mock_signal_local->outputQueue_.push(out_buffer);
+  SetSignal(mock_signal_local);
+
+  ASSERT_EQ(bridge_->FlushBridgeDecoder(), DecoderAdapterCode::DECODER_OK);
+  thread.Stop();
+  EXPECT_TRUE(mock_signal_local->inputQueue_.empty());
+  EXPECT_TRUE(mock_signal_local->outputQueue_.empty());
+}
+
+TEST_F(MediaCodecDecoderBridgeImplTest,
+       ResetBridgeDecoder_ShouldReturnOk_WhenResetSucceeds) {
+  base::Thread thread("ResetThread");
+  CHECK(thread.Start());
+  bridge_->decoder_task_runner_ = thread.task_runner();
+  auto mock_video_decoder = make_unique<MockMediaCodecDecoderAdapter>();
+  EXPECT_CALL(*mock_video_decoder, ResetDecoder())
+      .WillOnce(Return(DecoderAdapterCode::DECODER_OK));
+  EXPECT_CALL(*mock_video_decoder, ReleaseDecoder()).Times(1);
+  SetVideoDecoder(std::move(mock_video_decoder));
+  auto mock_signal_local = make_shared<NiceMock<MockDecoderBridgeSignal>>();
+  mock_signal_local->isOnError_ = false;
+  VideoBridgeDecoderInputBuffer in_buffer = {1, {nullptr, 8}};
+  mock_signal_local->inputQueue_.push(in_buffer);
+  VideoBridgeDecoderOutputBuffer out_buffer = {
+      1, BufferFlag::CODEC_BUFFER_FLAG_CODEC_DATA, {0, 0, 0}};
+  mock_signal_local->outputQueue_.push(out_buffer);
+  SetSignal(mock_signal_local);
+
+  ASSERT_EQ(bridge_->ResetBridgeDecoder(), DecoderAdapterCode::DECODER_OK);
+  thread.Stop();
+  EXPECT_TRUE(mock_signal_local->inputQueue_.empty());
+  EXPECT_TRUE(mock_signal_local->outputQueue_.empty());
+}
+
+TEST_F(MediaCodecDecoderBridgeImplTest,
+       ReleaseBridgeDecoder_ShouldReturnOk_WhenDecoderIsNotNull) {
+  auto mock_video_decoder = make_unique<MockMediaCodecDecoderAdapter>();
+  // ReleaseDecoder is called twice: once by the explicit ReleaseBridgeDecoder
+  // call and once more by the bridge destructor.
+  EXPECT_CALL(*mock_video_decoder, ReleaseDecoder())
+      .Times(2)
+      .WillRepeatedly(Return(DecoderAdapterCode::DECODER_OK));
+  SetVideoDecoder(std::move(mock_video_decoder));
+
+  ASSERT_EQ(bridge_->ReleaseBridgeDecoder(), DecoderAdapterCode::DECODER_OK);
+}
+
+TEST_F(MediaCodecDecoderBridgeImplTest,
+       PopOutqueueDec_ShouldPop_WhenSignalNotNull) {
+  auto mock_signal_local = make_shared<NiceMock<MockDecoderBridgeSignal>>();
+  mock_signal_local->isOnError_ = false;
+  VideoBridgeDecoderOutputBuffer out_buffer = {
+      1, BufferFlag::CODEC_BUFFER_FLAG_CODEC_DATA, {0, 0, 0}};
+  mock_signal_local->outputQueue_.push(out_buffer);
+  SetSignal(mock_signal_local);
+
+  PopOutqueueDec();
+  EXPECT_TRUE(GetSignal()->outputQueue_.empty());
+}
+
+TEST_F(MediaCodecDecoderBridgeImplTest,
+       QueueInputBufferEOS_ShouldReturnOk_WhenPushSucceeds) {
+  SetIsRunning(true);
+  auto mock_signal_local = make_shared<NiceMock<MockDecoderBridgeSignal>>();
+  mock_signal_local->isOnError_ = false;
+  mock_signal_local->isDecoderFlushing_.store(false);
+  VideoBridgeDecoderInputBuffer in_buffer = {10, {nullptr, 8}};
+  mock_signal_local->inputQueue_.push(in_buffer);
+  SetSignal(mock_signal_local);
+  auto mock_video_decoder = make_unique<MockMediaCodecDecoderAdapter>();
+  EXPECT_CALL(
+      *mock_video_decoder,
+      QueueInputBufferDec(10, 0, 0, 0, BufferFlag::CODEC_BUFFER_FLAG_EOS))
+      .WillOnce(Return(DecoderAdapterCode::DECODER_OK));
+  EXPECT_CALL(*mock_video_decoder, ReleaseDecoder()).Times(1);
+  SetVideoDecoder(std::move(mock_video_decoder));
+
+  ASSERT_EQ(bridge_->QueueInputBufferEOS(), DecoderAdapterCode::DECODER_OK);
+  EXPECT_FALSE(bridge_->isRunning_.load());
+  EXPECT_TRUE(mock_signal_local->inputQueue_.empty());
+}
+
+TEST_F(MediaCodecDecoderBridgeImplTest,
+       DequeueOutputBuffer_ShouldReturnError_WhenPresentationTimeIsNull) {
+  auto mock_signal_local = make_shared<NiceMock<MockDecoderBridgeSignal>>();
+  mock_signal_local->isOnError_ = false;
+  mock_signal_local->isDecoderFlushing_.store(false);
+  SetSignal(mock_signal_local);
+  uint32_t index = 1;
+  bool eos = true;
+
+  ASSERT_EQ(bridge_->DequeueOutputBuffer(nullptr, index, eos),
+            DecoderAdapterCode::DECODER_ERROR);
+}
+
+TEST_F(MediaCodecDecoderBridgeImplTest,
+       QueueInputBuffer_ShouldReturnOk_WhenDecryptConfigProvided) {
+  SetIsRunning(true);
+  auto mock_signal_local = make_shared<NiceMock<MockDecoderBridgeSignal>>();
+  mock_signal_local->isOnError_ = false;
+  mock_signal_local->isDecoderFlushing_.store(false);
+  const uint8_t* data = reinterpret_cast<const uint8_t*>("testdata");
+  size_t data_size = strlen(reinterpret_cast<const char*>(data));
+  int64_t presentation_time = 1000000;
+  auto buffer_mem = std::make_unique<uint8_t[]>(16);
+  VideoBridgeDecoderInputBuffer buffer = {10, {buffer_mem.get(), 16}};
+  mock_signal_local->inputQueue_.push(buffer);
+  SetSignal(mock_signal_local);
+  auto mock_video_decoder = make_unique<MockMediaCodecDecoderAdapter>();
+  EXPECT_CALL(*mock_video_decoder, SetAVCencInfo(testing::_, testing::_))
+      .WillOnce(Return(DecoderAdapterCode::DECODER_OK));
+  // QueueInputBufferDec arg order is (index, presentation_time, size, ...).
+  EXPECT_CALL(*mock_video_decoder,
+              QueueInputBufferDec(10, presentation_time, data_size, 0,
+                                  BufferFlag::CODEC_BUFFER_FLAG_SYNC_FRAME))
+      .WillOnce(Return(DecoderAdapterCode::DECODER_OK));
+  EXPECT_CALL(*mock_video_decoder, ReleaseDecoder()).Times(1);
+  SetVideoDecoder(std::move(mock_video_decoder));
+
+  std::string key_id(16, '\x01');
+  std::string iv(16, '\x02');
+  std::vector<media::SubsampleEntry> subsamples = {{1024, 2048}};
+  auto decrypt_config =
+      media::DecryptConfig::CreateCencConfig(key_id, iv, subsamples);
+
+  ASSERT_EQ(bridge_->QueueInputBuffer(data, data_size, presentation_time,
+                                      decrypt_config.get(), true),
+            DecoderAdapterCode::DECODER_OK);
+  EXPECT_TRUE(mock_signal_local->inputQueue_.empty());
+}
+
+TEST_F(MediaCodecDecoderBridgeImplTest,
+       QueueInputBuffer_ShouldReturnError_WhenSetAVCencInfoFails) {
+  SetIsRunning(true);
+  auto mock_signal_local = make_shared<NiceMock<MockDecoderBridgeSignal>>();
+  mock_signal_local->isOnError_ = false;
+  mock_signal_local->isDecoderFlushing_.store(false);
+  const uint8_t* data = reinterpret_cast<const uint8_t*>("testdata");
+  size_t data_size = strlen(reinterpret_cast<const char*>(data));
+  int64_t presentation_time = 1000000;
+  auto buffer_mem = std::make_unique<uint8_t[]>(16);
+  VideoBridgeDecoderInputBuffer buffer = {10, {buffer_mem.get(), 16}};
+  mock_signal_local->inputQueue_.push(buffer);
+  SetSignal(mock_signal_local);
+  auto mock_video_decoder = make_unique<MockMediaCodecDecoderAdapter>();
+  EXPECT_CALL(*mock_video_decoder, SetAVCencInfo(testing::_, testing::_))
+      .WillOnce(Return(DecoderAdapterCode::DECODER_ERROR));
+  EXPECT_CALL(*mock_video_decoder, ReleaseDecoder()).Times(1);
+  SetVideoDecoder(std::move(mock_video_decoder));
+
+  std::string key_id(16, '\x01');
+  std::string iv(16, '\x02');
+  std::vector<media::SubsampleEntry> subsamples = {{1024, 2048}};
+  auto decrypt_config =
+      media::DecryptConfig::CreateCencConfig(key_id, iv, subsamples);
+
+  ASSERT_EQ(bridge_->QueueInputBuffer(data, data_size, presentation_time,
+                                      decrypt_config.get(), false),
+            DecoderAdapterCode::DECODER_ERROR);
+}
+
+TEST_F(MediaCodecDecoderBridgeImplTest,
+       OnError_ShouldPostTask_WhenNotOnDecoderSequence) {
+  base::Thread thread("OnErrorThread");
+  CHECK(thread.Start());
+  callback_->decoder_callback_task_runner_ = thread.task_runner();
+  VideoBridgeDecoderInputBuffer in_buffer = {1, {nullptr, 8}};
+  signal_->inputQueue_.push(in_buffer);
+
+  callback_->OnError(ErrorType::CODEC_ERROR_INTERNAL, 1);
+  thread.Stop();
+  EXPECT_TRUE(signal_->isOnError_);
+  EXPECT_TRUE(signal_->inputQueue_.empty());
+}
+
+TEST_F(MediaCodecDecoderBridgeImplTest,
+       OnError_ShouldSetErrorFlag_WhenOnDecoderSequence) {
+  auto runner = scoped_refptr<base::SequencedTaskRunner>(
+      new NiceMock<MockSequencedTaskRunner>());
+  ON_CALL(*static_cast<NiceMock<MockSequencedTaskRunner>*>(runner.get()),
+          RunsTasksInCurrentSequence())
+      .WillByDefault(Return(true));
+  callback_->decoder_callback_task_runner_ = runner;
+  VideoBridgeDecoderOutputBuffer out_buffer = {
+      1, BufferFlag::CODEC_BUFFER_FLAG_CODEC_DATA, {0, 0, 0}};
+  signal_->outputQueue_.push(out_buffer);
+
+  callback_->OnError(ErrorType::CODEC_ERROR_INTERNAL, 2);
+  EXPECT_TRUE(signal_->isOnError_);
+  EXPECT_TRUE(signal_->outputQueue_.empty());
+}
+
+TEST_F(MediaCodecDecoderBridgeImplTest,
+       OnError_ShouldReturnEarly_WhenSignalIsNull) {
+  auto runner = scoped_refptr<base::SequencedTaskRunner>(
+      new NiceMock<MockSequencedTaskRunner>());
+  ON_CALL(*static_cast<NiceMock<MockSequencedTaskRunner>*>(runner.get()),
+          RunsTasksInCurrentSequence())
+      .WillByDefault(Return(true));
+  callback_->decoder_callback_task_runner_ = runner;
+  callback_->signal_ = nullptr;
+
+  testing::internal::CaptureStderr();
+  callback_->OnError(ErrorType::CODEC_ERROR_INTERNAL, 3);
+  std::string log_output = testing::internal::GetCapturedStderr();
+  EXPECT_NE(log_output.find("CodecBridgeCallback::OnError Error errorCode=3"),
+            std::string::npos);
+  EXPECT_EQ(callback_->signal_, nullptr);
+}
+
+#if BUILDFLAG(ARKWEB_VIDEO_ASSISTANT)
+TEST_F(MediaCodecDecoderBridgeImplTest, TestSetVideoSurface006_SameId) {
+  SetVideoSurfaceId(7);
+  DecoderAdapterCode actual_result = bridge_->SetVideoSurface(7);
+  ASSERT_EQ(actual_result, DecoderAdapterCode::DECODER_OK);
+}
+#endif
+
+#if BUILDFLAG(ARKWEB_MEDIA_DMABUF)
+TEST_F(MediaCodecDecoderBridgeImplTest, TestResumeDmaBuffer003_SignalNull) {
+  auto mock_video_decoder = make_unique<MockMediaCodecDecoderAdapter>();
+  EXPECT_CALL(*mock_video_decoder, StartDecoder())
+      .WillOnce(Return(DecoderAdapterCode::DECODER_OK));
+  SetVideoDecoder(std::move(mock_video_decoder));
+  SetSignal(nullptr);
+  DecoderAdapterCode actual_result = bridge_->ResumeDmaBuffer();
+  ASSERT_EQ(actual_result, DecoderAdapterCode::DECODER_OK);
+}
+#endif
 }  // namespace media

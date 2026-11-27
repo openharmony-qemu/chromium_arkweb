@@ -1099,14 +1099,16 @@ TEST_F(CodecEncodeBridgeCallbackTest, OnNeedOutputData_ShouldReturn_WhenRunsTask
     std::shared_ptr<BufferInfoAdapter> valid_info = std::make_shared<InheritBufferInfoAdapter>();
     std::shared_ptr<OhosBufferAdapter> valid_buffer = std::make_shared<InheritOhosBufferAdapter>();
     callback_->is_running_.store(true);
-    MockSequencedTaskRunner mock_task_runner_;
-    EXPECT_CALL(mock_task_runner_, RunsTasksInCurrentSequence())
+  scoped_refptr<MockSequencedTaskRunner> mock_task_runner_ =
+      new MockSequencedTaskRunner();
+  EXPECT_CALL(*mock_task_runner_, RunsTasksInCurrentSequence())
       .WillOnce(testing::Return(false));
-    EXPECT_CALL(mock_task_runner_,
+  EXPECT_CALL(*mock_task_runner_,
               PostDelayedTask(testing::_, testing::_, testing::_))
       .WillOnce(testing::Return(false));
-    callback_->codec_callback_task_runner_ = &mock_task_runner_;
-    callback_->OnNeedOutputData(0, valid_info, BufferFlag::CODEC_BUFFER_FLAG_NONE, valid_buffer);
+  callback_->codec_callback_task_runner_ = mock_task_runner_;
+  callback_->OnNeedOutputData(0, valid_info, BufferFlag::CODEC_BUFFER_FLAG_NONE,
+                              valid_buffer);
     std::string log_output1 = testing::internal::GetCapturedStderr();
     EXPECT_EQ(log_output1.find("encoder is not running"),
             std::string::npos);
@@ -1118,11 +1120,13 @@ TEST_F(CodecEncodeBridgeCallbackTest, OnNeedOutputData_ShouldReturn_WhenFlagIsCo
     std::shared_ptr<BufferInfoAdapter> valid_info = std::make_shared<InheritBufferInfoAdapter>();
     std::shared_ptr<OhosBufferAdapter> valid_buffer = std::make_shared<InheritOhosBufferAdapter>();
     callback_->is_running_.store(true);
-    MockSequencedTaskRunner mock_task_runner_;
-    EXPECT_CALL(mock_task_runner_, RunsTasksInCurrentSequence())
+  scoped_refptr<MockSequencedTaskRunner> mock_task_runner_ =
+      new MockSequencedTaskRunner();
+  EXPECT_CALL(*mock_task_runner_, RunsTasksInCurrentSequence())
       .WillOnce(testing::Return(true));
-    callback_->codec_callback_task_runner_ = &mock_task_runner_;
-    callback_->OnNeedOutputData(0, valid_info, BufferFlag::CODEC_BUFFER_FLAG_CODEC_DATA, valid_buffer);
+  callback_->codec_callback_task_runner_ = mock_task_runner_;
+  callback_->OnNeedOutputData(
+      0, valid_info, BufferFlag::CODEC_BUFFER_FLAG_CODEC_DATA, valid_buffer);
     std::string log_output1 = testing::internal::GetCapturedStderr();
     EXPECT_NE(log_output1.find("flag is codec_data, handle with keyframe later"),
             std::string::npos);
@@ -1134,11 +1138,13 @@ TEST_F(CodecEncodeBridgeCallbackTest, OnNeedOutputData_ShouldReturn_WhenFlagIsSy
     std::shared_ptr<BufferInfoAdapter> valid_info = std::make_shared<InheritBufferInfoAdapter>();
     std::shared_ptr<OhosBufferAdapter> valid_buffer = std::make_shared<InheritOhosBufferAdapter>();
     callback_->is_running_.store(true);
-    MockSequencedTaskRunner mock_task_runner_;
-    EXPECT_CALL(mock_task_runner_, RunsTasksInCurrentSequence())
+  scoped_refptr<MockSequencedTaskRunner> mock_task_runner_ =
+      new MockSequencedTaskRunner();
+  EXPECT_CALL(*mock_task_runner_, RunsTasksInCurrentSequence())
       .WillOnce(testing::Return(true));
-    callback_->codec_callback_task_runner_ = &mock_task_runner_;
-    callback_->OnNeedOutputData(0, valid_info, BufferFlag::CODEC_BUFFER_FLAG_SYNC_FRAME, valid_buffer);
+  callback_->codec_callback_task_runner_ = mock_task_runner_;
+  callback_->OnNeedOutputData(
+      0, valid_info, BufferFlag::CODEC_BUFFER_FLAG_SYNC_FRAME, valid_buffer);
     std::string log_output1 = testing::internal::GetCapturedStderr();
     EXPECT_EQ(log_output1.find("handle keyframe now"), std::string::npos);
 }
@@ -1149,10 +1155,11 @@ TEST_F(CodecEncodeBridgeCallbackTest, OnNeedOutputData_ShouldReturn_WhenFlagIsSy
     std::shared_ptr<BufferInfoAdapter> valid_info = std::make_shared<InheritBufferInfoAdapter>();
     std::shared_ptr<OhosBufferAdapter> valid_buffer = std::make_shared<InheritOhosBufferAdapter>();
     callback_->is_running_.store(true);
-    MockSequencedTaskRunner mock_task_runner_;
-    EXPECT_CALL(mock_task_runner_, RunsTasksInCurrentSequence())
+  scoped_refptr<MockSequencedTaskRunner> mock_task_runner_ =
+      new MockSequencedTaskRunner();
+  EXPECT_CALL(*mock_task_runner_, RunsTasksInCurrentSequence())
       .WillOnce(testing::Return(true));
-    callback_->codec_callback_task_runner_ = &mock_task_runner_;
+  callback_->codec_callback_task_runner_ = mock_task_runner_;
     callback_->config_data_.buffer_data.bufferSize = 8;
     callback_->OnNeedOutputData(0, valid_info, BufferFlag::CODEC_BUFFER_FLAG_SYNC_FRAME, valid_buffer);
     std::string log_output1 = testing::internal::GetCapturedStderr();
@@ -1431,5 +1438,295 @@ TEST_F(OHOSMediaCodecBridgeImplTest, FillSurfaceBuffer_FramePlanesCountLessThanM
 
     CodecCodeAdapter result = bridge_impl.FillSurfaceBuffer(test_frame, 1);
     EXPECT_EQ(result, CodecCodeAdapter::ERROR);
+}
+
+// ==================== Round-2 uncovered branch tests ====================
+
+// Helper: build an I420 frame owned-through-spans with per-plane storage
+// sizes we control, so the source space checks can be made to fail.
+namespace {
+scoped_refptr<VideoFrame> MakeI420FrameWithPlaneSizes(
+    std::unique_ptr<uint8_t[]>& y_data,
+    std::unique_ptr<uint8_t[]>& u_data,
+    std::unique_ptr<uint8_t[]>& v_data,
+    size_t y_size,
+    size_t u_size,
+    size_t v_size) {
+  std::optional<VideoFrameLayout> layout = VideoFrameLayout::Create(
+      VideoPixelFormat::PIXEL_FORMAT_I420, gfx::Size(16, 16));
+  if (!layout.has_value()) {
+    return nullptr;
+  }
+  scoped_refptr<VideoFrame> frame = VideoFrame::CreateFrameWithLayout(
+      layout.value(), gfx::Rect(16, 16), gfx::Size(16, 16), base::Seconds(1),
+      false);
+  if (!frame) {
+    return nullptr;
+  }
+  frame->storage_type_ = VideoFrame::STORAGE_UNOWNED_MEMORY;
+  y_data = std::make_unique<uint8_t[]>(y_size);
+  u_data = std::make_unique<uint8_t[]>(u_size);
+  v_data = std::make_unique<uint8_t[]>(v_size);
+  frame->data_[VideoFrame::kYPlane] =
+      base::raw_span<const uint8_t>(y_data.get(), y_size);
+  frame->data_[VideoFrame::kUPlane] =
+      base::raw_span<const uint8_t>(u_data.get(), u_size);
+  frame->data_[VideoFrame::kVPlane] =
+      base::raw_span<const uint8_t>(v_data.get(), v_size);
+  return frame;
+}
+}  // namespace
+
+// ---------- FillSurfaceBufferDataCheck: dst space too small ----------
+TEST_F(OHOSMediaCodecBridgeImplTest, FillSurfaceBuffer_DstSpaceTooSmall) {
+  std::unique_ptr<uint8_t[]> y_data;
+  std::unique_ptr<uint8_t[]> u_data;
+  std::unique_ptr<uint8_t[]> v_data;
+  scoped_refptr<VideoFrame> test_frame =
+      MakeI420FrameWithPlaneSizes(y_data, u_data, v_data, 256U, 64U, 64U);
+  ASSERT_NE(test_frame, nullptr);
+
+  std::shared_ptr<MockProducerSurfaceAdapter> mock_surface =
+      std::make_shared<MockProducerSurfaceAdapter>();
+  auto buffer_adapter = std::make_shared<MockSurfaceBufferAdapter>();
+  std::unique_ptr<uint8_t[]> dst_data = std::make_unique<uint8_t[]>(100);
+
+  EXPECT_CALL(*mock_surface, RequestBuffer(testing::_, testing::_))
+      .WillOnce(testing::Return(buffer_adapter));
+  EXPECT_CALL(*buffer_adapter, GetVirAddr())
+      .WillOnce(testing::Return(dst_data.get()));
+  EXPECT_CALL(*buffer_adapter, GetStride()).WillOnce(testing::Return(16));
+  EXPECT_CALL(*buffer_adapter, GetSize()).WillOnce(testing::Return(100));
+  SetSurface(mock_surface);
+
+  // Required dst space (384) exceeds GetSize() (100).
+  EXPECT_EQ(bridge_impl.FillSurfaceBuffer(test_frame, 1),
+            CodecCodeAdapter::ERROR);
+  EXPECT_EQ(GetBufferAdapter(), nullptr);
+}
+
+// ---------- FillSurfaceBufferDataCheck: Y plane src space too small ----------
+TEST_F(OHOSMediaCodecBridgeImplTest, FillSurfaceBuffer_YSrcSpaceTooSmall) {
+  std::unique_ptr<uint8_t[]> y_data;
+  std::unique_ptr<uint8_t[]> u_data;
+  std::unique_ptr<uint8_t[]> v_data;
+  scoped_refptr<VideoFrame> test_frame =
+      MakeI420FrameWithPlaneSizes(y_data, u_data, v_data, 100U, 64U, 64U);
+  ASSERT_NE(test_frame, nullptr);
+
+  std::shared_ptr<MockProducerSurfaceAdapter> mock_surface =
+      std::make_shared<MockProducerSurfaceAdapter>();
+  auto buffer_adapter = std::make_shared<MockSurfaceBufferAdapter>();
+  std::unique_ptr<uint8_t[]> dst_data = std::make_unique<uint8_t[]>(1024);
+
+  EXPECT_CALL(*mock_surface, RequestBuffer(testing::_, testing::_))
+      .WillOnce(testing::Return(buffer_adapter));
+  EXPECT_CALL(*buffer_adapter, GetVirAddr())
+      .WillOnce(testing::Return(dst_data.get()));
+  EXPECT_CALL(*buffer_adapter, GetStride()).WillOnce(testing::Return(16));
+  EXPECT_CALL(*buffer_adapter, GetSize()).WillOnce(testing::Return(1024));
+  SetSurface(mock_surface);
+
+  // Required Y source space (256) exceeds the Y plane size (100).
+  EXPECT_EQ(bridge_impl.FillSurfaceBuffer(test_frame, 1),
+            CodecCodeAdapter::ERROR);
+  EXPECT_EQ(GetBufferAdapter(), nullptr);
+}
+
+// ---------- FillSurfaceBufferDataCheck: U plane src space too small ----------
+TEST_F(OHOSMediaCodecBridgeImplTest, FillSurfaceBuffer_USrcSpaceTooSmall) {
+  std::unique_ptr<uint8_t[]> y_data;
+  std::unique_ptr<uint8_t[]> u_data;
+  std::unique_ptr<uint8_t[]> v_data;
+  scoped_refptr<VideoFrame> test_frame =
+      MakeI420FrameWithPlaneSizes(y_data, u_data, v_data, 256U, 10U, 64U);
+  ASSERT_NE(test_frame, nullptr);
+
+  std::shared_ptr<MockProducerSurfaceAdapter> mock_surface =
+      std::make_shared<MockProducerSurfaceAdapter>();
+  auto buffer_adapter = std::make_shared<MockSurfaceBufferAdapter>();
+  std::unique_ptr<uint8_t[]> dst_data = std::make_unique<uint8_t[]>(1024);
+
+  EXPECT_CALL(*mock_surface, RequestBuffer(testing::_, testing::_))
+      .WillOnce(testing::Return(buffer_adapter));
+  EXPECT_CALL(*buffer_adapter, GetVirAddr())
+      .WillOnce(testing::Return(dst_data.get()));
+  EXPECT_CALL(*buffer_adapter, GetStride()).WillOnce(testing::Return(16));
+  EXPECT_CALL(*buffer_adapter, GetSize()).WillOnce(testing::Return(1024));
+  SetSurface(mock_surface);
+
+  // Required U source space (8 * 8 = 64) exceeds the U plane size (10).
+  EXPECT_EQ(bridge_impl.FillSurfaceBuffer(test_frame, 1),
+            CodecCodeAdapter::ERROR);
+  EXPECT_EQ(GetBufferAdapter(), nullptr);
+}
+
+// ---------- FillSurfaceBufferDataCheck: V plane src space too small ----------
+TEST_F(OHOSMediaCodecBridgeImplTest, FillSurfaceBuffer_VSrcSpaceTooSmall) {
+  std::unique_ptr<uint8_t[]> y_data;
+  std::unique_ptr<uint8_t[]> u_data;
+  std::unique_ptr<uint8_t[]> v_data;
+  scoped_refptr<VideoFrame> test_frame =
+      MakeI420FrameWithPlaneSizes(y_data, u_data, v_data, 256U, 64U, 10U);
+  ASSERT_NE(test_frame, nullptr);
+
+  std::shared_ptr<MockProducerSurfaceAdapter> mock_surface =
+      std::make_shared<MockProducerSurfaceAdapter>();
+  auto buffer_adapter = std::make_shared<MockSurfaceBufferAdapter>();
+  std::unique_ptr<uint8_t[]> dst_data = std::make_unique<uint8_t[]>(1024);
+
+  EXPECT_CALL(*mock_surface, RequestBuffer(testing::_, testing::_))
+      .WillOnce(testing::Return(buffer_adapter));
+  EXPECT_CALL(*buffer_adapter, GetVirAddr())
+      .WillOnce(testing::Return(dst_data.get()));
+  EXPECT_CALL(*buffer_adapter, GetStride()).WillOnce(testing::Return(16));
+  EXPECT_CALL(*buffer_adapter, GetSize()).WillOnce(testing::Return(1024));
+  SetSurface(mock_surface);
+
+  // Required V source space (64) exceeds the V plane size (10).
+  EXPECT_EQ(bridge_impl.FillSurfaceBuffer(test_frame, 1),
+            CodecCodeAdapter::ERROR);
+  EXPECT_EQ(GetBufferAdapter(), nullptr);
+}
+
+// ---------- DequeueOutputBuffer: config data memcpy fails (null src addr)
+// ------
+TEST_F(OHOSMediaCodecBridgeImplTest, DequeueOutputBuffer_ConfigDataMemcpyFail) {
+  auto signal = std::make_shared<CodecBridgeSignal>();
+  EncodeOutputBuffer keyframe_buffer;
+  keyframe_buffer.index = 1;
+  keyframe_buffer.flag = BufferFlag::CODEC_BUFFER_FLAG_SYNC_FRAME;
+  keyframe_buffer.buffer_data.addr = new uint8_t[50];
+  keyframe_buffer.buffer_data.bufferSize = 50;
+  keyframe_buffer.buffer_info.presentationTimeUs = 1000;
+  keyframe_buffer.buffer_info.size = 50;
+  keyframe_buffer.is_contain_config_data = true;
+  // Null config data addr with non-zero size makes memcpy_s fail.
+  keyframe_buffer.config_data.buffer_data.addr = nullptr;
+  keyframe_buffer.config_data.buffer_data.bufferSize = 30;
+  keyframe_buffer.config_data.buffer_info.size = 40;
+  keyframe_buffer.config_data.index = 0;
+  signal->out_buffer_queue_.push(keyframe_buffer);
+  SetSignal(signal);
+
+  auto mock_adapter = std::make_unique<MockMediaCodecAdapter>();
+  EXPECT_CALL(*mock_adapter, ReleaseOutputBuffer(0, false))
+      .WillOnce(::testing::Return(CodecCodeAdapter::OK));
+  SetCodecAdapter(std::move(mock_adapter));
+
+  uint32_t index;
+  BufferInfo info;
+  BufferFlag flag;
+  OhosBuffer buffer;
+  EXPECT_EQ(bridge_impl.DequeueOutputBuffer(index, info, flag, buffer),
+            CodecCodeAdapter::ERROR);
+  delete[] bridge_impl.config_data_cache_.config_data_addr;
+  delete[] keyframe_buffer.buffer_data.addr;
+}
+
+// ---------- DequeueOutputBuffer: second keyframe memcpy fails (null src addr)
+// --
+TEST_F(OHOSMediaCodecBridgeImplTest,
+       DequeueOutputBuffer_KeyFrameSecondMemcpyFail) {
+  auto signal = std::make_shared<CodecBridgeSignal>();
+  EncodeOutputBuffer keyframe_buffer;
+  keyframe_buffer.index = 1;
+  keyframe_buffer.flag = BufferFlag::CODEC_BUFFER_FLAG_SYNC_FRAME;
+  // Null buffer addr with non-zero size makes the second memcpy_s fail.
+  keyframe_buffer.buffer_data.addr = nullptr;
+  keyframe_buffer.buffer_data.bufferSize = 50;
+  keyframe_buffer.buffer_info.presentationTimeUs = 1000;
+  keyframe_buffer.buffer_info.size = 50;
+  keyframe_buffer.is_contain_config_data = false;
+  signal->out_buffer_queue_.push(keyframe_buffer);
+  SetSignal(signal);
+  bridge_impl.config_data_cache_.config_data_addr = new uint8_t[30];
+  bridge_impl.config_data_cache_.config_data_size = 20;
+  bridge_impl.config_data_cache_.config_info_size = 40;
+
+  uint32_t index;
+  BufferInfo info;
+  BufferFlag flag;
+  OhosBuffer buffer;
+  EXPECT_EQ(bridge_impl.DequeueOutputBuffer(index, info, flag, buffer),
+            CodecCodeAdapter::ERROR);
+  EXPECT_EQ(bridge_impl.keyframe_addr_, nullptr);
+  EXPECT_EQ(bridge_impl.config_data_cache_.config_data_addr, nullptr);
+}
+
+// ---------- CodecEncodeBridgeCallback::OnError: runs in current sequence
+// --------
+TEST_F(CodecEncodeBridgeCallbackTest, OnError_InCurrentSequence_SetsErrorFlag) {
+  testing::internal::CaptureStderr();
+  scoped_refptr<MockSequencedTaskRunner> mock_task_runner =
+      new MockSequencedTaskRunner();
+  EXPECT_CALL(*mock_task_runner, RunsTasksInCurrentSequence())
+      .WillOnce(testing::Return(true));
+  callback_->codec_callback_task_runner_ = mock_task_runner;
+
+  callback_->OnError(ErrorType::CODEC_ERROR_INTERNAL, 1);
+  EXPECT_TRUE(signal_->isOnError_.load());
+  EXPECT_TRUE(signal_->out_buffer_queue_.empty());
+  testing::internal::GetCapturedStderr();
+}
+
+// ---------- CodecEncodeBridgeCallback::OnError: posts to task runner
+// ------------
+TEST_F(CodecEncodeBridgeCallbackTest, OnError_NotInCurrentSequence_PostsTask) {
+  testing::internal::CaptureStderr();
+  scoped_refptr<MockSequencedTaskRunner> mock_task_runner =
+      new MockSequencedTaskRunner();
+  EXPECT_CALL(*mock_task_runner, RunsTasksInCurrentSequence())
+      .WillOnce(testing::Return(false));
+  EXPECT_CALL(*mock_task_runner,
+              PostDelayedTask(testing::_, testing::_, testing::_))
+      .WillOnce(testing::Return(false));
+  callback_->codec_callback_task_runner_ = mock_task_runner;
+
+  callback_->OnError(ErrorType::CODEC_ERROR_INTERNAL, 1);
+  // The error flag is only updated after the posted task runs.
+  EXPECT_FALSE(signal_->isOnError_.load());
+  testing::internal::GetCapturedStderr();
+}
+
+// ---------- CodecEncodeBridgeCallback::OnError: clears queued output
+// ------------
+TEST_F(CodecEncodeBridgeCallbackTest, OnError_InCurrentSequence_ClearsQueue) {
+  EncodeOutputBuffer output_buffer;
+  output_buffer.index = 7;
+  signal_->out_buffer_queue_.push(output_buffer);
+  ASSERT_EQ(signal_->out_buffer_queue_.size(), 1u);
+
+  scoped_refptr<MockSequencedTaskRunner> mock_task_runner =
+      new MockSequencedTaskRunner();
+  EXPECT_CALL(*mock_task_runner, RunsTasksInCurrentSequence())
+      .WillOnce(testing::Return(true));
+  callback_->codec_callback_task_runner_ = mock_task_runner;
+
+  callback_->OnError(ErrorType::CODEC_ERROR_INTERNAL, 2);
+  EXPECT_TRUE(signal_->out_buffer_queue_.empty());
+}
+
+// ---------- CodecEncodeBridgeCallback::OnNeedOutputData: pushes normal buffer
+// ---
+TEST_F(CodecEncodeBridgeCallbackTest, OnNeedOutputData_PushesNormalBuffer) {
+  std::shared_ptr<BufferInfoAdapter> valid_info =
+      std::make_shared<InheritBufferInfoAdapter>();
+  std::shared_ptr<OhosBufferAdapter> valid_buffer =
+      std::make_shared<InheritOhosBufferAdapter>();
+  callback_->is_running_.store(true);
+  scoped_refptr<MockSequencedTaskRunner> mock_task_runner =
+      new MockSequencedTaskRunner();
+  EXPECT_CALL(*mock_task_runner, RunsTasksInCurrentSequence())
+      .WillOnce(testing::Return(true));
+  callback_->codec_callback_task_runner_ = mock_task_runner;
+
+  ASSERT_TRUE(signal_->out_buffer_queue_.empty());
+  callback_->OnNeedOutputData(3, valid_info, BufferFlag::CODEC_BUFFER_FLAG_NONE,
+                              valid_buffer);
+  ASSERT_EQ(signal_->out_buffer_queue_.size(), 1u);
+  EXPECT_EQ(signal_->out_buffer_queue_.front().index, 3u);
+  EXPECT_EQ(signal_->out_buffer_queue_.front().flag,
+            BufferFlag::CODEC_BUFFER_FLAG_NONE);
 }
 }  // namespace media

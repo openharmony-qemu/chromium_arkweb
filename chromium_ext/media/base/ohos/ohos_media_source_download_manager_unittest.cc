@@ -1562,3 +1562,94 @@ TEST_F(MediaSourceDownloadManagerTest,
   EXPECT_TRUE(manager_->any_response_tainted_);
   EXPECT_TRUE(manager_->last_sent_verdict_);
 }
+
+// =============================================================================
+// (M) OnRedirect — direct unit tests for the redirect-capture callback
+// =============================================================================
+// The (K) tests build ctx.redirect_chain by hand; these drive the real
+// OnRedirect callback so its unknown-uuid and null-headers arms are covered.
+ 
+TEST_F(MediaSourceDownloadManagerTest, OnRedirect_UnknownUuid_Noop) {
+  net::RedirectInfo redirect_info;
+  redirect_info.new_url = GURL("https://other.test/seg.ts");
+  auto head = network::mojom::URLResponseHead::New();
+  std::vector<std::string> removed;
+  ASSERT_NO_FATAL_FAILURE(manager_->OnRedirect(
+      /*uuid=*/9999, GURL(kHttpUrl), redirect_info, *head, &removed));
+  EXPECT_TRUE(manager_->downloads_.empty());
+}
+ 
+TEST_F(MediaSourceDownloadManagerTest, OnRedirect_CapturesRedirectHeaders) {
+  manager_->Open(kUuid, kHttpUrl, {});
+  net::RedirectInfo redirect_info;
+  redirect_info.new_url = GURL("https://other.test/seg.ts");
+  redirect_info.status_code = 302;
+  auto head = network::mojom::URLResponseHead::New();
+  head->headers = MakeHeaders(302, {"Location: https://other.test/seg.ts"});
+  std::vector<std::string> removed;
+  manager_->OnRedirect(kUuid, GURL(kHttpUrl), redirect_info, *head, &removed);
+  ASSERT_EQ(manager_->downloads_[kUuid].redirect_chain.size(), 1u);
+  EXPECT_EQ(manager_->downloads_[kUuid].redirect_chain[0].first,
+            GURL(kHttpUrl));
+  ASSERT_TRUE(manager_->downloads_[kUuid].redirect_chain[0].second);
+  // The redirect response headers survive in the chain for CORS analysis.
+  EXPECT_EQ(
+      manager_->downloads_[kUuid].redirect_chain[0].second->response_code(),
+      302);
+}
+ 
+TEST_F(MediaSourceDownloadManagerTest, OnRedirect_NullHeaders_CapturedAsNull) {
+  manager_->Open(kUuid, kHttpUrl, {});
+  net::RedirectInfo redirect_info;
+  redirect_info.new_url = GURL("https://other.test/seg.ts");
+  auto head = network::mojom::URLResponseHead::New();  // headers stays null
+  std::vector<std::string> removed;
+  manager_->OnRedirect(kUuid, GURL(kHttpUrl), redirect_info, *head, &removed);
+  ASSERT_EQ(manager_->downloads_[kUuid].redirect_chain.size(), 1u);
+  EXPECT_FALSE(manager_->downloads_[kUuid].redirect_chain[0].second);
+}
+ 
+// Compose OnRedirect + ComputeResponseTaint: the captured hop (cross-origin,
+// no ACAO, kAnonymous) must taint via the real capture path.
+TEST_F(MediaSourceDownloadManagerTest,
+       OnRedirect_CapturedHop_FeedsComputeResponseTaint) {
+  NewManager(/*with_player=*/true, /*with_devtools=*/true,
+             MediaCorsMode::kAnonymous,
+             url::Origin::Create(GURL("https://media.test")),
+             /*on_taint_changed=*/{});
+  manager_->Open(kUuid, kHttpUrl, {});
+  std::vector<std::string> removed;
+  // First hop: the captured hop URL is the pre-redirect URL (kHttpUrl,
+  // same-origin), so it does not taint by itself.
+  net::RedirectInfo redirect_info;
+  redirect_info.new_url = GURL("https://other.test/seg.ts");
+  auto head = network::mojom::URLResponseHead::New();
+  head->headers = MakeHeaders(302, {});  // no ACAO → fail-closed
+  manager_->OnRedirect(kUuid, GURL(kHttpUrl), redirect_info, *head, &removed);
+  // Second hop: url_before_redirect is now the cross-origin other.test, so
+  // the captured hop (cross-origin, no ACAO, kAnonymous) taints.
+  net::RedirectInfo redirect_info2;
+  redirect_info2.new_url = GURL("https://elsewhere.test/seg2.ts");
+  auto head2 = network::mojom::URLResponseHead::New();
+  head2->headers = MakeHeaders(302, {});  // no ACAO → fail-closed
+  manager_->OnRedirect(kUuid, GURL("https://other.test/seg.ts"), redirect_info2,
+                       *head2, &removed);
+  const auto& ctx = manager_->downloads_[kUuid];
+  ASSERT_EQ(ctx.redirect_chain.size(), 2u);
+  EXPECT_TRUE(manager_->ComputeResponseTaint(ctx, /*loader=*/nullptr));
+}
+ 
+// ComputeResponseTaint with an invalid ctx.url and null loader: the final_url
+// fallback arm (GURL(ctx.url) is invalid) still resolves through
+// ResponseTaintsOrigin's invalid-url arm → taint.
+TEST_F(MediaSourceDownloadManagerTest,
+       ComputeResponseTaint_InvalidCtxUrl_FallbackTaints) {
+  NewManager(/*with_player=*/true, /*with_devtools=*/true,
+             MediaCorsMode::kUnspecified,
+             url::Origin::Create(GURL("https://media.test")),
+             /*on_taint_changed=*/{});
+  MediaSourceDownloadManager::DownloadContext ctx;
+  ctx.url = "not a valid url";
+  ctx.redirect_chain = {};
+  EXPECT_TRUE(manager_->ComputeResponseTaint(ctx, /*loader=*/nullptr));
+}
