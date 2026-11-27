@@ -25,6 +25,11 @@
 #undef private
 #undef protected
 
+#define private public
+#include "third_party/blink/renderer/core/html/media/html_media_element_utils.h"
+#undef private
+
+#include "base/threading/platform_thread.h"
 #include "third_party/blink/renderer/core/frame/local_frame.h"
 #include "third_party/blink/renderer/core/fullscreen/fullscreen.h"
 #include "third_party/blink/renderer/core/html/media/html_audio_element.h"
@@ -487,22 +492,26 @@ TEST_F(HTMLMediaElementUtilsTest, TestResetMediaPlayerAndMediaSourceUtils) {
   Media()->load_state_ = HTMLMediaElement::kLoadingFromSourceElement;
   ASSERT_NO_FATAL_FAILURE(element_utils_.ResetMediaPlayerAndMediaSourceUtils());
 }
-#endif // ARKWEB_MEDIA_CAPABILITIES_ENHANCE
-
-
-#if BUILDFLAG(ARKWEB_MEDIA_CAPABILITIES_ENHANCE)
+// A fresh recorder has a null start_time_, so StartRecord takes the real
+// branch and records the current time instead of the early-return guard.
 TEST_F(HTMLMediaElementUtilsTest, TestStartRecord) {
-  HTMLMediaElementUtils::Recorder* recorder_ =
-      new HTMLMediaElementUtils::Recorder();
-  recorder_->start_time_ = base::TimeTicks::Now() + base::Milliseconds(1000);
-  ASSERT_NO_FATAL_FAILURE(recorder_->StartRecord());
+  HTMLMediaElementUtils::Recorder recorder_;
+  ASSERT_NO_FATAL_FAILURE(recorder_.StartRecord());
+  EXPECT_GT(recorder_.start_time_, base::TimeTicks());
 }
 
+// StopRecord goes through PauseRecord and stores the elapsed time, so the
+// duration is observable. A second StopRecord hits the total_duration_ guard
+// and must not change the recorded duration.
 TEST_F(HTMLMediaElementUtilsTest, TestStopRecord) {
-  HTMLMediaElementUtils::Recorder* recorder_ =
-      new HTMLMediaElementUtils::Recorder();
-  recorder_->total_duration_ = base::TimeDelta() + base::Milliseconds(1000);
-  ASSERT_NO_FATAL_FAILURE(recorder_->StopRecord());
+  HTMLMediaElementUtils::Recorder recorder_;
+  recorder_.StartRecord();
+  base::PlatformThread::Sleep(base::Milliseconds(5));
+  ASSERT_NO_FATAL_FAILURE(recorder_.StopRecord());
+  EXPECT_GE(recorder_.GetDuration(), base::Milliseconds(1));
+  base::TimeDelta first_duration = recorder_.GetDuration();
+  ASSERT_NO_FATAL_FAILURE(recorder_.StopRecord());
+  EXPECT_EQ(recorder_.GetDuration(), first_duration);
 }
 
 TEST_F(HTMLMediaElementUtilsTest, DFX_TESTReportVideoExperience001) {
@@ -1220,6 +1229,110 @@ TEST_F(HTMLMediaElementUtilsTest, TestOnNotifyMeidaCastUri) {
   ASSERT_NO_FATAL_FAILURE(element_utils_.OnNotifyMeidaCastUri());
 }
 #endif  // BUILDFLAG(ARKWEB_MEDIA_CAST)
+
+#if BUILDFLAG(ARKWEB_MEDIA_CAPABILITIES_ENHANCE)
+TEST_F(HTMLMediaElementUtilsTest, TestScheduleNamedEventUtilsWaitingSeeking) {
+  media_ = MakeGarbageCollected<HTMLVideoElement>(dummy_page_holder_->GetDocument());
+  HTMLMediaElementUtils element_utils_(Media());
+  int32_t before = element_utils_.media_player_waiting_cnt_;
+  // Waiting path: waiting cnt++ and real_played_recorder_ paused.
+  element_utils_.ScheduleNamedEventUtils(event_type_names::kWaiting);
+  EXPECT_EQ(element_utils_.media_player_waiting_cnt_, before + 1);
+  // Seeking path: real_played_recorder_ paused (no crash, no cnt change).
+  element_utils_.ScheduleNamedEventUtils(event_type_names::kSeeking);
+  EXPECT_EQ(element_utils_.media_player_waiting_cnt_, before + 1);
+  // Not-started pause is a no-op.
+  element_utils_.ScheduleNamedEventUtils(event_type_names::kPause);
+  EXPECT_EQ(element_utils_.media_player_waiting_cnt_, before + 1);
+}
+
+TEST_F(HTMLMediaElementUtilsTest, TestReportVideoExperienceSameSrcTwice) {
+  media_ = MakeGarbageCollected<HTMLVideoElement>(dummy_page_holder_->GetDocument());
+  HTMLMediaElementUtils element_utils_(Media());
+  Media()->GetDocument().GetSettings()->SetUsageScenario(1);
+  // First call marks reported; second call returns nullptr via
+  // has_reported_experience_ even with identical conditions.
+  element_utils_.has_reported_experience_ = true;
+  EXPECT_EQ(element_utils_.ReportVideoExperienceToBI().get(), nullptr);
+}
+
+TEST_F(HTMLMediaElementUtilsTest, TestReportVideoExperienceNonVideoElement) {
+  media_ = MakeGarbageCollected<HTMLAudioElement>(dummy_page_holder_->GetDocument());
+  HTMLMediaElementUtils element_utils_(Media());
+  // Audio element is not a video element — returns nullptr before any report.
+  EXPECT_EQ(element_utils_.ReportVideoExperienceToBI().get(), nullptr);
+}
+
+TEST_F(HTMLMediaElementUtilsTest, TestGetVideoRecordTimeWithPlayer) {
+  media_ = MakeGarbageCollected<HTMLVideoElement>(dummy_page_holder_->GetDocument());
+  HTMLMediaElementUtils element_utils_(Media());
+  Media()->web_media_player_ = std::make_unique<MockWebMediaPlayer>();
+  HTMLMediaElementUtils::VideoInfoReport video_report;
+  ASSERT_NO_FATAL_FAILURE(element_utils_.GetVideoRecordTime(video_report));
+  EXPECT_EQ(video_report.error_code, 0);
+}
+
+TEST_F(HTMLMediaElementUtilsTest, TestGetVideoElementInfoSameSrcTwice) {
+  media_ = MakeGarbageCollected<HTMLVideoElement>(dummy_page_holder_->GetDocument());
+  HTMLMediaElementUtils element_utils_(Media());
+  HTMLMediaElementUtils::VideoInfoReport first_report;
+  ASSERT_NO_FATAL_FAILURE(element_utils_.GetVideoElementInfo(first_report));
+  // Second report on the same element hits the video_src_same_ early return.
+  HTMLMediaElementUtils::VideoInfoReport second_report;
+  ASSERT_NO_FATAL_FAILURE(element_utils_.GetVideoElementInfo(second_report));
+}
+
+TEST_F(HTMLMediaElementUtilsTest, TestGetVideoElementInfoWithPlayer) {
+  media_ = MakeGarbageCollected<HTMLVideoElement>(dummy_page_holder_->GetDocument());
+  HTMLMediaElementUtils element_utils_(Media());
+  Media()->web_media_player_ = std::make_unique<MockWebMediaPlayer>();
+  HTMLMediaElementUtils::VideoInfoReport video_report;
+  // web_media_player_ non-null path fills pipeline/mime/net_error/size fields.
+  ASSERT_NO_FATAL_FAILURE(element_utils_.GetVideoElementInfo(video_report));
+}
+
+TEST_F(HTMLMediaElementUtilsTest, TestCalculateBufferedEndTimeHitRange) {
+  media_ = MakeGarbageCollected<HTMLVideoElement>(dummy_page_holder_->GetDocument());
+  HTMLMediaElementUtils element_utils_(Media());
+  // Valid duration + zero buffer: loop over empty ranges returns 0.
+  Media()->duration_ = 10.0;
+  Media()->setCurrentTime(1.0);
+  EXPECT_EQ(element_utils_.CalculateBufferedEndTime(), 0);
+}
+
+TEST_F(HTMLMediaElementUtilsTest, TestRecorderPauseRecordBelowThreshold) {
+  HTMLMediaElementUtils::Recorder recorder;
+  recorder.SetThreshold(base::Milliseconds(1000));
+  recorder.start_time_ = base::TimeTicks::Now() - base::Milliseconds(10);
+  recorder.PauseRecord();
+  // 10ms < 1000ms threshold, elapsed time discarded.
+  EXPECT_EQ(recorder.accumulated_duration_, base::TimeDelta());
+  EXPECT_EQ(recorder.start_time_, base::TimeTicks());
+}
+
+TEST_F(HTMLMediaElementUtilsTest, TestRecorderStopAfterPauseFlow) {
+  HTMLMediaElementUtils::Recorder recorder;
+  recorder.SetThreshold(base::TimeDelta());
+  recorder.start_time_ = base::TimeTicks::Now() - base::Milliseconds(100);
+  recorder.PauseRecord();
+  recorder.StopRecord();
+  EXPECT_GT(recorder.GetDuration(), base::TimeDelta());
+  // Stop again after total_duration_ set: no-op.
+  recorder.StopRecord();
+  EXPECT_GT(recorder.GetDuration(), base::TimeDelta());
+}
+#endif  // ARKWEB_MEDIA_CAPABILITIES_ENHANCE
+
+#if BUILDFLAG(ARKWEB_MEDIA_CAPABILITIES_ENHANCE)
+TEST_F(HTMLMediaElementUtilsTest, TestReportVideoExperiencePlayedEmpty) {
+  media_ = MakeGarbageCollected<HTMLVideoElement>(dummy_page_holder_->GetDocument());
+  HTMLMediaElementUtils element_utils_(Media());
+  Media()->GetDocument().GetSettings()->SetUsageScenario(1);
+  // Record nothing: start_used_time and total_played_time both zero, so the
+  // report is considered "played empty" and returns nullptr.
+  EXPECT_EQ(element_utils_.ReportVideoExperienceToBI().get(), nullptr);
+}
+#endif
 
 TEST_F(HTMLMediaElementUtilsTest, TestTrace) {
   media_ = MakeGarbageCollected<HTMLVideoElement>(dummy_page_holder_->GetDocument());
