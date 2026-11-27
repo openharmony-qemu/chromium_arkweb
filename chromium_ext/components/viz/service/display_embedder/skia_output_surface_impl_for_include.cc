@@ -76,4 +76,16 @@ void SkiaOutputSurfaceImpl::SetAsyncStackId(uint64_t stackId) {
   EnqueueGpuTask(std::move(task), {}, true, !dependency_->IsOffscreen());
 }
 #endif
+
+#if BUILDFLAG(ARKWEB_ROTATE_RESIZE)
+void SkiaOutputSurfaceImpl::SetResizeDegraded(bool degraded) {
+  if (resize_degraded_ != degraded) {
+    LOG(INFO) << "[DSS-DUAL] SetResizeDegraded " << degraded
+              << " display_transform_="
+              << static_cast<int>(display_transform_)
+              << " this=" << this;
+  }
+  resize_degraded_ = degraded;
+}
+#endif
 } // namespace viz

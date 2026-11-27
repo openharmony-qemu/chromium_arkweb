@@ -510,6 +510,7 @@ class MockCefBrowserHost : public ArkWebBrowserHostExt {
   bool Release() const override { return false; }
   bool HasOneRef() const override { return false; }
   bool HasAtLeastOneRef() const override { return false; }
+  void SetTransformHint(uint32_t rotation) override {}
 #if BUILDFLAG(ARKWEB_EXT_RECEIVE_RESPONSE)
   int32_t GetLastCommittedEntryPageTransition() override { return 0; }
 #endif  // BUILDFLAG(ARKWEB_EXT_RECEIVE_RESPONSE)

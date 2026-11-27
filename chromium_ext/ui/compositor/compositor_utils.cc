@@ -16,11 +16,38 @@
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_ARKWEB)
 #include "mojo/public/cpp/bindings/sync_call_restrictions.h"
 #endif
+#include "base/logging.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/trace_event/trace_event.h"
 #include "components/viz/host/host_frame_sink_client.h"
 #include "arkweb/chromium_ext/components/viz/host/host_frame_sink_manager_utils.h"
 namespace ui {
+
+namespace {
+constexpr uint32_t kRotateNone = 0;
+constexpr uint32_t kRotate90 = 90;
+constexpr uint32_t kRotate180 = 180;
+constexpr uint32_t kRotate270 = 270;
+
+// The GPU pre-rotation direction is opposite to the rotation direction defined by OHOS,
+// so a reverse mapping is required.
+gfx::OverlayTransform FromHintToOverlayTransform(uint32_t rotation) {
+  switch (rotation) {
+    case kRotateNone:
+      return gfx::OVERLAY_TRANSFORM_NONE;
+    case kRotate90:
+      return gfx::OVERLAY_TRANSFORM_ROTATE_CLOCKWISE_270;
+    case kRotate180:
+      return gfx::OVERLAY_TRANSFORM_ROTATE_CLOCKWISE_180;
+    case kRotate270:
+      return gfx::OVERLAY_TRANSFORM_ROTATE_CLOCKWISE_90;
+    default:
+      LOG(ERROR) << "Unexpected rotation:" << rotation;
+      return gfx::OVERLAY_TRANSFORM_NONE;
+  }
+}
+
+} // namespace
 
 //LCOV_EXCL_START
 CompositorUtils::CompositorUtils(Compositor* compositor) : compositor_(compositor) {}
@@ -191,6 +218,23 @@ void CompositorUtils::SetPipActive(bool active) {
   compositor_->context_factory_->GetHostFrameSinkManager()->managerUtils->SetPipActive(
     active, compositor_->frame_sink_id());
 }
+
+void CompositorUtils::SetTransformHint(uint32_t rotation) {
+#if BUILDFLAG(IS_ARKWEB)
+  auto& props = OHOS::NWeb::OhosAdapterHelper::GetInstance()
+                    .GetSystemPropertiesInstance();
+  if (props.GetStringParameter("web.ohos.dss.rotation", "false") == "false") {
+    LOG(DEBUG) << "[DSS-DUAL] DSS rotation disabled by web.ohos.dss.rotation=false";
+    return;
+  }
+#endif
+  if (!compositor_) {
+    return;
+  }
+  gfx::OverlayTransform transform = FromHintToOverlayTransform(rotation);
+  compositor_->SetDisplayTransformHint(transform);
+}
+
 #endif
 
 #if BUILDFLAG(ARKWEB_DFX_DUMP)

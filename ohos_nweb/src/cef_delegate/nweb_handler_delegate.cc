@@ -1654,6 +1654,9 @@ void NWebHandlerDelegate::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
       }
     }
 #endif  // ARKWEB_VIDEO_ASSISTANT
+#if BUILDFLAG(ARKWEB_OOP_GPU_PROCESS)
+    ReplayTransformHintIfCached("popup");
+#endif  // ARKWEB_OOP_GPU_PROCESS
 #if BUILDFLAG(ARKWEB_EX_SCREEN_CAPTURE)
     if (screen_capture_cb_) {
       if (main_browser_ && main_browser_->GetHost()) {
@@ -1744,6 +1747,9 @@ void NWebHandlerDelegate::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
     }
   }
 #endif  // ARKWEB_VIDEO_ASSISTANT
+#if BUILDFLAG(ARKWEB_OOP_GPU_PROCESS)
+  ReplayTransformHintIfCached("main");
+#endif  // ARKWEB_OOP_GPU_PROCESS
 #if BUILDFLAG(ARKWEB_ARKWEB_EXTENSIONS)
   if ((*base::CommandLine::ForCurrentProcess()).HasSwitch(
       ::switches::kEnableNwebEx) && base::ohos::IsPcDevice()) {
@@ -6314,6 +6320,19 @@ void NWebHandlerDelegate::SetTransformHint(uint32_t rotation) {
   if (main_browser_ && host && host->gpu_host()) {
     // host->gpu_host()->SetTransformHint(rotation,
     // main_browser_->GetAcceleratedWidget(false));
+  }
+  // Cache rotation here; OnAfterCreated replays it to the host once the browser is created.
+  LOG(DEBUG) << "NWebHandlerDelegate::SetTransformHint cache rotation="
+            << rotation << " (replay on OnAfterCreated)";
+  transform_hint_ = rotation;
+}
+
+void NWebHandlerDelegate::ReplayTransformHintIfCached(const char* context) {
+  if (transform_hint_.has_value() && main_browser_ && main_browser_->GetHost()) {
+    LOG(DEBUG) << "OnAfterCreated(" << context
+               << ") replay SetTransformHint rotation=" << *transform_hint_;
+    main_browser_->GetHost()->SetTransformHint(*transform_hint_);
+    transform_hint_.reset();
   }
 }
 #endif

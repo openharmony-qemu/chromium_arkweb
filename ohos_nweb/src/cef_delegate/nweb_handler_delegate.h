@@ -1066,6 +1066,7 @@ class NWebHandlerDelegate : public ArkWebClientExt,
 
 #if BUILDFLAG(ARKWEB_OOP_GPU_PROCESS)
   void SetTransformHint(uint32_t rotation);
+  void ReplayTransformHintIfCached(const char* context);
 #endif
 
 #if BUILDFLAG(ARKWEB_MULTI_WINDOW)
@@ -1509,6 +1510,11 @@ void OnMediaCastEnter() override;
       safe_browsing_detection_callback_ = nullptr;
   bool is_safe_browsing_enabled_ = false;
   bool safe_browsing_strict_mode_ = false;
+#endif
+#if BUILDFLAG(ARKWEB_OOP_GPU_PROCESS)
+  // Cached SetTransformHint rotation used when the browser is not yet
+  // created; replayed in OnAfterCreated.
+  std::optional<uint32_t> transform_hint_;
 #endif
 
 #if BUILDFLAG(ARKWEB_EX_SCREEN_CAPTURE)

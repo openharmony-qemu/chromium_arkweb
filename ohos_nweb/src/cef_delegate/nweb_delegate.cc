@@ -5295,9 +5295,20 @@ void NWebDelegate::UpdateNativeEmbedInfo(
 
 #if BUILDFLAG(ARKWEB_OOP_GPU_PROCESS)
 void NWebDelegate::SetTransformHint(uint32_t rotation) {
-  if (handler_delegate_) {
+  LOG(DEBUG) << "NWebDelegate::SetTransformHint rotation=" << rotation
+             << " browser=" << (GetBrowser().get() ? "yes" : "no");
+  if (GetBrowser() == nullptr || GetBrowser()->GetHost() == nullptr) {
+    // Browser not created yet (SetTransformHint arrives before browser creation
+    // when launching a new page in landscape mode). Forward to handler_delegate
+    // to cache rotation; OnAfterCreated will replay it once the browser is ready.
+    if (!handler_delegate_) {
+      LOG(ERROR) << "failed to set transform hint, handler delegate is null";
+      return;
+    }
     handler_delegate_->SetTransformHint(rotation);
+    return;
   }
+  GetBrowser()->GetHost()->SetTransformHint(rotation);
 }
 #endif
 
