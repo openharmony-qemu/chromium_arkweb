@@ -243,7 +243,9 @@ void ArkWebTransportConnectJobExt::ReportSuccessIp(int success_index,
   std::ostringstream ostr;
   ostr << "ip_counter=" << ip_addresses_num
        << ", succeed_number=" << success_index << ", job_type=" << (int)type;
-  std::string host = ToLegacyDestinationEndpoint(params_->destination()).host();
+  // The log and metrics do not use the destination host.
+  // std::string host =
+  // ToLegacyDestinationEndpoint(params_->destination()).host();
   LOG(DEBUG) << "event_message: " << ostr.str() << ", resource: ***";
 
 #if BUILDFLAG(IS_ARKWEB)

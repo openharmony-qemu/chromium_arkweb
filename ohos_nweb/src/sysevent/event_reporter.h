@@ -184,7 +184,7 @@ void ReportCacheDataSeparateMigrate(bool isSeparation,
 
 using HiSysEventForwarder =
     base::RepeatingCallback<void(const std::string& event_name,
-                                 base::Value::Dict info)>;
+                                 base::DictValue info)>;
 
 void SetHiSysEventForwarder(HiSysEventForwarder forwarder);
 

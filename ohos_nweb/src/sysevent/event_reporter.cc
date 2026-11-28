@@ -306,7 +306,7 @@ base::Lock& GetForwarderLock() {
   return *lock;
 }
 
-bool TryForwardEvent(const std::string& event_name, base::Value::Dict info) {
+bool TryForwardEvent(const std::string& event_name, base::DictValue info) {
   HiSysEventForwarder forwarder_copy;
   {
     base::AutoLock lock(GetForwarderLock());
@@ -347,7 +347,7 @@ void ReportChildProcessInitFail(bool is_gpu, int err) {
 
 void ReportBlankScreen(int32_t reason, int32_t count) {
   if (TryForwardEvent(BLANK_SCREEN_EVENT,
-                      base::Value::Dict()
+                      base::DictValue()
                           .Set("reason", reason)
                           .Set("count", count))) {
     return;
@@ -605,7 +605,7 @@ void ReportDuplicateFileUpload(const std::string errorDesc) {
     error_desc = errorDesc;
   }
   if (TryForwardEvent(DUPLICATE_FILE_UPLOAD,
-                      base::Value::Dict().Set("error_desc", error_desc))) {
+                      base::DictValue().Set("error_desc", error_desc))) {
     return;
   }
   OhosAdapterHelper::GetInstance().GetHiSysEventAdapterInstance().Write(
@@ -673,7 +673,7 @@ void ReportDrmEncryptedPlayback(const std::string& mediaType,
 
 void ReportVideoEncodeFormat(const std::string& encodeFormat) {
   if (TryForwardEvent(VIDEO_ENCODE_FORMAT,
-                      base::Value::Dict().Set("encode_format", encodeFormat))) {
+                      base::DictValue().Set("encode_format", encodeFormat))) {
     return;
   }
   OhosAdapterHelper::GetInstance().GetHiSysEventAdapterInstance().Write(
@@ -683,7 +683,7 @@ void ReportVideoEncodeFormat(const std::string& encodeFormat) {
 
 void ReportFfmpegCodecOperation(const std::string& codecType, const std::string& format) {
   if (TryForwardEvent(FFMPEG_CODEC_OPERATION,
-                      base::Value::Dict()
+                      base::DictValue()
                           .Set("codec_type", codecType)
                           .Set("format", format))) {
     return;
@@ -702,7 +702,7 @@ void ReportAudioHardwareDecode(const std::string& codecFormat) {
 
 void ReportPictureDecode(const std::string& pictureType) {
   if (TryForwardEvent(PICTURE_DECODE,
-                      base::Value::Dict().Set("picture_type", pictureType))) {
+                      base::DictValue().Set("picture_type", pictureType))) {
     return;
   }
   OhosAdapterHelper::GetInstance().GetHiSysEventAdapterInstance().Write(
@@ -730,7 +730,7 @@ void ReportWebMediaPlayErrorInfo(const std::string& errorType,
     error_desc = errorDesc;
   }
   if (TryForwardEvent(WEB_MEDIA_PLAY_ERROR,
-                      base::Value::Dict()
+                      base::DictValue()
                           .Set("error_type", error_type)
                           .Set("error_code", error_code)
                           .Set("error_desc", error_desc))) {

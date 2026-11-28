@@ -10,7 +10,6 @@
 
 #include "base/check_op.h"
 #include "base/command_line.h"
-#include "base/containers/contains.h"
 #include "base/containers/span.h"
 #include "base/feature_list.h"
 #include "base/files/file_util.h"
@@ -83,7 +82,7 @@ void UnregisterInstance(const ClipboardOHOS* clipboard) {
 
 bool IsRegisteredInstance(const Clipboard* clipboard) {
   base::AutoLock lock(GetInstanceRegistryLock());
-  return base::Contains(*GetInstanceRegistry(), clipboard);
+  return GetInstanceRegistry()->contains(clipboard);
 }
 
 ClipBoardImageAlphaType ImageToClipboardAlphaType(SkAlphaType alpha_type) {

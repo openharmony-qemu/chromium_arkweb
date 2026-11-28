@@ -45,7 +45,7 @@ bool ParseRenderPid(const std::string& pid, pid_t& pid_value)
   return true;
 }
 
-std::string GetStringOrDefault(const base::Value::Dict& dict,
+std::string GetStringOrDefault(const base::DictValue& dict,
                                const std::string& key,
                                const std::string& default_value)
 {
@@ -54,14 +54,14 @@ std::string GetStringOrDefault(const base::Value::Dict& dict,
 }
 
 using HiSysEventHandler =
-    base::RepeatingCallback<void(const base::Value::Dict& info)>;
+    base::RepeatingCallback<void(const base::DictValue& info)>;
 
 // Maximum JSON payload size accepted from the renderer (DoS protection).
 constexpr size_t kMaxHiSysEventJsonSize = 64 * 1024;
 
 constexpr int32_t kMaxMediaErrorCode = 100000;
 
-void HandleBlankScreen(const base::Value::Dict& info) {
+void HandleBlankScreen(const base::DictValue& info) {
   auto reason = info.FindInt("reason");
   auto count = info.FindInt("count");
   if (!reason || !count) {
@@ -78,7 +78,7 @@ void HandleBlankScreen(const base::Value::Dict& info) {
   ReportBlankScreen(*reason, *count);
 }
 
-void HandleWebMediaPlayError(const base::Value::Dict& info) {
+void HandleWebMediaPlayError(const base::DictValue& info) {
   const std::string* error_type = info.FindString("error_type");
   auto error_code = info.FindInt("error_code");
   const std::string* error_desc = info.FindString("error_desc");
@@ -96,7 +96,7 @@ void HandleWebMediaPlayError(const base::Value::Dict& info) {
   ReportWebMediaPlayErrorInfo(*error_type, *error_code, *error_desc);
 }
 
-void HandleVideoEncodeFormat(const base::Value::Dict& info) {
+void HandleVideoEncodeFormat(const base::DictValue& info) {
   const std::string* format = info.FindString("encode_format");
   if (!format) {
     LOG(WARNING) << "VIDEO_ENCODE_FORMAT missing encode_format";
@@ -105,7 +105,7 @@ void HandleVideoEncodeFormat(const base::Value::Dict& info) {
   ReportVideoEncodeFormat(*format);
 }
 
-void HandlePictureDecode(const base::Value::Dict& info) {
+void HandlePictureDecode(const base::DictValue& info) {
   const std::string* type = info.FindString("picture_type");
   if (!type) {
     LOG(WARNING) << "PICTURE_DECODE missing picture_type";
@@ -114,7 +114,7 @@ void HandlePictureDecode(const base::Value::Dict& info) {
   ReportPictureDecode(*type);
 }
 
-void HandleFfmpegCodecOperation(const base::Value::Dict& info) {
+void HandleFfmpegCodecOperation(const base::DictValue& info) {
   const std::string* codec_type = info.FindString("codec_type");
   const std::string* format = info.FindString("format");
   if (!codec_type || !format) {
@@ -124,7 +124,7 @@ void HandleFfmpegCodecOperation(const base::Value::Dict& info) {
   ReportFfmpegCodecOperation(*codec_type, *format);
 }
 
-void HandleDuplicateFileUpload(const base::Value::Dict& info) {
+void HandleDuplicateFileUpload(const base::DictValue& info) {
   const std::string* desc = info.FindString("error_desc");
   if (!desc) {
     LOG(WARNING) << "DUPLICATE_FILE_UPLOAD missing error_desc";
@@ -238,7 +238,7 @@ void ReportRendererInfo(const std::string& sysEventInfoJson, bool isSysEvent)
     return;
   }
 
-  const base::Value::Dict& sysEventInfoDict = sysEventInfo->GetDict();
+  const base::DictValue& sysEventInfoDict = sysEventInfo->GetDict();
   const std::string pid = GetStringOrDefault(sysEventInfoDict, "pid", "0");
   pid_t pid_value = 0;
   if (!ParseRenderPid(pid, pid_value)) {
@@ -332,7 +332,7 @@ void DfxReporterImpl::CollectBasicRenderMem(const std::string& sysEventInfoJson)
     return;
   }
 
-  const base::Value::Dict& sysEventInfoDict = sysEventInfo->GetDict();
+  const base::DictValue& sysEventInfoDict = sysEventInfo->GetDict();
   const std::string pid = GetStringOrDefault(sysEventInfoDict, "pid", "0");
   pid_t pid_value = 0;
   if (!ParseRenderPid(pid, pid_value)) {

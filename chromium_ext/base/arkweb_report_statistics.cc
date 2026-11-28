@@ -95,7 +95,7 @@ BASE_EXPORT void OperationStatistics::Statistics(int region,
                                                  bool report_immediately,
                                                  bool report_anonymously,
                                                  int report_frequencyIS){
-  base::Value::Dict record;
+  base::DictValue record;
   record.Set("region", region);
   record.Set("eventId", event_id);
   record.Set("eventGroup", event_group);
@@ -103,7 +103,7 @@ BASE_EXPORT void OperationStatistics::Statistics(int region,
   record.Set("dataVersion", data_version);
   record.Set("content", content);
 
-  base::Value::Dict child;
+  base::DictValue child;
   child.Set("reportAnonymously", report_anonymously);
   child.Set("reportFrequencyIS", report_frequencyIS);
   child.Set("reportImmediately", report_immediately);

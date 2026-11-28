@@ -42,7 +42,7 @@ DfxEventSender::GetPendingReceiver() {
 }
 
 void DfxEventSender::ReportHiSysEvent(const std::string& event_name,
-                                      base::Value::Dict info) {
+                                      base::DictValue info) {
   std::string json_string;
   if (!base::JSONWriter::Write(info, &json_string)) {
     LOG(ERROR) << "DfxEventSender: failed to serialize JSON for event "

@@ -71,7 +71,7 @@ class DfxEventSender {
   // (event_name, json) to the browser via DfxReporter::ReportHiSysEvent.
   // Safe to call from any sequence; cross-sequence calls are forwarded to
   // the binding sequence via PostTask.
-  void ReportHiSysEvent(const std::string& event_name, base::Value::Dict info);
+  void ReportHiSysEvent(const std::string& event_name, base::DictValue info);
 
   bool IsBound() const {
     DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);

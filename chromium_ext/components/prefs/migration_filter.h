@@ -30,21 +30,19 @@ class COMPONENTS_PREFS_EXPORT MigrationFilter : public PrefFilter {
   explicit MigrationFilter(JsonPrefStore* store);
   ~MigrationFilter() override;
 
-  void FilterOnLoad(
-      PostFilterOnLoadCallback post_filter_on_load_callback,
-      base::Value::Dict pref_store_contents) override;
+  void FilterOnLoad(PostFilterOnLoadCallback post_filter_on_load_callback,
+                    base::DictValue pref_store_contents) override;
 
   void FilterUpdate(std::string_view path) override;
   OnWriteCallbackPair FilterSerializeData(
-      base::Value::Dict& pref_store_contents) override;
+      base::DictValue& pref_store_contents) override;
   void OnStoreDeletionFromDisk() override;
   void SetPrefService(PrefService* pref_service) override;
 
  private:
-  void MigrationFinished(
-      PostFilterOnLoadCallback post_filter_on_load_callback,
-      base::Value::Dict pref,
-      bool should_write);
+  void MigrationFinished(PostFilterOnLoadCallback post_filter_on_load_callback,
+                         base::DictValue pref,
+                         bool should_write);
 
   raw_ptr<JsonPrefStore> store_;
   std::set<std::string> changed_keys_;

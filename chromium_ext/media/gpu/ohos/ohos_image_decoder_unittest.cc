@@ -26,9 +26,9 @@ namespace media {
 
 class ConcreteOhosImageDecoder : public OhosImageDecoder {
  public:
-  gpu::ImageDecodeAcceleratorType GetType() const override {
-    return gpu::ImageDecodeAcceleratorType::kUnknown;
-  }
+  // gpu::ImageDecodeAcceleratorType GetType() const override {
+  //   return gpu::ImageDecodeAcceleratorType::kUnknown;
+  // }
 
   SkYUVColorSpace GetYUVColorSpace() const override {
     return SkYUVColorSpace::kJPEG_Full_SkYUVColorSpace;

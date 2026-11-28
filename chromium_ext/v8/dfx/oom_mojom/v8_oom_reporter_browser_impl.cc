@@ -100,7 +100,7 @@ static void ReportV8OOMInfo(const std::string& oomInfoJson)
     return;
   }
 
-  const base::Value::Dict& oomInfoDict = oomInfo->GetDict();
+  const base::DictValue& oomInfoDict = oomInfo->GetDict();
   const auto extractString = [&](const std::string& key, const std::string& defaultValue) {
     return oomInfoDict.FindString(key) ? *oomInfoDict.FindString(key) : defaultValue;
   };

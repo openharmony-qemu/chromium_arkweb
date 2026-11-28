@@ -36,7 +36,7 @@ class OhosHeifImageDecoder : public OhosImageDecoder {
   virtual ~OhosHeifImageDecoder();
 
   // OhosImageDecoder implementation.
-  gpu::ImageDecodeAcceleratorType GetType() const override;
+  // gpu::ImageDecodeAcceleratorType GetType() const override;
   SkYUVColorSpace GetYUVColorSpace() const override;
   bool IsYuvFormat() const override { return false; }
   OHOS::NWeb::AllocatorType GetDecodeAllocatorType() const override {

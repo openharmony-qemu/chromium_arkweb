@@ -6,13 +6,13 @@
 
 #include "arkweb/chromium_ext/components/url_pattern_index/url_pattern_index_ext.h"
 
+#include <algorithm>
 #include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
 
 #include "base/check_op.h"
-#include "base/containers/contains.h"
 #include "base/containers/flat_map.h"
 #include "base/functional/callback.h"
 #include "base/memory/raw_ref.h"
@@ -58,7 +58,7 @@ ArkWebUrlPatternIndexBuilderExt::~ArkWebUrlPatternIndexBuilderExt() = default;
 #if BUILDFLAG(ARKWEB_ADBLOCK)
 class CssRuleFlatBufferConverter {
  public:
-  explicit CssRuleFlatBufferConverter(const proto::CssRule& rule)
+  explicit CssRuleFlatBufferConverter(const proto::StyleRule& rule)
       : rule_(rule) {}
 
   CssRuleOffset SerializeConvertedRule(flatbuffers::FlatBufferBuilder* builder,
@@ -111,8 +111,7 @@ class CssRuleFlatBufferConverter {
     // return CssRuleoffset();
 
     // Css selector is Case-Sensitive,can not transform to lower.
-    auto css_selector_offset =
-        builder->CreateSharedString(rule_->css_selector());
+    auto css_selector_offset = builder->CreateSharedString(rule_->selector());
 
     return flat::CreateCssRule(*builder, options_, domains_included_offset,
                                domains_excluded_offset, css_selector_offset);
@@ -150,13 +149,13 @@ class CssRuleFlatBufferConverter {
   }
 
   uint8_t options_ = 0;
-  const raw_ref<const proto::CssRule> rule_;
+  const raw_ref<const proto::StyleRule> rule_;
   bool is_convertible_ = true;
 };
 #endif
 
 #if BUILDFLAG(ARKWEB_ADBLOCK)
-CssRuleOffset SerializeCssRule(const proto::CssRule& rule,
+CssRuleOffset SerializeCssRule(const proto::StyleRule& rule,
                                flatbuffers::FlatBufferBuilder* builder,
                                FlatDomainMap* domain_map) {
   DCHECK(builder);

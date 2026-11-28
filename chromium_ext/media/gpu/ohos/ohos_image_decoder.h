@@ -17,7 +17,9 @@
 #include "base/containers/span.h"
 #include "base/functional/callback_forward.h"
 #include "base/memory/scoped_refptr.h"
-#include "gpu/config/gpu_info.h"
+// TODO: Confirm removal of the legacy image-decoder capability API.
+// Chromium 157 removed these GPU types, and the old worker is disabled.
+// #include "gpu/config/gpu_info.h"
 #include "arkweb/ohos_adapter_ndk/interfaces/ohos_adapter_helper.h"
 #include "third_party/skia/include/core/SkImageInfo.h"
 
@@ -78,7 +80,7 @@ class OhosImageDecoder {
 
   virtual void ReleaseDecodedPixelMap();
 
-  virtual gpu::ImageDecodeAcceleratorType GetType() const = 0;
+  // virtual gpu::ImageDecodeAcceleratorType GetType() const = 0;
 
   virtual SkYUVColorSpace GetYUVColorSpace() const = 0;
 
@@ -87,8 +89,8 @@ class OhosImageDecoder {
   virtual bool IsYuvFormat() const = 0;
 
   // Returns the image profile supported by this decoder.
-  virtual gpu::ImageDecodeAcceleratorSupportedProfile GetSupportedProfile()
-      const;
+  // virtual gpu::ImageDecodeAcceleratorSupportedProfile GetSupportedProfile()
+  //     const;
 
   OHOS::NWeb::OhosImageDecoderAdapter* GetOhosImageDecoderAdapter();
 

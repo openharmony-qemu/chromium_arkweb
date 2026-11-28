@@ -403,7 +403,7 @@ bool UserRulesetService::IndexRuleset(
     }
 
 #if BUILDFLAG(ARKWEB_ADBLOCK)
-    for (const auto& rule : ruleset_chunk.css_rules()) {
+    for (const auto& rule : ruleset_chunk.style_rules()) {
       if (!indexer->AsArkWebRulesetIndexerExt()->AddCssRule(rule)) {
         ++num_unsupported_css_rules;
       } else {

@@ -70,7 +70,7 @@ class ArkWebRulesetIndexerExt : public RulesetIndexer {
   ArkWebRulesetIndexerExt *AsArkWebRulesetIndexerExt() override { return this; }
 
 #if BUILDFLAG(ARKWEB_ADBLOCK)
-  bool AddCssRule(const url_pattern_index::proto::CssRule& rule);
+  bool AddCssRule(const url_pattern_index::proto::StyleRule& rule);
 
   ::flatbuffers::Offset<flat::IndexedRuleset> CallCreateIndexedRuleset();
 #endif

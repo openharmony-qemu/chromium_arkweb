@@ -23,7 +23,7 @@
 #include <unordered_set>
 #include <vector>
 
-#include "base/containers/lru_cache.h"
+#include "base/containers/hashing_lru_cache.h"
 #include "build/buildflag.h"
 
 namespace base {

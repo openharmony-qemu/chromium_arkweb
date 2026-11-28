@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "include/core/SkFontScanner.h"
-#include "include/private/base/SkFixed.h"
+#include "include/private/SkFixed.h"
 #include "src/core/SkFontDescriptor.h"
 #include "third_party/bounds_checking_function/include/securec.h"
 
