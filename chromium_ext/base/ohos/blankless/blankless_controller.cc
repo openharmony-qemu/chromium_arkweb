@@ -67,20 +67,20 @@ void BlanklessController::BlankOptWhiteList::LoadSysWhiteList()
     return;
   }
 
-  base::Value::Dict& dict = json->GetDict();
+  base::DictValue& dict = json->GetDict();
   base::Value* exactMatch = dict.Find("exact-match");
   base::Value* fuzzyMatch = dict.Find("fuzzy-match");
   if (!exactMatch || !fuzzyMatch || !exactMatch->is_list() || !fuzzyMatch->is_list()) {
     LOG(WARNING) << "blankless BlankOptWhiteList read sys white list failed.";
     return;
   }
-  base::Value::List& exactMatchList = exactMatch->GetList();
+  base::ListValue& exactMatchList = exactMatch->GetList();
   for (const auto& item : exactMatchList) {
     if (item.is_string()) {
       m_exact_match_set_.insert(item.GetString());
     }
   }
-  base::Value::List& fuzzyMatchList = fuzzyMatch->GetList();
+  base::ListValue& fuzzyMatchList = fuzzyMatch->GetList();
   for (const auto& item : fuzzyMatchList) {
     if (item.is_string()) {
       m_fuzzy_match_set_.insert(item.GetString());
@@ -155,7 +155,7 @@ void BlanklessController::BlankOptWhiteList::ParseAppWhiteList(std::vector<char>
     return;
   }
 
-  base::Value::Dict& dict = json->GetDict();
+  base::DictValue& dict = json->GetDict();
   const std::optional<bool> enable = dict.FindBool("enable");
   if (enable.has_value() && !enable.value()) {
     LOG(WARNING) << "blankless BlankOptWhiteList app file not enable.";
@@ -164,7 +164,7 @@ void BlanklessController::BlankOptWhiteList::ParseAppWhiteList(std::vector<char>
 
   base::Value* fullUrls = dict.Find("full-match");
   if (fullUrls && fullUrls->is_list()) {
-    base::Value::List& fullMatchList = fullUrls->GetList();
+    base::ListValue& fullMatchList = fullUrls->GetList();
     for (const auto& item : fullMatchList) {
       m_full_match_set_.insert(item.GetString());
     }
@@ -172,15 +172,15 @@ void BlanklessController::BlankOptWhiteList::ParseAppWhiteList(std::vector<char>
 
   base::Value* queryUrls = dict.Find("query-match");
   if (queryUrls && queryUrls->is_list()) {
-    base::Value::List& queryUrlsList = queryUrls->GetList();
+    base::ListValue& queryUrlsList = queryUrls->GetList();
     for (const auto& item : queryUrlsList) {
-      const base::Value::Dict* dict_val = item.GetIfDict();
+      const base::DictValue* dict_val = item.GetIfDict();
       if (!dict_val) {
         LOG(WARNING) << "blankless BlankOptWhiteList read app query match item failed.";
         continue;
       }
       const std::string* url_value = dict_val->FindString("url");
-      const base::Value::List* query_keys = dict_val->FindList("query_keys");
+      const base::ListValue* query_keys = dict_val->FindList("query_keys");
       if (!url_value || !query_keys) {
         LOG(WARNING) << "blankless BlankOptWhiteList read app url or query keys failed.";
         continue;

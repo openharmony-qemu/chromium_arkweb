@@ -29,7 +29,7 @@ const char* version_114_pref_file = "LocalPrefs.json";
 const char* root_cache_dir_suffix = "global";
 const char* migration_key = "arkweb_local_pref_migration";
 
-base::Value::Dict ReadFromOldVersionPrefFile() {
+base::DictValue ReadFromOldVersionPrefFile() {
   base::FilePath cache_path;
   if (!base::PathService::Get(chrome::DIR_USER_DATA, &cache_path)) {
     bool success = base::PathService::Get(base::DIR_CACHE, &cache_path);
@@ -73,7 +73,7 @@ MigrationFilter::~MigrationFilter() = default;
 
 void MigrationFilter::FilterOnLoad(
     PostFilterOnLoadCallback post_filter_on_load_callback,
-    base::Value::Dict pref_store_contents) {
+    base::DictValue pref_store_contents) {
   LOG(INFO) << "enter FilterOnLoad";
   bool write = false;
 
@@ -123,7 +123,7 @@ void MigrationFilter::FilterUpdate(std::string_view path) {
 }
 
 MigrationFilter::OnWriteCallbackPair MigrationFilter::FilterSerializeData(
-    base::Value::Dict& pref_store_contents) {
+    base::DictValue& pref_store_contents) {
   return {};
 }
 
@@ -131,7 +131,7 @@ void MigrationFilter::OnStoreDeletionFromDisk() {}
 
 void MigrationFilter::MigrationFinished(
     PostFilterOnLoadCallback post_filter_on_load_callback,
-    base::Value::Dict pref,
+    base::DictValue pref,
     bool should_write) {
   LOG(INFO) << "MigrationFinished(" << should_write << ")";
 
