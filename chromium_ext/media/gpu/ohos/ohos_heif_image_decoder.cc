@@ -28,9 +28,9 @@ OhosHeifImageDecoder::OhosHeifImageDecoder() : OhosImageDecoder() {}
 
 OhosHeifImageDecoder::~OhosHeifImageDecoder() = default;
 
-gpu::ImageDecodeAcceleratorType OhosHeifImageDecoder::GetType() const {
-  return gpu::ImageDecodeAcceleratorType::kHeif;
-}
+// gpu::ImageDecodeAcceleratorType OhosHeifImageDecoder::GetType() const {
+//   return gpu::ImageDecodeAcceleratorType::kHeif;
+// }
 
 SkYUVColorSpace OhosHeifImageDecoder::GetYUVColorSpace() const {
   return SkYUVColorSpace::kIdentity_SkYUVColorSpace;

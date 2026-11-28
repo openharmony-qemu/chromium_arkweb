@@ -25,7 +25,7 @@ bool OHOSHeifImageDecodeFuzzTest(const uint8_t* data, size_t size)
 {
     FuzzedDataProvider fdp(data, size);
     OhosHeifImageDecoder heifDecoder;
-    heifDecoder.GetType();
+    // heifDecoder.GetType();
     heifDecoder.GetYUVColorSpace();
 
     return true;

@@ -19,17 +19,17 @@
 
 #include "base/logging.h"
 #include "media/gpu/macros.h"
-#include "ui/gfx/geometry/size.h"
+// #include "ui/gfx/geometry/size.h"  // Used by the old capability profile.
 
 namespace media {
 
 namespace {
 
-// Size limitation of OHOS hardware image decoder.
-constexpr int kMaxDecodedImageWidth = 7680;
-constexpr int kMaxDecodedImageHeight = 4320;
-constexpr int kMinDecodedImageWidth = 2;
-constexpr int kMinDecodedImageHeight = 2;
+// Dimensions advertised by the old capability profile.
+// constexpr int kMaxDecodedImageWidth = 7680;
+// constexpr int kMaxDecodedImageHeight = 4320;
+// constexpr int kMinDecodedImageWidth = 2;
+// constexpr int kMinDecodedImageHeight = 2;
 // Actual pixel data size per row of RGBA_8888
 constexpr int32_t kPixelFormatBytes = 4;
 }  // namespace
@@ -104,21 +104,20 @@ int32_t OhosImageDecoder::GetImageHeight() const {
   return OhosImageDecoderAdapter_->GetImageHeight();
 }
 
-// LCOV_EXCL_START
-gpu::ImageDecodeAcceleratorSupportedProfile
-OhosImageDecoder::GetSupportedProfile() const {
-  gpu::ImageDecodeAcceleratorSupportedProfile profile;
-  profile.image_type = GetType();
-  profile.min_encoded_dimensions =
-      gfx::Size(kMinDecodedImageWidth, kMinDecodedImageHeight);
-  profile.max_encoded_dimensions =
-      gfx::Size(kMaxDecodedImageWidth, kMaxDecodedImageHeight);
-  DCHECK_NE(gpu::ImageDecodeAcceleratorType::kUnknown, profile.image_type);
-
-  profile.subsamplings.push_back(gpu::ImageDecodeAcceleratorSubsampling::k420);
-  return profile;
-}
-// LCOV_EXCL_STOP
+// Retained for review with the disabled image decode worker.
+// gpu::ImageDecodeAcceleratorSupportedProfile
+// OhosImageDecoder::GetSupportedProfile() const {
+//   gpu::ImageDecodeAcceleratorSupportedProfile profile;
+//   profile.image_type = GetType();
+//   profile.min_encoded_dimensions =
+//       gfx::Size(kMinDecodedImageWidth, kMinDecodedImageHeight);
+//   profile.max_encoded_dimensions =
+//       gfx::Size(kMaxDecodedImageWidth, kMaxDecodedImageHeight);
+//   DCHECK_NE(gpu::ImageDecodeAcceleratorType::kUnknown, profile.image_type);
+//
+//   profile.subsamplings.push_back(gpu::ImageDecodeAcceleratorSubsampling::k420);
+//   return profile;
+// }
 
 std::unique_ptr<media::NativePixmapAndSizeInfo>
 OhosImageDecoder::ExportAsNativePixmapDmaBuf(OhosImageDecodeStatus* status) {
