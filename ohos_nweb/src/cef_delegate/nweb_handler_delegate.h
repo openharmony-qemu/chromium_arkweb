@@ -984,6 +984,18 @@ class NWebHandlerDelegate : public ArkWebClientExt,
 #if BUILDFLAG(ARKWEB_DRAG_DROP)
   bool IsDragEnter() const { return is_drag_enter_; }
   void SetDragEnter(bool enter) { is_drag_enter_ = enter; }
+  // Purpose: overrides ArkWebClientExt::NotifyDragCancelFromChromium; self-contained
+  // cleanup of the Arkweb-layer drag state, then forwards to
+  // NWebRenderHandler -> NWebHandler::OnDragCancel.
+  // Rationale: NWebHandlerDelegate owns render_handler_ and main_browser_, so it can
+  // clear is_drag_enter_ and CefDragData directly before calling
+  // render_handler_->OnDragCancel. The cleanup mirrors the inbound DRAG_CANCEL branch
+  // (NWebDelegate::SendDragEvent) and does not rely on an ArkUI-side echo (Arkweb state
+  // is guaranteed clean even before ArkUI's OnDragCancel lands).
+  // Necessity: without this, after CDP cancelDragging, is_drag_enter_ stays true and
+  // CefDragData keeps stale data; AC-06 check 2 would fail and the next drag would be
+  // polluted with old data.
+  void NotifyDragCancelFromChromium() override;
 #endif  // #if BUILDFLAG(ARKWEB_DRAG_DROP)
 
 #if BUILDFLAG(ARKWEB_ITP)

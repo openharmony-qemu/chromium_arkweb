@@ -41,6 +41,16 @@ namespace {
 std::shared_ptr<NWebRenderHandler> g_nweb_render_handler = nullptr;
 }
 
+#if BUILDFLAG(ARKWEB_DRAG_DROP)
+// FR-08: NWebHandler::OnDragCancel is a base-class virtual (nweb_handler.h:1560);
+// mock it so we can assert NWebRenderHandler::OnDragCancel's weak-ref forward
+// actually arrives.
+class MockNWebDragCancelHandler : public NWebHandler {
+ public:
+  MOCK_METHOD(void, OnDragCancel, (), (override));
+};
+#endif  // BUILDFLAG(ARKWEB_DRAG_DROP)
+
 #if BUILDFLAG(ARKWEB_INPUT_EVENTS)
 class TestNWebInputMethodClient : public NWebInputMethodClient {
  public:
@@ -1351,4 +1361,21 @@ TEST_F(NWebRenderHandlerTest, GetScreenInfo_Rotation270LandscapeInverted) {
   ASSERT_EQ(cef_screen_info.orientation, cef_screen_orientation_type_t::LANDSCAPE_PRIMARY);
   ASSERT_EQ(cef_screen_info.angle, 90);
 }
+
+#if BUILDFLAG(ARKWEB_DRAG_DROP)
+// FR-08: OnDragCancel early-returns without crashing when no handler is
+// registered (weak_ptr lock fails).
+TEST_F(NWebRenderHandlerTest, OnDragCancel_NoHandlerRegistered) {
+  g_nweb_render_handler->OnDragCancel(nullptr);
+}
+
+// FR-08: OnDragCancel forwards to NWebHandler::OnDragCancel when a handler
+// is registered.
+TEST_F(NWebRenderHandlerTest, OnDragCancel_ForwardsToRegisteredHandler) {
+  auto handler = std::make_shared<MockNWebDragCancelHandler>();
+  EXPECT_CALL(*handler, OnDragCancel()).Times(1);
+  g_nweb_render_handler->RegisterNWebHandler(handler);
+  g_nweb_render_handler->OnDragCancel(nullptr);
+}
+#endif  // BUILDFLAG(ARKWEB_DRAG_DROP)
 }  // namespace OHOS::NWeb

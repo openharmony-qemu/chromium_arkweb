@@ -189,6 +189,12 @@ class NWebRenderHandler : public ArkWebRenderHandlerExt {
   void SetIrregularDragBackground(bool is_irregular_background);
   void FreePixlMapData();
   void NotifySelectAllClicked(bool select_all) override;
+  // Purpose: CDP cancelDragging is forwarded here via NWebDelegate, then on to
+  // NWebHandler::OnDragCancel.
+  // Rationale: like UpdateDragCursor, this is a Chromium -> ArkUI direction
+  // callback; reuses the handler_ weak-ref forwarding pattern.
+  // Necessity: without this, CDP cancel cannot reach ArkUI/MSDP.
+  void OnDragCancel(CefRefPtr<CefBrowser> browser);
 #endif  // BUILDFLAG(ARKWEB_DRAG_DROP)
 
 #if BUILDFLAG(IS_OHOS)
