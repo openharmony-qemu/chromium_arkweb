@@ -8,6 +8,7 @@
 #include <climits>
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 #include "base/memory/weak_ptr.h"
 #include "components/viz/common/resources/shared_image_format.h"
@@ -29,8 +30,8 @@ class SharedImageBackingFactoryExt {
   virtual std::unique_ptr<SharedImageBacking> CreateSharedImage(
       const Mailbox& mailbox,
       gfx::GpuMemoryBufferHandle handle,
-      gfx::BufferFormat format,
-      gfx::BufferPlane plane,
+      viz::SharedImageFormat format,
+      std::optional<int> plane_index,
       const gfx::Size& size,
       const gfx::ColorSpace& color_space,
       GrSurfaceOrigin surface_origin,

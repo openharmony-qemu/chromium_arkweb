@@ -13,66 +13,44 @@
  * limitations under the License.
  */
 
-#include "base/check.h"
-#include "base/containers/contains.h"
-#include "base/notreached.h"
-#include "build/build_config.h"
-#include "gpu/command_buffer/common/capabilities.h"
-#include "ui/gfx/buffer_format_util.h"
-#include "ui/gfx/geometry/size.h"
 #include "arkweb/chromium_ext/gpu/command_buffer/common/gpu_memory_buffer_support_utils.h"
-#include "gtest/gtest.h"
-#include "ui/gfx/geometry/size.h"
+
+#include "testing/gtest/include/gtest/gtest.h"
 
 namespace gpu {
 namespace {
 
-TEST(GpuMemoryBufferSupportUtilsTest, GetPlaneSize) {
-    gfx::Size size(100, 100);
-
-    EXPECT_EQ(GetPlaneSize(gfx::BufferPlane::DEFAULT, size), gfx::Size(100, 100));
-    EXPECT_EQ(GetPlaneSize(gfx::BufferPlane::Y, size), gfx::Size(100, 100));
-    EXPECT_EQ(GetPlaneSize(gfx::BufferPlane::A, size), gfx::Size(100, 100));
-    EXPECT_EQ(GetPlaneSize(gfx::BufferPlane::U, size), gfx::Size(50, 50));
-    EXPECT_EQ(GetPlaneSize(gfx::BufferPlane::V, size), gfx::Size(50, 50));
-    EXPECT_EQ(GetPlaneSize(gfx::BufferPlane::UV, size), gfx::Size(50, 50));
+TEST(GpuMemoryBufferSupportUtilsTest, WholeImage) {
+  EXPECT_EQ(GetPlaneSharedImageFormat(viz::SinglePlaneFormat::kRGBA_8888,
+                                     std::nullopt),
+            viz::SinglePlaneFormat::kRGBA_8888);
 }
 
-TEST(GpuMemoryBufferSupportUtilsTest, CoversDefaultBranch) {
-    auto invalidPlane = static_cast<gfx::BufferPlane>(999);
+TEST(GpuMemoryBufferSupportUtilsTest, MultiPlaneFormats) {
+  EXPECT_EQ(GetPlaneSharedImageFormat(viz::MultiPlaneFormat::kNV12, 0),
+            viz::SinglePlaneFormat::kR_8);
+  EXPECT_EQ(GetPlaneSharedImageFormat(viz::MultiPlaneFormat::kNV12, 1),
+            viz::SinglePlaneFormat::kRG_88);
+  EXPECT_EQ(GetPlaneSharedImageFormat(viz::MultiPlaneFormat::kNV12A, 0),
+            viz::SinglePlaneFormat::kR_8);
+  EXPECT_EQ(GetPlaneSharedImageFormat(viz::MultiPlaneFormat::kNV12A, 1),
+            viz::SinglePlaneFormat::kRG_88);
+  EXPECT_EQ(GetPlaneSharedImageFormat(viz::MultiPlaneFormat::kNV12A, 2),
+            viz::SinglePlaneFormat::kR_8);
+  EXPECT_EQ(GetPlaneSharedImageFormat(viz::MultiPlaneFormat::kYV12, 0),
+            viz::SinglePlaneFormat::kR_8);
+  EXPECT_EQ(GetPlaneSharedImageFormat(viz::MultiPlaneFormat::kYV12, 1),
+            viz::SinglePlaneFormat::kR_8);
+  EXPECT_EQ(GetPlaneSharedImageFormat(viz::MultiPlaneFormat::kYV12, 2),
+            viz::SinglePlaneFormat::kR_8);
+  EXPECT_EQ(GetPlaneSharedImageFormat(viz::MultiPlaneFormat::kP010, 0),
+            viz::SinglePlaneFormat::kR_16);
+  EXPECT_EQ(GetPlaneSharedImageFormat(viz::MultiPlaneFormat::kP010, 1),
+            viz::SinglePlaneFormat::kRG_1616);
+  EXPECT_DEATH(GetPlaneSharedImageFormat(viz::SinglePlaneFormat::kRGBA_8888, 0),
+               "");
+  EXPECT_DEATH(GetPlaneSharedImageFormat(viz::MultiPlaneFormat::kNV12, 2), "");
 }
 
-TEST(GpuMemoryBufferSupportUtilsTest, GetPlaneBufferFormat) {
-    EXPECT_EQ(GetPlaneBufferFormat(gfx::BufferPlane::Y, gfx::BufferFormat::YVU_420),
-              gfx::BufferFormat::R_8);
-    EXPECT_EQ(GetPlaneBufferFormat(gfx::BufferPlane::Y, gfx::BufferFormat::YUV_420_BIPLANAR),
-              gfx::BufferFormat::R_8);
-    EXPECT_EQ(GetPlaneBufferFormat(gfx::BufferPlane::Y, gfx::BufferFormat::YUVA_420_TRIPLANAR),
-              gfx::BufferFormat::R_8);
-    EXPECT_EQ(GetPlaneBufferFormat(gfx::BufferPlane::Y, gfx::BufferFormat::P010),
-              gfx::BufferFormat::R_16);
-    
-    EXPECT_EQ(GetPlaneBufferFormat(gfx::BufferPlane::UV, gfx::BufferFormat::YUV_420_BIPLANAR),
-              gfx::BufferFormat::RG_88);
-    EXPECT_EQ(GetPlaneBufferFormat(gfx::BufferPlane::UV, gfx::BufferFormat::YUVA_420_TRIPLANAR),
-              gfx::BufferFormat::RG_88);
-    EXPECT_EQ(GetPlaneBufferFormat(gfx::BufferPlane::UV, gfx::BufferFormat::P010),
-              gfx::BufferFormat::RG_1616);
-    
-    EXPECT_EQ(GetPlaneBufferFormat(gfx::BufferPlane::U, gfx::BufferFormat::YVU_420),
-              gfx::BufferFormat::R_8);
-    EXPECT_EQ(GetPlaneBufferFormat(gfx::BufferPlane::V, gfx::BufferFormat::YVU_420),
-              gfx::BufferFormat::R_8);
-    
-    EXPECT_EQ(GetPlaneBufferFormat(gfx::BufferPlane::A, gfx::BufferFormat::YUVA_420_TRIPLANAR),
-              gfx::BufferFormat::R_8);
-    
-    EXPECT_EQ(GetPlaneBufferFormat(gfx::BufferPlane::DEFAULT, gfx::BufferFormat::RGBA_8888),
-              gfx::BufferFormat::RGBA_8888);
-    
-    EXPECT_DEATH(GetPlaneBufferFormat(gfx::BufferPlane::Y, gfx::BufferFormat::RGBA_8888), "");
-    EXPECT_DEATH(GetPlaneBufferFormat(gfx::BufferPlane::UV, gfx::BufferFormat::RGBA_8888), "");
-}
-
-}
-}
+}  // namespace
+}  // namespace gpu

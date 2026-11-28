@@ -193,9 +193,9 @@ TEST_F(OhosHeifImageDecoderTest, ExportAsNativePixmapDmaBuf_007) {
   std::unique_ptr<OhosImageDecodeStatus> status =
       std::make_unique<OhosImageDecodeStatus>();
   decoder_->ExportAsNativePixmapDmaBuf(status.get());
-  EXPECT_EQ(decoder_->IsYuvFormat() ? gfx::BufferFormat::YUV_420_BIPLANAR
-                                    : gfx::BufferFormat::RGBA_8888,
-            gfx::BufferFormat::YUV_420_BIPLANAR);
+  EXPECT_EQ(decoder_->IsYuvFormat() ? viz::MultiPlaneFormat::kNV12
+                                    : viz::SinglePlaneFormat::kRGBA_8888,
+            viz::MultiPlaneFormat::kNV12);
 }
 
 TEST_F(OhosHeifImageDecoderTest, ExportAsNativePixmapDmaBuf_008) {
@@ -216,8 +216,8 @@ TEST_F(OhosHeifImageDecoderTest, ExportAsNativePixmapDmaBuf_008) {
   std::unique_ptr<OhosImageDecodeStatus> status =
       std::make_unique<OhosImageDecodeStatus>();
   decoder_->ExportAsNativePixmapDmaBuf(status.get());
-  EXPECT_EQ(decoder_->IsYuvFormat() ? gfx::BufferFormat::YUV_420_BIPLANAR
-                                    : gfx::BufferFormat::RGBA_8888,
-            gfx::BufferFormat::RGBA_8888);
+  EXPECT_EQ(decoder_->IsYuvFormat() ? viz::MultiPlaneFormat::kNV12
+                                    : viz::SinglePlaneFormat::kRGBA_8888,
+            viz::SinglePlaneFormat::kRGBA_8888);
 }
 }  // namespace media

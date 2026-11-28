@@ -74,8 +74,8 @@ OhosHeifImageDecoder::ExportAsNativePixmapDmaBuf(
   exported_pixmap->pixmap = base::MakeRefCounted<gfx::NativePixmapDmaBuf>(
       gfx::Size(GetOhosImageDecoderAdapter()->GetImageWidth(),
                 GetOhosImageDecoderAdapter()->GetImageHeight()),
-      viz::GetSharedImageFormat(IsYuvFormat() ? gfx::BufferFormat::YUV_420_BIPLANAR
-                                              : gfx::BufferFormat::RGBA_8888),
+      IsYuvFormat() ? viz::MultiPlaneFormat::kNV12
+                    : viz::SinglePlaneFormat::kRGBA_8888,
       std::move(handle), window_buffer);
 
   *status = OhosImageDecodeStatus::kSuccess;

@@ -11,6 +11,7 @@
 #include "build/chromecast_buildflags.h"
 #include "build/chromeos_buildflags.h"
 #include "components/viz/common/resources/shared_image_format_utils.h"
+#include "gpu/command_buffer/common/shared_image_info.h"
 #include "gpu/command_buffer/common/shared_image_usage.h"
 #include "gpu/command_buffer/service/dawn_context_provider.h"
 #include "gpu/command_buffer/service/service_utils.h"
@@ -50,8 +51,8 @@ OzoneImageBackingFactoryExt::OzoneImageBackingFactoryExt(
 std::unique_ptr<SharedImageBacking> OzoneImageBackingFactoryExt::CreateSharedImage(
     const Mailbox& mailbox,
     gfx::GpuMemoryBufferHandle handle,
-    gfx::BufferFormat buffer_format,
-    gfx::BufferPlane plane,
+    viz::SharedImageFormat format,
+    std::optional<int> plane_index,
     const gfx::Size& size,
     const gfx::ColorSpace& color_space,
     GrSurfaceOrigin surface_origin,
@@ -61,8 +62,7 @@ std::unique_ptr<SharedImageBacking> OzoneImageBackingFactoryExt::CreateSharedIma
   DCHECK_EQ(handle.type, gfx::NATIVE_PIXMAP);
   ui::SurfaceFactoryOzone* surface_factory =
       ui::OzonePlatform::GetInstance()->GetSurfaceFactoryOzone();
-  auto pixmap_format = viz::GetSharedImageFormat(
-      GetPlaneBufferFormat(plane, buffer_format));
+  const auto pixmap_format = GetPlaneSharedImageFormat(format, plane_index);
   scoped_refptr<gfx::NativePixmap> pixmap =
       surface_factory->CreateNativePixmapFromHandle(
           kNullSurfaceHandle, size, pixmap_format,
@@ -72,11 +72,13 @@ std::unique_ptr<SharedImageBacking> OzoneImageBackingFactoryExt::CreateSharedIma
                   "pixmap is null.";
     return nullptr;
   }
-  const gfx::Size plane_size = gpu::GetPlaneSize(plane, size);
-  auto si_format = viz::GetSharedImageFormat(GetPlaneBufferFormat(plane, buffer_format));
+  const gfx::Size plane_size =
+      plane_index ? format.GetPlaneSize(*plane_index, size) : size;
+  const SharedImageInfo si_info(
+      pixmap_format, plane_size, color_space, surface_origin, alpha_type,
+      SharedImageUsageSet(usage), "ArkwebHeifSupport");
   auto backing = std::make_unique<OzoneImageBacking>(
-      mailbox, si_format, plane_size, color_space, surface_origin, alpha_type,
-      SharedImageUsageSet(usage), "ArkwebHeifSupport", shared_context_state_,
+      mailbox, si_info, shared_context_state_,
       std::move(pixmap), workarounds_);
   backing->SetCleared();
 

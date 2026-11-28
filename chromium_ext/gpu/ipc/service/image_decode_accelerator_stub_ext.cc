@@ -51,7 +51,6 @@
 #include "third_party/skia/include/gpu/ganesh/GrBackendSemaphore.h"
 #include "third_party/skia/include/gpu/ganesh/GrBackendSurface.h"
 #include "third_party/skia/include/gpu/ganesh/GrTypes.h"
-#include "ui/gfx/buffer_format_util.h"
 #include "ui/gfx/buffer_types.h"
 #include "ui/gfx/color_space.h"
 #include "arkweb/chromium_ext/gpu/ipc/service/shared_image_stub_ext.h"
@@ -142,7 +141,7 @@ bool ImageDecodeAcceleratorStubExt::ProcessCompletedDecodeExt(mojom::ScheduleIma
 
     // TODO: Right now, we only support RGBA8888 for the output of the decoder,
     // We need to support NV12 next.
-    const auto plane_format = gfx::BufferFormat::RGBA_8888;
+    const auto plane_format = viz::SinglePlaneFormat::kRGBA_8888;
 
     // NOTE: The SurfaceHandle would typically be used to know what gpu adapter
     // the buffer belongs to, but here we already have the buffer handle, so it
@@ -151,7 +150,7 @@ bool ImageDecodeAcceleratorStubExt::ProcessCompletedDecodeExt(mojom::ScheduleIma
     gpu::Mailbox mailbox = gpu::Mailbox::Generate();
     if (!channel_->shared_image_stub()->AsSharedImageStubExt()->CreateSharedImage(
             mailbox, std::move(plane_handle), plane_format,
-            gfx::BufferPlane::DEFAULT, plane_size, gfx::ColorSpace(),
+            /*plane_index=*/std::nullopt, plane_size, gfx::ColorSpace(),
             kTopLeft_GrSurfaceOrigin, kOpaque_SkAlphaType,
             SHARED_IMAGE_USAGE_OOP_RASTERIZATION,  // todo:
                                                    // SHARED_IMAGE_USAGE_RASTER
