@@ -10,12 +10,12 @@
 #ifndef MEDIA_OHOS_AUDIO_OHOS_AUDIO_CAPTURER_SOURCE_H_
 #define MEDIA_OHOS_AUDIO_OHOS_AUDIO_CAPTURER_SOURCE_H_
 
+#include "arkweb/ohos_adapter_ndk/interfaces/audio_capturer_adapter.h"
 #include "base/files/file_util.h"
 #include "base/memory/weak_ptr.h"
 #include "base/threading/thread_checker.h"
 #include "media/base/audio_capturer_source.h"
 #include "media/base/media_export.h"
-#include "third_party/ohos_ndk/includes/ohos_adapter/audio_capturer_adapter.h"
 #include "third_party/ohos_ndk/includes/ohos_adapter/audio_renderer_adapter.h"
 
 namespace base {
@@ -25,21 +25,9 @@ class SingleThreadTaskRunner;
 namespace media {
 using namespace OHOS::NWeb;
 
-using OnReadDataCallback = base::RepeatingCallback<void(void)>;
-
 constexpr int kMaxNumOfBuffer = 2;
 
-class AudioCapturerReadCallback : public AudioCapturerReadCallbackAdapter {
- public:
-  AudioCapturerReadCallback(const OnReadDataCallback& readDataCallback);
-
-  ~AudioCapturerReadCallback();
-
-  void OnReadData(size_t length) override;
-
- private:
-  OnReadDataCallback readDataCallback_;
-};
+class OHOSAudioCapturerCallback;
 
 class MEDIA_EXPORT OHOSAudioCapturerSource final : public AudioCapturerSource {
  public:
@@ -60,6 +48,8 @@ class MEDIA_EXPORT OHOSAudioCapturerSource final : public AudioCapturerSource {
   void SetOutputDeviceForAec(const std::string& output_device_id) override;
 
  private:
+  friend class OHOSAudioCapturerCallback;
+
   ~OHOSAudioCapturerSource() override;
 
   void ReadData();
@@ -74,8 +64,7 @@ class MEDIA_EXPORT OHOSAudioCapturerSource final : public AudioCapturerSource {
   AudioParameters params_;
   raw_ptr<CaptureCallback> callback_ = nullptr;
   base::Lock callback_lock_;
-  std::shared_ptr<AudioCapturerReadCallback> audioCapturerReadCallback_ =
-      nullptr;
+  std::shared_ptr<OHOSAudioCapturerCallback> capturer_callback_ = nullptr;
   raw_ptr<FILE> dumpFile_ = nullptr;
   std::atomic<bool> is_stopped_{false};
   base::WeakPtrFactory<OHOSAudioCapturerSource> weak_factory_{this};

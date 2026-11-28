@@ -8,6 +8,9 @@ arkweb_media_audio_ohos_sources = [
     "//arkweb/chromium_ext/media/audio/ohos/buffer_desc_adapter_impl.cc",
     "//arkweb/chromium_ext/media/audio/ohos/buffer_desc_adapter_impl.h",
 
+    "//arkweb/chromium_ext/media/audio/ohos/ohos_audio_capturer_callback.cc",
+    "//arkweb/chromium_ext/media/audio/ohos/ohos_audio_capturer_callback.h",
+
     "//arkweb/chromium_ext/media/audio/ohos/ohos_audio_capturer_source.cc",
     "//arkweb/chromium_ext/media/audio/ohos/ohos_audio_capturer_source.h",
 

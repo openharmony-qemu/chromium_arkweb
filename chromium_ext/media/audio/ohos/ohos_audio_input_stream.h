@@ -11,6 +11,7 @@
 #define MEDIA_AUDIO_OHOS_AUDIO_INPUT_STREAM_H_
 
 #include "base/functional/callback.h"
+#include "arkweb/ohos_adapter_ndk/interfaces/audio_capturer_adapter.h"
 #include "base/feature_list.h"
 #include "base/logging.h"
 #include "base/timer/timer.h"
@@ -18,7 +19,6 @@
 #include "media/audio/ohos/ohos_audio_capturer_source.h"
 #include "media/audio/ohos/ohos_audio_manager.h"
 #include "media/base/audio_parameters.h"
-#include "third_party/ohos_ndk/includes/ohos_adapter/audio_capturer_adapter.h"
 #include "third_party/webrtc/modules/desktop_capture/ohos/base_audio_capturer_source.h"
 #include "third_party/ohos_ndk/includes/ohos_adapter/audio_renderer_adapter.h"
 

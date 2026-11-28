@@ -18,21 +18,10 @@
 #include "media/base/audio_glitch_info.h"
 #include "media/base/audio_parameters.h"
 #include "media/base/audio_sample_types.h"
+#include "ohos_audio_capturer_callback.h"
 #include "third_party/ohos_ndk/includes/ohos_adapter/ohos_adapter_helper.h"
 
 namespace media {
-
-AudioCapturerReadCallback::AudioCapturerReadCallback(
-    const OnReadDataCallback& readDataCallback)
-    : readDataCallback_(readDataCallback) {}
-
-AudioCapturerReadCallback::~AudioCapturerReadCallback() {}
-
-void AudioCapturerReadCallback::OnReadData(size_t length) {
-  if (!readDataCallback_.is_null()) {
-    readDataCallback_.Run();
-  }
-}
 
 OHOSAudioCapturerSource::OHOSAudioCapturerSource(
     scoped_refptr<base::SingleThreadTaskRunner> capturer_task_runner)
@@ -86,6 +75,8 @@ void OHOSAudioCapturerSource::Initialize(
 
   capturer_->Create(capturerOptions);
   capturer_->GetFrameCount(frameCount_);
+  capturer_callback_ = std::make_shared<OHOSAudioCapturerCallback>(
+      weak_factory_.GetWeakPtr(), main_task_runner_);
   time_t now = time(nullptr);
   std::string dumpFileName = std::to_string(now) + "_" +
                              std::to_string(params_.sample_rate()) + "_" +
@@ -100,13 +91,10 @@ void OHOSAudioCapturerSource::Start() {
   LOG(INFO) << "OHOSAudioCapturerSource::Start";
   DCHECK(callback_);
   DCHECK(capturer_task_runner_->BelongsToCurrentThread());
-  audioCapturerReadCallback_ =
-      std::make_shared<AudioCapturerReadCallback>(base::BindRepeating(
-          &OHOSAudioCapturerSource::ReadData, weak_factory_.GetWeakPtr()));
-  if (!capturer_ || !audioCapturerReadCallback_) {
+  if (!capturer_ || !capturer_callback_) {
     return;
   }
-  capturer_->SetCapturerReadCallback(audioCapturerReadCallback_);
+  capturer_->SetCapturerReadCallback(capturer_callback_);
   if (!capturer_->Start()) {
     LOG(ERROR) << "OHOSAudioCapturerSource::Start start failed";
     ReportError("Start OHOS audio capturer failed");
@@ -246,8 +234,9 @@ void OHOSAudioCapturerSource::Resume() {
   LOG(INFO) << "OHOSAudioCapturerSource::Resume";
   DCHECK(callback_);
   DCHECK(capturer_task_runner_->BelongsToCurrentThread());
-  if (!capturer_ || !audioCapturerReadCallback_) {
-    LOG(ERROR) << "OHOSAudioCapturerSource::Resume capturer and audioCapturerReadCallback_ is nullptr ";
+  if (!capturer_ || !capturer_callback_) {
+    LOG(ERROR) << "OHOSAudioCapturerSource::Resume capturer and "
+                  "capturer_callback_ is nullptr ";
     return;
   }
   if (!capturer_->Start()) {

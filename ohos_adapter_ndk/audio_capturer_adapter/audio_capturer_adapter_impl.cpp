@@ -134,10 +134,32 @@ int32_t AudioCapturerAdapterImpl::OnInterruptEvent(OH_AudioCapturer* capturer, v
         return -1;
     }
     WVLOG_I("AudioCapturerAdapterImpl::OnInterruptEvent %{public}d", static_cast<int>(hint));
-    if (hint == OH_AudioInterrupt_Hint::AUDIOSTREAM_INTERRUPT_HINT_RESUME && adapter != nullptr) {
+    if (hint == OH_AudioInterrupt_Hint::AUDIOSTREAM_INTERRUPT_HINT_RESUME) {
         WVLOG_I("AudioCapturerAdapterImpl::OnInterruptEvent RESUME restart capture");
         adapter->Start();
+        return 0;
     }
+
+    if ((hint != OH_AudioInterrupt_Hint::AUDIOSTREAM_INTERRUPT_HINT_PAUSE &&
+         hint != OH_AudioInterrupt_Hint::AUDIOSTREAM_INTERRUPT_HINT_STOP) ||
+        userData == nullptr) {
+        return 0;
+    }
+
+    std::shared_ptr<UserDataCallBack> userDataCallBack =
+        callback_wrapper_.GetCallback(reinterpret_cast<size_t>(userData));
+    if (!userDataCallBack || !userDataCallBack->callback) {
+        WVLOG_I("AudioCapturerAdapterImpl::OnInterruptEvent no client callback");
+        return 0;
+    }
+    std::shared_ptr<AudioCapturerReadCallbackAdapter> callback = userDataCallBack->callback;
+    // Release the adapter lock before entering the client: the client must not
+    // be called while the adapter is locked.
+    lock.unlock();
+    WVLOG_I("AudioCapturerAdapterImpl::OnInterruptEvent notify client, hint:%{public}d",
+            static_cast<int>(hint));
+
+    callback->OnInterruptEvent(static_cast<AudioCapturerInterruptHint>(hint));
     return 0;
 }
 

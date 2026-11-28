@@ -327,6 +327,38 @@ extern "C" {
       }
       return napi_generic_failure;
     }
+    napi_status napi_get_property_names(napi_env env, napi_value object,
+                                        napi_value* result) {
+      if (g_MockNapiFunctions != nullptr) {
+        return g_MockNapiFunctions->napi_get_property_names(env, object,
+                                                            result);
+      }
+      return napi_generic_failure;
+    }
+    napi_status napi_create_arraybuffer(napi_env env, size_t byte_length,
+                                        void** data, napi_value* result) {
+      if (g_MockNapiFunctions != nullptr) {
+        return g_MockNapiFunctions->napi_create_arraybuffer(env, byte_length,
+                                                            data, result);
+      }
+      return napi_generic_failure;
+    }
+    napi_status napi_create_typedarray(napi_env env, napi_typedarray_type type,
+                                       size_t length, napi_value arraybuffer,
+                                       size_t byte_offset, napi_value* result) {
+      if (g_MockNapiFunctions != nullptr) {
+        return g_MockNapiFunctions->napi_create_typedarray(
+            env, type, length, arraybuffer, byte_offset, result);
+      }
+      return napi_generic_failure;
+    }
+    napi_status napi_get_value_bool(napi_env env, napi_value value,
+                                    bool* result) {
+      if (g_MockNapiFunctions != nullptr) {
+        return g_MockNapiFunctions->napi_get_value_bool(env, value, result);
+      }
+      return napi_generic_failure;
+    }
 }
 }   // namespace NWeb
 }   // namespace OHOS

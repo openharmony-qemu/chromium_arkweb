@@ -16,7 +16,7 @@
 #ifndef AUDIO_CAPTURER_OPTIONS_ADAPTER_IMPL_H
 #define AUDIO_CAPTURER_OPTIONS_ADAPTER_IMPL_H
 
-#include "third_party/ohos_ndk/includes/ohos_adapter/audio_capturer_adapter.h"
+#include "arkweb/ohos_adapter_ndk/interfaces/audio_capturer_adapter.h"
 
 namespace OHOS::NWeb {
 
