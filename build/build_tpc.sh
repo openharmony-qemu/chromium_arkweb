@@ -66,7 +66,7 @@ buildargs="
   enable_chromium_prelude=true
   enable_av1_decoder=true
   clang_base_path=\"//ohos_sdk/openharmony/native/llvm\"
-  rustc_version=\"bca5fdebe0e539d123f33df5f2149d5976392e76-1-llvmorg-20-init-9764-gb81d8e90\"
+  rustc_version=\"1edd55dcfcd573872c727fa3e086369a71661ee0-1125-llvmorg-24-init-7747-g62397f8b\"
   rust_sysroot_absolute=\"//ohos_sdk/rust-toolchain\"
   llvm_ohos_mainline=true"
 #Add build args end
