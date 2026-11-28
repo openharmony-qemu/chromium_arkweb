@@ -6,13 +6,13 @@
 
 #include "arkweb/chromium_ext/components/url_pattern_index/url_pattern_index_ext.h"
 
+#include <algorithm>
 #include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
 
 #include "base/check_op.h"
-#include "base/containers/contains.h"
 #include "base/containers/flat_map.h"
 #include "base/functional/callback.h"
 #include "base/memory/raw_ref.h"
