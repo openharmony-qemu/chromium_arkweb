@@ -62,14 +62,13 @@ ArkWebRulesetIndexerExt::ArkWebRulesetIndexerExt()
 ArkWebRulesetIndexerExt::~ArkWebRulesetIndexerExt() = default;
 
 #if BUILDFLAG(ARKWEB_ADBLOCK)
-bool ArkWebRulesetIndexerExt::AddCssRule(const proto::CssRule& rule) {
+bool ArkWebRulesetIndexerExt::AddCssRule(const proto::StyleRule& rule) {
   auto offset =
       url_pattern_index::SerializeCssRule(rule, &builder_, &domain_map_);
   // Note:A zero offset.o means a "nullptr"offset. It is returned when the
   // rule has not been serialized.
   if (!offset.o) {
-    LOG(ERROR) << "[AdBlock] Fail to serialize css rule:"
-               << rule.css_selector();
+    LOG(ERROR) << "[AdBlock] Fail to serialize css rule:" << rule.selector();
     return false;
   }
 

@@ -52,7 +52,7 @@ class UserUnindexedRulesetStreamGeneratorTest : public ::testing::Test {
   void TearDown() override {}
 
   void CreateUserUnindexedRulesetWthSuffix() {
-    std::vector<proto::CssRule> rules;
+    std::vector<proto::StyleRule> rules;
     for (const auto& suffix : kTestSuffixs) {
       auto rule = test_ruleset_creator_.MakeCssRule(suffix);
       auto* domain_item = rule.add_domains();
@@ -70,8 +70,8 @@ class UserUnindexedRulesetStreamGeneratorTest : public ::testing::Test {
     size_t count = 0;
     proto::FilteringRules ruleset_chunk;
     while (reader.ReadNextChunk(&ruleset_chunk)) {
-      for (const auto& rule : ruleset_chunk.css_rules()) {
-        if (kTestSuffixs.find(rule.css_selector()) != kTestSuffixs.end()) {
+      for (const auto& rule : ruleset_chunk.style_rules()) {
+        if (kTestSuffixs.find(rule.selector()) != kTestSuffixs.end()) {
           count++;
         }
       }
@@ -79,7 +79,7 @@ class UserUnindexedRulesetStreamGeneratorTest : public ::testing::Test {
     return count == kTestSuffixs.size();
   }
 
-  void CreateUserUnindexedRuleset(const std::vector<proto::CssRule>& rules) {
+  void CreateUserUnindexedRuleset(const std::vector<proto::StyleRule>& rules) {
     ASSERT_NO_FATAL_FAILURE(
         test_ruleset_creator_.CreateUnindexedRulesetWithCssRules(
             rules, &test_unindexed_ruleset_));

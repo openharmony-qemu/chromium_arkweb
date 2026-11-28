@@ -23,11 +23,11 @@ namespace subresource_filter {
 
 #if BUILDFLAG(ARKWEB_ADBLOCK)
 bool UnindexedRulesetWriter::AddCssRule(
-    const url_pattern_index::proto::CssRule& rule) {
+    const url_pattern_index::proto::StyleRule& rule) {
   DCHECK(!had_error());
-  pending_chunk_.add_css_rules()->CopyFrom(rule);
-  if (pending_chunk_.css_rules_size() >= max_rules_per_chunk_) {
-    DCHECK_EQ(pending_chunk_.css_rules_size(), max_rules_per_chunk_);
+  pending_chunk_.add_style_rules()->CopyFrom(rule);
+  if (pending_chunk_.style_rules_size() >= max_rules_per_chunk_) {
+    DCHECK_EQ(pending_chunk_.style_rules_size(), max_rules_per_chunk_);
     return WritePendingChunk();
   }
 

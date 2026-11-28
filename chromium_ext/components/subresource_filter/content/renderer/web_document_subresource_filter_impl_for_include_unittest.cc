@@ -62,7 +62,7 @@ class WebDocumentSubresourceFilterImplTest : public ::testing::Test {
         testing::TestRuleset::Open(test_ruleset_pair.indexedCss));
   }
 
-  void AddSimpleCssRules(const std::vector<proto::CssRule>& rules) {
+  void AddSimpleCssRules(const std::vector<proto::StyleRule>& rules) {
     testing::TestRulesetPair test_ruleset_pair;
     ASSERT_NO_FATAL_FAILURE(test_ruleset_creator_.CreateRulesetWithCssRules(
         rules, &test_ruleset_pair));
@@ -161,7 +161,7 @@ TEST_F(WebDocumentSubresourceFilterImplTest, ReturnNull) {
 
 TEST_F(WebDocumentSubresourceFilterImplTest, GetElementHidingSelectors) {
   // create ruleset
-  std::vector<proto::CssRule> rules;
+  std::vector<proto::StyleRule> rules;
   auto rule = test_ruleset_creator_.MakeCssRule(
       "test1", proto::RULE_SEMANTICS_BLOCKLIST);
   auto* domain_item = rule.add_domains();
@@ -183,7 +183,7 @@ TEST_F(WebDocumentSubresourceFilterImplTest, GetElementHidingSelectors) {
 
 TEST_F(WebDocumentSubresourceFilterImplTest, GetUserDomPathSelectors) {
   // create ruleset
-  std::vector<proto::CssRule> rules;
+  std::vector<proto::StyleRule> rules;
   auto rule = test_ruleset_creator_.MakeCssRule(
       "test1", proto::RULE_SEMANTICS_BLOCKLIST);
   auto* domain_item = rule.add_domains();

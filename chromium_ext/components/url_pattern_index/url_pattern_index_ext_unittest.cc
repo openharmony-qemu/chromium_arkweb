@@ -43,16 +43,16 @@ class UrlPatternIndexExtTest : public testing::Test {
  protected:
 #if BUILDFLAG(ARKWEB_ADBLOCK)
   // Helper function to create a test CSS rule
-  proto::CssRule CreateTestCssRule(
+  proto::StyleRule CreateTestCssRule(
       const std::string& selector,
       proto::RuleSemantics semantics = proto::RULE_SEMANTICS_BLOCKLIST) {
-    proto::CssRule rule;
-    rule.set_css_selector(selector);
+    proto::StyleRule rule;
+    rule.set_selector(selector);
     rule.set_semantics(semantics);
     return rule;
   }
 
-  const flat::CssRule* CreateFlatCssRule(const proto::CssRule& rule) {
+  const flat::CssRule* CreateFlatCssRule(const proto::StyleRule& rule) {
     flatbuffers::FlatBufferBuilder builder;
     FlatDomainMap domain_map;
 
@@ -66,13 +66,13 @@ class UrlPatternIndexExtTest : public testing::Test {
   }
 
   // Helper function to create a test CSS rule with domain
-  proto::CssRule CreateTestCssRuleWithDomain(
+  proto::StyleRule CreateTestCssRuleWithDomain(
       const std::string& selector,
       const std::string& domain,
       bool exclude = false,
       proto::RuleSemantics semantics = proto::RULE_SEMANTICS_BLOCKLIST) {
-    proto::CssRule rule;
-    rule.set_css_selector(selector);
+    proto::StyleRule rule;
+    rule.set_selector(selector);
     rule.set_semantics(semantics);
     auto* domain_item = rule.add_domains();
     domain_item->set_domain(domain);
@@ -556,8 +556,8 @@ TEST_F(UrlPatternIndexExtTest, SerializeCssRule_MixedDomains) {
   flatbuffers::FlatBufferBuilder builder;
   FlatDomainMap domain_map;
 
-  proto::CssRule rule;
-  rule.set_css_selector(".mixed-ad");
+  proto::StyleRule rule;
+  rule.set_selector(".mixed-ad");
 
   auto* included1 = rule.add_domains();
   included1->set_domain("ads.example.com");
@@ -610,8 +610,8 @@ TEST_F(UrlPatternIndexExtTest, CssPatternIndexBuilder_ExcludedDomainFallback) {
 
   // Rule with a valid included domain but a short excluded domain ("a.b")
   // that can't produce ngrams, triggering should_fallback through excluded path
-  proto::CssRule rule;
-  rule.set_css_selector(".ad-short-excl");
+  proto::StyleRule rule;
+  rule.set_selector(".ad-short-excl");
   auto* included = rule.add_domains();
   included->set_domain("adserver.com");
   included->set_exclude(false);
@@ -638,8 +638,8 @@ TEST_F(UrlPatternIndexExtTest, FindMatchAmongCandidates_Deduplication) {
 
   // Add a rule with two different included domains that will produce
   // different ngrams, so the same rule can be found via multiple ngram lookups
-  proto::CssRule rule;
-  rule.set_css_selector(".ad-dedup");
+  proto::StyleRule rule;
+  rule.set_selector(".ad-dedup");
   auto* domain1 = rule.add_domains();
   domain1->set_domain("adserver.com");
   domain1->set_exclude(false);

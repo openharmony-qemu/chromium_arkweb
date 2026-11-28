@@ -35,7 +35,7 @@ using FlatCssRuleList = flatbuffers::Vector<flatbuffers::Offset<flat::CssRule>>;
 #endif
 
 #if BUILDFLAG(ARKWEB_ADBLOCK)
-CssRuleOffset SerializeCssRule(const proto::CssRule& rule,
+CssRuleOffset SerializeCssRule(const proto::StyleRule& rule,
                                flatbuffers::FlatBufferBuilder* builder,
                                FlatDomainMap* domain_map);
 #endif
