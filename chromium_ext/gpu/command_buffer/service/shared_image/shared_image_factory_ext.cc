@@ -7,7 +7,6 @@
 #include <memory>
 
 #include "arkweb/build/features/features.h"
-#include "base/containers/contains.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/trace_event/memory_dump_manager.h"
 #include "build/build_config.h"
@@ -32,7 +31,6 @@
 #include "gpu/config/gpu_preferences.h"
 #include "ui/base/ozone_buildflags.h"
 #include "ui/base/ui_base_features.h"
-#include "ui/gfx/buffer_format_util.h"
 #include "ui/gfx/gpu_memory_buffer_handle.h"
 #include "ui/gl/gl_display.h"
 #include "ui/gl/gl_implementation.h"
@@ -76,35 +74,35 @@ SharedImageFactoryExt::SharedImageFactoryExt(
 #if BUILDFLAG(ARKWEB_HEIF_SUPPORT)
 bool SharedImageFactoryExt::CreateSharedImage(const Mailbox& mailbox,
     gfx::GpuMemoryBufferHandle handle,
-    gfx::BufferFormat format,
-    gfx::BufferPlane plane,
+    viz::SharedImageFormat format,
+    std::optional<int> plane_index,
     const gfx::Size& size,
     const gfx::ColorSpace& color_space,
     GrSurfaceOrigin surface_origin,
     SkAlphaType alpha_type,
     uint32_t usage,
     void* window_buffer) {
-  auto si_format = viz::GetSharedImageFormat(format);
   gfx::GpuMemoryBufferType gmb_type = handle.type;
 
   SharedImageUsageSet usage_set(usage);
 
-  auto* factory = GetFactoryByUsage(usage_set, si_format, size,
-                                    /*pixel_data=*/{}, gmb_type);
+  auto* factory = GetFactoryByUsage(usage_set, format, size,
+                                    /*pixel_data=*/{}, gmb_type,
+                                    /*stream=*/std::nullopt, /*params=*/nullptr);
   if (!factory) {
-    LogGetFactoryFailed(usage_set, si_format, gmb_type, size, "ArkwebHeifSupport");
+    LogGetFactoryFailed(usage_set, format, gmb_type, size, "ArkwebHeifSupport");
     return false;
   }
 
   std::unique_ptr<SharedImageBacking> backing;
   backing = factory->CreateSharedImage(mailbox, std::move(handle), format,
-                                       plane, size, color_space, surface_origin,
+                                       plane_index, size, color_space, surface_origin,
                                        alpha_type, usage, window_buffer);
   if (backing) {
     LOG(DEBUG) << "[HeifSupport] CreateSharedImage[" << backing->GetName()
                << "] from handle size=" << size.ToString()
                << " usage=" << CreateLabelForSharedImageUsage(usage_set)
-               << " buffer_format=" << gfx::BufferFormatToString(format)
+               << " buffer_format=" << format.ToString()
                << " gmb_type=" << GmbTypeToString(gmb_type);
   }
 

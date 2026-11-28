@@ -21,7 +21,6 @@
 #include "gpu/ipc/service/gpu_channel.h"
 #include "gpu/ipc/service/gpu_channel_manager.h"
 #include "gpu/ipc/service/gpu_channel_shared_image_interface.h"
-#include "ui/gfx/buffer_format_util.h"
 #include "ui/gfx/gpu_fence_handle.h"
 #include "ui/gl/gl_context.h"
 #include "arkweb/chromium_ext/gpu/ipc/service/shared_image_stub_ext.h"
@@ -38,8 +37,8 @@ SharedImageStubExt::~SharedImageStubExt() = default;
 #if BUILDFLAG(ARKWEB_HEIF_SUPPORT)
 bool SharedImageStubExt::CreateSharedImage(const Mailbox& mailbox,
                                         gfx::GpuMemoryBufferHandle handle,
-                                        gfx::BufferFormat format,
-                                        gfx::BufferPlane plane,
+                                        viz::SharedImageFormat format,
+                                        std::optional<int> plane_index,
                                         const gfx::Size& size,
                                         const gfx::ColorSpace& color_space,
                                         GrSurfaceOrigin surface_origin,
@@ -63,7 +62,7 @@ bool SharedImageStubExt::CreateSharedImage(const Mailbox& mailbox,
   //       params->si_info->meta.usage,
   //       GetLabel(params->si_info->debug_label))) {
   if (!factory_->AsSharedImageFactoryExt()->
-        CreateSharedImage(mailbox, std::move(handle), format, plane,
+        CreateSharedImage(mailbox, std::move(handle), format, plane_index,
                                    size, color_space, surface_origin,
                                    alpha_type, usage, window_buffer)) {
     LOG(ERROR)
