@@ -838,7 +838,10 @@ class MockCefBrowserHost : public ArkWebBrowserHostExt {
   bool SetFocusByPosition(float x, float y) override { return false; }
   bool IsElementExist(CefString& xPath) override { return false; }
   void SetImeShow(bool visible) override {}
-
+  void GetSecurityHitTestResult(
+      double x,
+      double y,
+      CefRefPtr<CefElementInfoCallback> callback) override {}
   MOCK_METHOD(int32_t, ExecuteInputCommand,
               (const std::string&, const std::string&, const std::string&),
               (override));

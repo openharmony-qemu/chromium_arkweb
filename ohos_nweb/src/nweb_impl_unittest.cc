@@ -14416,4 +14416,42 @@ TEST_F(NWebImplTest, SetFlingSpeedLimit_InvalidValue_ForwardedToDelegate) {
   nweb_impl_->SetFlingSpeedLimit(-1.0f);
   testing::Mock::VerifyAndClearExpectations(mock_delegate_.get());
 }
+
+TEST_F(NWebImplTest, GetElementInfoForSecurityHitTest_NullDelegate_ReturnsEmptyValue) {
+  ASSERT_NE(nweb_impl_, nullptr);
+  nweb_impl_->nweb_delegate_ = nullptr;
+  auto test_callback = std::make_shared<TestNWebStringValueCallback>();
+  std::shared_ptr<NWebStringValueCallback> callback = test_callback;
+
+  EXPECT_CALL(*mock_delegate_,
+              GetElementInfoForSecurityHitTest(_, _, _))
+      .Times(0);
+  nweb_impl_->GetElementInfoForSecurityHitTest(10, 20, callback);
+
+  EXPECT_TRUE(test_callback->called_);
+  EXPECT_EQ("", test_callback->value_);
+}
+
+TEST_F(NWebImplTest, GetElementInfoForSecurityHitTest_NullCallback_NoCrash) {
+  ASSERT_NE(nweb_impl_, nullptr);
+  nweb_impl_->nweb_delegate_ = nullptr;
+  std::shared_ptr<NWebStringValueCallback> callback = nullptr;
+
+  EXPECT_NO_FATAL_FAILURE(
+      nweb_impl_->GetElementInfoForSecurityHitTest(10, 20, callback));
+}
+
+TEST_F(NWebImplTest, GetElementInfoForSecurityHitTest_ForwardedToDelegate) {
+  ASSERT_NE(nweb_impl_, nullptr);
+  nweb_impl_->nweb_delegate_ = mock_delegate_;
+  auto test_callback = std::make_shared<TestNWebStringValueCallback>();
+  std::shared_ptr<NWebStringValueCallback> callback = test_callback;
+
+  EXPECT_CALL(*mock_delegate_,
+              GetElementInfoForSecurityHitTest(10, 20, callback))
+      .Times(1);
+  nweb_impl_->GetElementInfoForSecurityHitTest(10, 20, callback);
+
+  testing::Mock::VerifyAndClearExpectations(mock_delegate_.get());
+}
 }  // namespace OHOS::NWeb

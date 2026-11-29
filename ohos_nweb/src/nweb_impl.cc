@@ -10064,6 +10064,19 @@ void NWebImpl::ExecuteAIPageCommand(
   nweb_delegate_->ExecuteAIPageCommand(command, callback);
 }
 
+void NWebImpl::GetElementInfoForSecurityHitTest(
+    double x, double y,
+    std::shared_ptr<NWebStringValueCallback> callback) {
+  if (nweb_delegate_ == nullptr) {
+    if (callback) {
+      callback->OnReceiveValue("");
+    }
+    return;
+  }
+
+  nweb_delegate_->GetElementInfoForSecurityHitTest(x, y, callback);
+}
+
 NO_SANITIZE("cfi")
 void NWebImpl::SetOnRequestCloseBrowserCallback(
     OnArkWebStaticRequestCloseBrowserFunc func) {

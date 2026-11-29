@@ -863,6 +863,13 @@ class MockBrowserHost : public ArkWebBrowserHostExt {
   MOCK_METHOD(void, SetAsyncStackId, (uint64_t), (override));
 #endif
 
+  MOCK_METHOD(void,
+              GetSecurityHitTestResult,
+              (double,
+               double,
+               CefRefPtr<CefElementInfoCallback>),
+              (override));
+
   IMPLEMENT_REFCOUNTING(MockBrowserHost);
 };
 

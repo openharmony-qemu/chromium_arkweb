@@ -464,6 +464,10 @@ class NWebDelegate : public NWebDelegateInterface, public virtual CefRefCount {
  	       const std::string& command,
  	       std::shared_ptr<NWebStringValueCallback> callback) override;
 
+  void GetElementInfoForSecurityHitTest(
+      double x, double y,
+      std::shared_ptr<NWebStringValueCallback> callback) override;
+
   void SetNWebId(uint32_t nwebId) override;
 
 #if BUILDFLAG(IS_ARKWEB)

@@ -909,6 +909,38 @@ class CefLastJavaScriptProxyCallingFrameInfoCallbackImpl
 };
 #endif
 
+class ElementInfoCallbackImpl : public CefElementInfoCallback {
+ public:
+  explicit ElementInfoCallbackImpl(
+      std::shared_ptr<NWebStringValueCallback> callback)
+      : callback_(callback) {}
+  ~ElementInfoCallbackImpl() {}
+
+  // Always invoked on the CEF IO thread; the engine deliberately does not hop
+  // to the UI thread, which may be blocked waiting for this result. Do not
+  // add a PostTask forward here — that would deadlock (see
+  // ArkwebFrameHostExtImpl::GetSecurityHitTestResultOnIO).
+  void OnElementInfoCallback(const ArkWebSecurityHitTestResult& result) override {
+    if (callback_ != nullptr) {
+      LOG(DEBUG) << "ElementInfoCallbackImpl OnElementInfoCallback ";
+      base::Value::Dict response;
+      response.Set("domNodeId", result.dom_node_id);
+      response.Set("securityLabel", std::move(result.security_label));
+      response.Set("pageUuid", std::move(result.page_uuid));
+      response.Set("xpath", std::move(result.xpath));
+      response.Set("elementId", std::move(result.element_id));
+      std::string json;
+      base::JSONWriter::Write(response, &json);
+      callback_->OnReceiveValue(json);
+    }
+  }
+
+ private:
+  std::shared_ptr<NWebStringValueCallback> callback_ = nullptr;
+
+  IMPLEMENT_REFCOUNTING(ElementInfoCallbackImpl);
+};
+
 #if BUILDFLAG(ARKWEB_READER_MODE)
 class DistillCallbackImpl : public CefDistillCallback {
 public:
@@ -8288,6 +8320,29 @@ void NWebDelegate::ExecuteAIPageCommand(
     base::JSONWriter::Write(result, &json);
     callback->OnReceiveValue(json);
   }
+}
+
+void NWebDelegate::GetElementInfoForSecurityHitTest(
+    double x, double y,
+    std::shared_ptr<NWebStringValueCallback> callback) {
+  if (!CEF_CURRENTLY_ON_UIT()) {
+    CEF_POST_TASK(
+        CEF_UIT,
+        base::BindOnce(&NWebDelegate::GetElementInfoForSecurityHitTest,
+                       weak_factory_.GetWeakPtr(), x, y, callback));
+    return;
+  }
+  auto browser = GetBrowser();
+  if (browser == nullptr || browser->GetHost() == nullptr) {
+    if (callback) {
+      callback->OnReceiveValue("");
+    }
+    return;
+  }
+
+  CefRefPtr<ElementInfoCallbackImpl> resultCb = new ElementInfoCallbackImpl(callback);
+  browser->GetHost()->GetSecurityHitTestResult(
+      x, y, resultCb);
 }
 #if BUILDFLAG(ARKWEB_DFX_DUMP)
 void NWebDelegate::SetAsyncStackId(uint64_t stackId) {

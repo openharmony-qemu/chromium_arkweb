@@ -919,6 +919,9 @@ class NWebImpl : public NWeb {
   void ExecuteAIPageCommand(
       const std::string& command,
       std::shared_ptr<NWebStringValueCallback> callback) override;
+  void GetElementInfoForSecurityHitTest(
+      double x, double y,
+      std::shared_ptr<NWebStringValueCallback> callback) override;
   static void ResumeDownloadStatic(
       std::shared_ptr<NWebDownloadItem> download_item);
 
