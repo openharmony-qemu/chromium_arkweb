@@ -17,6 +17,7 @@
 
 #include <limits>
 
+#include "base/logging.h"
 #include "mojo/public/cpp/bindings/self_owned_receiver.h"
 #include "arkweb/ohos_adapter_ndk/ohos_adapter_helper_ext.h"
 
