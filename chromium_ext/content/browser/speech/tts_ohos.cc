@@ -46,7 +46,16 @@ void TtsPlatformImplOHOS::CallCallback(int nweb, TtsState state, bool status) {
         break;
       }
       TtsPlatformImplOHOS::GetInstance()->OnSpeechEvent(nweb, TTS_EVENT_END);
-      std::move(callback_[nweb]).Run(true);
+      // did_start_speaking callback (base TtsPlatform contract): run exactly
+      // once, then drop the entry so a late/duplicate kit callback cannot Run
+      // a moved-from OnceCallback (CHECK crash).
+      {
+        auto it = callback_.find(nweb);
+        if (it != callback_.end()) {
+          std::move(it->second).Run(true);
+          callback_.erase(it);
+        }
+      }
       TtsPlatformImplOHOS::GetInstance()->OnSpeakFinished(nweb);
       break;
     default:
@@ -59,10 +68,10 @@ bool TtsPlatformImplOHOS::PlatformImplSupported() {
 }
 
 void TtsPlatformImplOHOS::Pause() {
-  LOG(INFO) << "TTS Pause";
+  LOG(INFO) << "TTS Pause (limited: no native pause, idempotent no-op)";
 }
 void TtsPlatformImplOHOS::Resume() {
-  LOG(INFO) << "TTS Resume";
+  LOG(INFO) << "TTS Resume (limited: no native resume, idempotent no-op)";
 }
 
 int TtsPlatformImplOHOS::GetCurrentId() {
@@ -83,6 +92,13 @@ void TtsPlatformImplOHOS::Speak(
   LOG(INFO) << "TTS pause_:" << paused_ << " is_speaking_:" << is_speaking_
             << "  " << __func__;
   engine_id_ = voice.engine_id;
+  // Empty utterance: fail fast so the Web layer observes a clear outcome instead
+  // of a hung callback (adapter Speak() would no-op on empty text).
+  if (utterance.empty()) {
+    LOG(WARNING) << "TTS Speak rejected: empty utterance, id:" << utterance_id;
+    std::move(on_speak_finished).Run(false);
+    return;
+  }
   if (paused_ || is_speaking_) {
     std::move(on_speak_finished).Run(false);
     return;
@@ -157,6 +173,13 @@ bool TtsPlatformImplOHOS::IsSpeaking() {
 bool TtsPlatformImplOHOS::StopSpeaking() {
   LOG(INFO) << "TTS StopSpeaking";
   paused_ = false;
+  // Drop the pending did_start_speaking callback for the current utterance so a
+  // late kit callback cannot fire it after cancel; the TtsController emits the
+  // interrupted/cancelled utterance event itself.
+  {
+    std::lock_guard<std::mutex> lck(callback_mutex_);
+    callback_.erase(utterance_id_);
+  }
 
   is_speaking_ = false;
   utterance_id_ = -1;
@@ -221,6 +244,16 @@ bool TtsPlatformImplOHOS::PlatformImplInitialized() {
   if (!instance && infos.size() == 0) {
     instance = true;
     ArktsTtsAdapter::GetInstance().SetVoiceQuery(true);
+    // Signal VoicesChanged() only after the system actually returns voices
+    // (adapter ListVoicesCallback -> NotifyVoicesLoaded -> hop to UI thread),
+    // not while the cache is still empty, so the page observes voiceschanged
+    // with a populated list.
+    ArktsTtsAdapter::GetInstance().SetVoicesLoadedCallback([]() {
+      GetUIThreadTaskRunner({})->PostTask(
+          FROM_HERE,
+          base::BindOnce(&TtsController::VoicesChanged,
+                         base::Unretained(TtsController::GetInstance())));
+    });
 
     base::ThreadPool::PostTask(
         FROM_HERE,
@@ -230,7 +263,6 @@ bool TtsPlatformImplOHOS::PlatformImplInitialized() {
           ArktsTtsAdapter::GetInstance().Process(INIT_NWEB,
                                                  TtsState::LISTVOICES);
         }));
-    TtsController::GetInstance()->VoicesChanged();
   }
 
   return true;

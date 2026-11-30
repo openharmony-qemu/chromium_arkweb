@@ -3674,6 +3674,51 @@ TEST_F(ArktsTtsAdapterTest, GetCurrentId_003_MultipleEnvs) {
   adapter.EraseNweb(nweb1);
   adapter.EraseNweb(nweb2);
 }
+
+TEST_F(ArktsTtsAdapterTest, SetSpeakParameters_005_ClampAboveMax) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  TtsSpeakParameters params{/*rate=*/10.0, /*pitch=*/5.0, /*volume=*/3.0,
+                            /*person=*/0, "en-US"};
+  adapter.SetSpeakParameters(params);
+  TtsSpeakParameters got = adapter.GetSpeakParameters();
+  EXPECT_DOUBLE_EQ(got.rate, 2.0);
+  EXPECT_DOUBLE_EQ(got.pitch, 2.0);
+  EXPECT_DOUBLE_EQ(got.volume, 2.0);
+  EXPECT_EQ(got.language, "en-US");
+}
+
+TEST_F(ArktsTtsAdapterTest, SetSpeakParameters_006_ClampBelowMin) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  TtsSpeakParameters params{/*rate=*/0.0, /*pitch=*/0.0, /*volume=*/-1.0,
+                            /*person=*/0, ""};
+  adapter.SetSpeakParameters(params);
+  TtsSpeakParameters got = adapter.GetSpeakParameters();
+  EXPECT_DOUBLE_EQ(got.rate, 0.5);
+  EXPECT_DOUBLE_EQ(got.pitch, 0.5);
+  EXPECT_DOUBLE_EQ(got.volume, 0.0);
+}
+
+TEST_F(ArktsTtsAdapterTest, SetSpeakParameters_007_PreserveInRange) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  TtsSpeakParameters params{/*rate=*/1.5, /*pitch=*/1.0, /*volume=*/0.8,
+                            /*person=*/3, "zh-CN"};
+  adapter.SetSpeakParameters(params);
+  TtsSpeakParameters got = adapter.GetSpeakParameters();
+  EXPECT_DOUBLE_EQ(got.rate, 1.5);
+  EXPECT_DOUBLE_EQ(got.pitch, 1.0);
+  EXPECT_DOUBLE_EQ(got.volume, 0.8);
+  EXPECT_EQ(got.person, 3);
+  EXPECT_EQ(got.language, "zh-CN");
+}
+
+TEST_F(ArktsTtsAdapterTest, GetPersonFromDesc_003_MappedAndDefault) {
+  ArktsTtsAdapter& adapter = ArktsTtsAdapter::GetInstance();
+  VoiceInfo voice = {"zh-CN", 7, "news", "female", "FemaleZh", "available"};
+  adapter.AddVoiceInfos(voice);
+
+  EXPECT_EQ(adapter.GetPersonFromDesc("FemaleZh"), 7);
+  EXPECT_EQ(adapter.GetPersonFromDesc("Nonexistent"), 0);
+}
 }  // namespace NWeb
 }  // namespace OHOS
 #endif  // BUILDFLAG(ARKWEB_TEST)

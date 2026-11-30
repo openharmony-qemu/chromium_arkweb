@@ -205,6 +205,35 @@ TEST_F(TtsPlatformImplOHOSTest, PlatformImplInitialized_001_FirstCall) {
   ArktsTtsAdapter::GetInstance().ClearVoices();
 }
 
+TEST_F(TtsPlatformImplOHOSTest, PauseResume_001_LimitedNoOp) {
+  tts_platform_->Pause();
+  EXPECT_FALSE(tts_platform_->IsSpeaking());
+  tts_platform_->Resume();
+  EXPECT_FALSE(tts_platform_->IsSpeaking());
+
+  // Cancel path must remain fully functional after Pause/Resume.
+  EXPECT_TRUE(tts_platform_->StopSpeaking());
+  EXPECT_FALSE(tts_platform_->IsSpeaking());
+}
+
+TEST_F(TtsPlatformImplOHOSTest, Speak_003_EmptyUtteranceFailsFast) {
+  VoiceData voice;
+  UtteranceContinuousParameters params;
+  bool called = false;
+  bool result = true;
+
+  tts_platform_->Speak(
+      TEST_UTTERANCE_ID, /*utterance=*/"", TEST_LANG, voice, params,
+      base::BindOnce([](bool* called, bool* result, bool status) {
+        *called = true;
+        *result = status;
+      }, &called, &result));
+
+  EXPECT_TRUE(called);
+  EXPECT_FALSE(result);
+  EXPECT_FALSE(tts_platform_->IsSpeaking());
+}
+
 TEST_F(TtsPlatformImplOHOSTest, Speak_001_PausedState) {
   VoiceData voice;
   UtteranceContinuousParameters params;

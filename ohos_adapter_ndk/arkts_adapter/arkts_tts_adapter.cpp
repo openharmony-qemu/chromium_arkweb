@@ -989,6 +989,9 @@ napi_value ArktsTtsAdapter::ListVoicesCallback(napi_env env,
     ArktsTtsAdapter::GetInstance().AddVoiceInfos(voiceInfo);
   }
   ArktsTtsAdapter::GetInstance().SetVoiceQuery(false);
+  // Voices cache is now populated (possibly empty): notify the platform so it
+  // can fire voiceschanged on the UI thread after, not before, the update.
+  ArktsTtsAdapter::GetInstance().NotifyVoicesLoaded();
   return nullptr;
 }
 
@@ -1023,6 +1026,22 @@ bool ArktsTtsAdapter::IsVoiceQuerying() {
 
 void ArktsTtsAdapter::SetVoiceQuery(bool status) {
   bVoiceQuerying_ = status;
+}
+
+void ArktsTtsAdapter::SetVoicesLoadedCallback(std::function<void()> callback) {
+  std::lock_guard<std::mutex> lck(nwebsMtx_);
+  voices_loaded_callback_ = std::move(callback);
+}
+
+void ArktsTtsAdapter::NotifyVoicesLoaded() {
+  std::function<void()> cb;
+  {
+    std::lock_guard<std::mutex> lck(nwebsMtx_);
+    cb = voices_loaded_callback_;
+  }
+  if (cb) {
+    cb();
+  }
 }
 
 void ArktsTtsAdapter::SetSpeakParameters(const TtsSpeakParameters& params) {
