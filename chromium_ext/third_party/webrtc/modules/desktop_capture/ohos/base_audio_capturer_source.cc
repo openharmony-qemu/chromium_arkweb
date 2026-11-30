@@ -18,6 +18,8 @@
 #include <ctime>
 
 #include "base/command_line.h"
+#include "base/compiler_specific.h"
+#include "base/containers/span.h"
 #include "base/hash/hash.h"
 #include "base/location.h"
 #include "base/logging.h"
@@ -173,9 +175,19 @@ void BaseAudioCapturerSource::HandleAudioBuffer(OHOS::NWeb::AudioCaptureSourceTy
   base::TimeTicks timeStamp =
       base::TimeTicks() + base::Nanoseconds(audiobuffer->GetTimestamp());
   auto audio_bus = media::AudioBus::Create(kInnerAudioChannels, kInnerAudioFrameCount);
+  constexpr size_t sample_count = kInnerAudioFrameCount * kInnerAudioChannels;
+  constexpr size_t required_bytes = sample_count * sizeof(int16_t);
+  const uint8_t* buffer = audiobuffer->GetBuffer();
+  const int32_t buffer_length = audiobuffer->GetLength();
+  if (!buffer || buffer_length < 0 ||
+      static_cast<size_t>(buffer_length) < required_bytes) {
+    BaseScreenCaptureSource::GetInstance().ReleaseAudioBuffer(type, nwebId_);
+    return;
+  }
+  const auto* samples = reinterpret_cast<const int16_t*>(buffer);
+  // SAFETY: The reported buffer length covers sample_count.
   audio_bus->FromInterleaved<media::SignedInt16SampleTypeTraits>(
-      reinterpret_cast<const int16_t*>(audiobuffer->GetBuffer()),
-      static_cast<int>(kInnerAudioFrameCount));
+      UNSAFE_BUFFERS(base::span(samples, sample_count)));
   {
     base::AutoLock lock(base_callback_lock_);
     if (base_callback_) {
