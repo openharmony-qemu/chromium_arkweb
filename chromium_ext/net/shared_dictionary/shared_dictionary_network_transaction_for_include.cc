@@ -18,7 +18,7 @@ namespace net {
 #if BUILDFLAG(ARKWEB_EX_FALLBACK_PROXY)
 int SharedDictionaryNetworkTransaction::RestartWithFallbackProxy(
     CompletionOnceCallback callback) {
-  shared_dictionary_used_response_info_.reset();
+  shared_dictionary_response_info_.reset();
   return network_transaction_->RestartWithFallbackProxy(
       base::BindOnce(&SharedDictionaryNetworkTransaction::OnStartCompleted,
                      base::Unretained(this), std::move(callback)));
@@ -26,7 +26,7 @@ int SharedDictionaryNetworkTransaction::RestartWithFallbackProxy(
 
 int SharedDictionaryNetworkTransaction::RestartWithDirect(
     CompletionOnceCallback callback) {
-  shared_dictionary_used_response_info_.reset();
+  shared_dictionary_response_info_.reset();
   return network_transaction_->RestartWithDirect(
       base::BindOnce(&SharedDictionaryNetworkTransaction::OnStartCompleted,
                      base::Unretained(this), std::move(callback)));
