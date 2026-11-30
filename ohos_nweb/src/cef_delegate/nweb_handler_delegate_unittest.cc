@@ -36,6 +36,7 @@
 #include "nweb_file_selector_params_impl.h"
 #include "nweb_handler.h"
 #include "nweb_js_dialog_result_impl.h"
+#include "ohos_nweb/include/nweb_color_chooser.h"
 #include "ohos_nweb/include/nweb_errors.h"
 
 #define private public
@@ -145,6 +146,13 @@ class MockNWebHandler : public NWebHandler {
                bool(std::shared_ptr<NWebStringVectorValueCallback>,
                     std::shared_ptr<NWebFileSelectorParams>));
   MOCK_METHOD(void, OnInputMethodAttached, (), (override));
+#if BUILDFLAG(ARKWEB_COLOR_CHOOSER)
+  MOCK_METHOD3(OnColorChooserPopup,
+               void(const std::string&,
+                    const std::vector<OHOS::NWeb::NWebColorSuggestion>&,
+                    std::shared_ptr<OHOS::NWeb::NWebColorChooserCallback>));
+  MOCK_METHOD0(OnColorChooserClose, void());
+#endif  // BUILDFLAG(ARKWEB_COLOR_CHOOSER)
 };
 
 class MockWebAppClientExtensionListener
@@ -956,3 +964,245 @@ TEST_F(NWebHandlerDelegateTest, OnContentsBoundsChange_NewWindow_TEST004) {
   EXPECT_TRUE(delegate->OnContentsBoundsChange(browser_, valid_bounds));
 }
 #endif  // BUILDFLAG(ARKWEB_MULTI_WINDOW) && BUILDFLAG(ARKWEB_NWEB_EX)
+
+#if BUILDFLAG(ARKWEB_COLOR_CHOOSER)
+// ============================================================================
+// OnColorChooserPopup tests
+//
+// Branch coverage:
+//   1. Null callback → returns false, no crash
+//   2. Null nweb_handler_ → returns false, callback cancelled
+//   3. Valid args → routes to nweb_handler_, returns true
+//   4. Empty suggestions → routes correctly
+//   5. OnColorChooserClose routing
+//   6. NWebColorChooserCallbackImpl::Continue valid color
+//   7. NWebColorChooserCallbackImpl::Continue invalid format (not #rrggbb)
+//   8. NWebColorChooserCallbackImpl::Continue invalid hex (parse failure)
+//   9. NWebColorChooserCallbackImpl::Cancel ends session
+//  10. NWebColorChooserCallbackImpl::Continue after Cancel is no-op
+//  11. NWebColorChooserCallbackImpl::Cancel after Cancel is no-op
+// ============================================================================
+
+// Mock CefColorChooserCallback to verify Continue/Cancel routing.
+class MockCefColorChooserCallback : public CefColorChooserCallback {
+ public:
+  MOCK_METHOD1(Continue, void(cef_color_t color));
+  MOCK_METHOD0(Cancel, void());
+  IMPLEMENT_REFCOUNTING(MockCefColorChooserCallback);
+};
+
+TEST_F(NWebHandlerDelegateTest, OnColorChooserPopup_NullCallback) {
+  CefRefPtr<CefColorChooserCallback> callback;
+  std::vector<CefColorSuggestion> suggestions;
+  EXPECT_FALSE(delegate->OnColorChooserPopup(browser_, 0xFF000000, suggestions,
+                                             callback));
+}
+
+TEST_F(NWebHandlerDelegateTest, OnColorChooserPopup_NullHandler) {
+  delegate->nweb_handler_ = nullptr;
+  CefRefPtr<MockCefColorChooserCallback> mock_cef_callback =
+      CefRefPtr<MockCefColorChooserCallback>(new MockCefColorChooserCallback());
+  EXPECT_CALL(*mock_cef_callback, Cancel()).Times(1);
+  std::vector<CefColorSuggestion> suggestions;
+  EXPECT_FALSE(delegate->OnColorChooserPopup(browser_, 0xFF0000FF, suggestions,
+                                             mock_cef_callback));
+}
+
+TEST_F(NWebHandlerDelegateTest, OnColorChooserPopup_ValidArgs) {
+  CefRefPtr<MockCefColorChooserCallback> mock_cef_callback =
+      CefRefPtr<MockCefColorChooserCallback>(new MockCefColorChooserCallback());
+  std::vector<CefColorSuggestion> suggestions;
+  CefColorSuggestion s1;
+  s1.color = 0xFFFF0000;
+  s1.label = "red";
+  suggestions.push_back(s1);
+  CefColorSuggestion s2;
+  s2.color = 0xFF00FF00;
+  s2.label = "green";
+  suggestions.push_back(s2);
+
+  EXPECT_CALL(*mock_handler_,
+              OnColorChooserPopup("#0000ff", ::testing::_, ::testing::_))
+      .WillOnce(::testing::Return());
+  // nweb_handler_->OnColorChooserPopup returns void, so we can't check return.
+  // But the delegate returns true after routing.
+  bool result = delegate->OnColorChooserPopup(browser_, 0xFF0000FF, suggestions,
+                                              mock_cef_callback);
+  EXPECT_TRUE(result);
+}
+
+TEST_F(NWebHandlerDelegateTest, OnColorChooserPopup_EmptySuggestions) {
+  CefRefPtr<MockCefColorChooserCallback> mock_cef_callback =
+      CefRefPtr<MockCefColorChooserCallback>(new MockCefColorChooserCallback());
+  std::vector<CefColorSuggestion> suggestions;
+
+  EXPECT_CALL(*mock_handler_,
+              OnColorChooserPopup("#ff0000", ::testing::SizeIs(0),
+                                  ::testing::_))
+      .WillOnce(::testing::Return());
+  bool result = delegate->OnColorChooserPopup(browser_, 0xFFFF0000, suggestions,
+                                              mock_cef_callback);
+  EXPECT_TRUE(result);
+}
+
+TEST_F(NWebHandlerDelegateTest, OnColorChooserClose_Routing) {
+  EXPECT_CALL(*mock_handler_, OnColorChooserClose()).Times(1);
+  delegate->OnColorChooserClose();
+}
+
+TEST_F(NWebHandlerDelegateTest, OnColorChooserClose_NullHandler) {
+  delegate->nweb_handler_ = nullptr;
+  // Should not crash
+  delegate->OnColorChooserClose();
+}
+
+TEST_F(NWebHandlerDelegateTest, ColorChooserCallback_Continue_ValidColor) {
+  CefRefPtr<MockCefColorChooserCallback> mock_cef_callback =
+      CefRefPtr<MockCefColorChooserCallback>(new MockCefColorChooserCallback());
+  std::shared_ptr<OHOS::NWeb::NWebColorChooserCallback> captured;
+  EXPECT_CALL(*mock_handler_, OnColorChooserPopup(::testing::_, ::testing::_,
+                                                  ::testing::_))
+      .WillOnce(::testing::SaveArg<2>(&captured));
+  std::vector<CefColorSuggestion> suggestions;
+  delegate->OnColorChooserPopup(browser_, 0xFF000000, suggestions,
+                                mock_cef_callback);
+  ASSERT_NE(captured, nullptr);
+
+  // Continue with "#ff0000" should call CefColorChooserCallback::Continue
+  // with 0xFFFF0000 (alpha forced to 0xFF).
+  EXPECT_CALL(*mock_cef_callback, Continue(0xFFFF0000)).Times(1);
+  captured->Continue("#ff0000");
+}
+
+TEST_F(NWebHandlerDelegateTest, ColorChooserCallback_Continue_InvalidFormat) {
+  CefRefPtr<MockCefColorChooserCallback> mock_cef_callback =
+      CefRefPtr<MockCefColorChooserCallback>(new MockCefColorChooserCallback());
+  std::shared_ptr<OHOS::NWeb::NWebColorChooserCallback> captured;
+  EXPECT_CALL(*mock_handler_, OnColorChooserPopup(::testing::_, ::testing::_,
+                                                  ::testing::_))
+      .WillOnce(::testing::SaveArg<2>(&captured));
+  std::vector<CefColorSuggestion> suggestions;
+  delegate->OnColorChooserPopup(browser_, 0xFF000000, suggestions,
+                                mock_cef_callback);
+  ASSERT_NE(captured, nullptr);
+
+  // Invalid format (no '#' prefix) → Cancel + is_ended_ = true
+  EXPECT_CALL(*mock_cef_callback, Continue(::testing::_)).Times(0);
+  EXPECT_CALL(*mock_cef_callback, Cancel()).Times(1);
+  captured->Continue("ff0000");
+}
+
+TEST_F(NWebHandlerDelegateTest, ColorChooserCallback_Continue_InvalidHex) {
+  CefRefPtr<MockCefColorChooserCallback> mock_cef_callback =
+      CefRefPtr<MockCefColorChooserCallback>(new MockCefColorChooserCallback());
+  std::shared_ptr<OHOS::NWeb::NWebColorChooserCallback> captured;
+  EXPECT_CALL(*mock_handler_, OnColorChooserPopup(::testing::_, ::testing::_,
+                                                  ::testing::_))
+      .WillOnce(::testing::SaveArg<2>(&captured));
+  std::vector<CefColorSuggestion> suggestions;
+  delegate->OnColorChooserPopup(browser_, 0xFF000000, suggestions,
+                                mock_cef_callback);
+  ASSERT_NE(captured, nullptr);
+
+  // Valid format but invalid hex chars → Cancel + is_ended_ = true
+  EXPECT_CALL(*mock_cef_callback, Continue(::testing::_)).Times(0);
+  EXPECT_CALL(*mock_cef_callback, Cancel()).Times(1);
+  captured->Continue("#zzzzzz");
+}
+
+TEST_F(NWebHandlerDelegateTest, ColorChooserCallback_Continue_WrongLength) {
+  CefRefPtr<MockCefColorChooserCallback> mock_cef_callback =
+      CefRefPtr<MockCefColorChooserCallback>(new MockCefColorChooserCallback());
+  std::shared_ptr<OHOS::NWeb::NWebColorChooserCallback> captured;
+  EXPECT_CALL(*mock_handler_, OnColorChooserPopup(::testing::_, ::testing::_,
+                                                  ::testing::_))
+      .WillOnce(::testing::SaveArg<2>(&captured));
+  std::vector<CefColorSuggestion> suggestions;
+  delegate->OnColorChooserPopup(browser_, 0xFF000000, suggestions,
+                                mock_cef_callback);
+  ASSERT_NE(captured, nullptr);
+
+  // Wrong length (8 chars instead of 7) → Cancel + is_ended_ = true
+  EXPECT_CALL(*mock_cef_callback, Continue(::testing::_)).Times(0);
+  EXPECT_CALL(*mock_cef_callback, Cancel()).Times(1);
+  captured->Continue("#ff000000");
+}
+
+TEST_F(NWebHandlerDelegateTest, ColorChooserCallback_Cancel_EndsSession) {
+  CefRefPtr<MockCefColorChooserCallback> mock_cef_callback =
+      CefRefPtr<MockCefColorChooserCallback>(new MockCefColorChooserCallback());
+  std::shared_ptr<OHOS::NWeb::NWebColorChooserCallback> captured;
+  EXPECT_CALL(*mock_handler_, OnColorChooserPopup(::testing::_, ::testing::_,
+                                                  ::testing::_))
+      .WillOnce(::testing::SaveArg<2>(&captured));
+  std::vector<CefColorSuggestion> suggestions;
+  delegate->OnColorChooserPopup(browser_, 0xFF000000, suggestions,
+                                mock_cef_callback);
+  ASSERT_NE(captured, nullptr);
+
+  EXPECT_CALL(*mock_cef_callback, Cancel()).Times(1);
+  captured->Cancel();
+}
+
+TEST_F(NWebHandlerDelegateTest, ColorChooserCallback_ContinueAfterCancel_NoOp) {
+  CefRefPtr<MockCefColorChooserCallback> mock_cef_callback =
+      CefRefPtr<MockCefColorChooserCallback>(new MockCefColorChooserCallback());
+  std::shared_ptr<OHOS::NWeb::NWebColorChooserCallback> captured;
+  EXPECT_CALL(*mock_handler_, OnColorChooserPopup(::testing::_, ::testing::_,
+                                                  ::testing::_))
+      .WillOnce(::testing::SaveArg<2>(&captured));
+  std::vector<CefColorSuggestion> suggestions;
+  delegate->OnColorChooserPopup(browser_, 0xFF000000, suggestions,
+                                mock_cef_callback);
+  ASSERT_NE(captured, nullptr);
+
+  // Cancel first, then Continue — should be no-op
+  EXPECT_CALL(*mock_cef_callback, Cancel()).Times(1);
+  captured->Cancel();
+
+  // Continue after cancel — should NOT call Continue on CEF callback
+  EXPECT_CALL(*mock_cef_callback, Continue(::testing::_)).Times(0);
+  captured->Continue("#ff0000");
+}
+
+TEST_F(NWebHandlerDelegateTest, ColorChooserCallback_CancelAfterCancel_NoOp) {
+  CefRefPtr<MockCefColorChooserCallback> mock_cef_callback =
+      CefRefPtr<MockCefColorChooserCallback>(new MockCefColorChooserCallback());
+  std::shared_ptr<OHOS::NWeb::NWebColorChooserCallback> captured;
+  EXPECT_CALL(*mock_handler_, OnColorChooserPopup(::testing::_, ::testing::_,
+                                                  ::testing::_))
+      .WillOnce(::testing::SaveArg<2>(&captured));
+  std::vector<CefColorSuggestion> suggestions;
+  delegate->OnColorChooserPopup(browser_, 0xFF000000, suggestions,
+                                mock_cef_callback);
+  ASSERT_NE(captured, nullptr);
+
+  // First Cancel — should call CEF Cancel
+  EXPECT_CALL(*mock_cef_callback, Cancel()).Times(1);
+  captured->Cancel();
+
+  // Second Cancel — should be no-op (is_ended_ guard)
+  EXPECT_CALL(*mock_cef_callback, Cancel()).Times(0);
+  captured->Cancel();
+}
+
+TEST_F(NWebHandlerDelegateTest, ColorChooserCallback_ContinueMultipleTimes) {
+  CefRefPtr<MockCefColorChooserCallback> mock_cef_callback =
+      CefRefPtr<MockCefColorChooserCallback>(new MockCefColorChooserCallback());
+  std::shared_ptr<OHOS::NWeb::NWebColorChooserCallback> captured;
+  EXPECT_CALL(*mock_handler_, OnColorChooserPopup(::testing::_, ::testing::_,
+                                                  ::testing::_))
+      .WillOnce(::testing::SaveArg<2>(&captured));
+  std::vector<CefColorSuggestion> suggestions;
+  delegate->OnColorChooserPopup(browser_, 0xFF000000, suggestions,
+                                mock_cef_callback);
+  ASSERT_NE(captured, nullptr);
+
+  // Continue is a multi-call intermediate update — each valid call should
+  // forward to CEF callback.
+  EXPECT_CALL(*mock_cef_callback, Continue(0xFFFF0000)).Times(1);
+  EXPECT_CALL(*mock_cef_callback, Continue(0xFF00FF00)).Times(1);
+  captured->Continue("#ff0000");
+  captured->Continue("#00ff00");
+}
+#endif  // BUILDFLAG(ARKWEB_COLOR_CHOOSER)
