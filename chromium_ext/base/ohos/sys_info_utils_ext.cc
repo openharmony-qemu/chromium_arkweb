@@ -336,7 +336,7 @@ BASE_EXPORT bool IsOhosLowEndDevice() {
     }
 
     // Set phone device which physical memory under 6G as Low-end
-    return IsMobileDevice() && SysInfo::AmountOfPhysicalMemory() <= base::GiB(6);
+    return IsMobileDevice() && SysInfo::AmountOfTotalPhysicalMemory() <= base::GiB(6);
   }();
   return is_low_end_device;
 }
