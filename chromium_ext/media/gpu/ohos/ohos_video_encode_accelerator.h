@@ -30,7 +30,7 @@
 #include "media/base/ohos/ohos_media_codec_util.h"
 #include "media/gpu/media_gpu_export.h"
 #include "media/video/video_encode_accelerator.h"
-#include "third_party/ohos_ndk/includes/ohos_adapter/media_codec_adapter.h"
+#include "arkweb/ohos_adapter_ndk/interfaces/media_codec_adapter.h"
 
 namespace media {
 using namespace OHOS::NWeb;

@@ -10,7 +10,6 @@
 #include <string>
 
 #include "base/logging.h"
-#include "third_party/ohos_ndk/includes/ohos_adapter/ohos_adapter_helper.h"
 
 namespace media {
 // static
@@ -51,7 +50,118 @@ const char kAv1MimeType[] = "video/av01";
 const char kDtsMimeType[] = "audio/vnd.dts";
 const char kDtseMimeType[] = "audio/vnd.dts;profile=lbr";
 const char kDtsxP2MimeType[] = "audio/vnd.dts.uhd;profile=p2";
+
+// Raw profile values reported by OH_AVCapability_GetSupportedProfiles. They
+// mirror OH_AVCProfile/OH_HEVCProfile/OH_VP9Profile/OH_AV1Profile; duplicated
+// here because this target does not depend on the multimedia sysroot headers.
+constexpr int32_t kAvcProfileBaseline = 0;
+constexpr int32_t kAvcProfileHigh = 4;
+constexpr int32_t kAvcProfileMain = 8;
+constexpr int32_t kAvcProfileHigh10 = 110;
+constexpr int32_t kAvcProfileHigh422 = 122;
+constexpr int32_t kAvcProfileHigh444 = 244;
+
+constexpr int32_t kHevcProfileMain = 0;
+constexpr int32_t kHevcProfileMain10 = 1;
+constexpr int32_t kHevcProfileMainStill = 2;
+
+constexpr int32_t kAv1ProfileMain = 0;
+constexpr int32_t kAv1ProfileProfessional = 2;
+
+std::vector<VideoCodecProfile> ConvertOhosProfilesToVideoCodecProfiles(
+    VideoCodec codec,
+    const std::vector<int32_t>& ohos_profiles) {
+  std::vector<VideoCodecProfile> profiles;
+  for (int32_t profile : ohos_profiles) {
+    switch (codec) {
+      case VideoCodec::kH264:
+        switch (profile) {
+          case kAvcProfileBaseline:
+            profiles.push_back(H264PROFILE_BASELINE);
+            break;
+          case kAvcProfileMain:
+            profiles.push_back(H264PROFILE_MAIN);
+            break;
+          case kAvcProfileHigh:
+            profiles.push_back(H264PROFILE_HIGH);
+            break;
+          case kAvcProfileHigh10:
+            profiles.push_back(H264PROFILE_HIGH10PROFILE);
+            break;
+          case kAvcProfileHigh422:
+            profiles.push_back(H264PROFILE_HIGH422PROFILE);
+            break;
+          case kAvcProfileHigh444:
+            profiles.push_back(H264PROFILE_HIGH444PREDICTIVEPROFILE);
+            break;
+          default:
+            break;
+        }
+        break;
+      case VideoCodec::kHEVC:
+        switch (profile) {
+          case kHevcProfileMain:
+            profiles.push_back(HEVCPROFILE_MAIN);
+            break;
+          case kHevcProfileMain10:
+            profiles.push_back(HEVCPROFILE_MAIN10);
+            break;
+          case kHevcProfileMainStill:
+            profiles.push_back(HEVCPROFILE_MAIN_STILL_PICTURE);
+            break;
+          default:
+            break;
+        }
+        break;
+      case VideoCodec::kAV1:
+        if (profile >= kAv1ProfileMain && profile <= kAv1ProfileProfessional) {
+          profiles.push_back(static_cast<VideoCodecProfile>(
+              AV1PROFILE_PROFILE_MAIN + profile));
+        }
+        break;
+      default:
+        break;
+    }
+  }
+  return profiles;
+}
 }  // namespace
+
+// static
+VideoCodecCapabilityData OHOSMediaCodecUtil::GetVideoCodecCapability(
+    VideoCodec codec,
+    bool is_encoder) {
+  VideoCodecCapabilityData result;
+  std::string mime = CodecToOHOSMimeType(codec);
+  if (mime.empty()) {
+    return result;
+  }
+
+  std::shared_ptr<CapabilityDataAdapter> data =
+      OhosAdapterHelper::GetInstance()
+          .GetMediaCodecListAdapter()
+          .GetCodecCapability(mime, is_encoder);
+  if (!data) {
+    return result;
+  }
+
+  result.maxWidth = data->GetMaxWidth();
+  result.maxHeight = data->GetMaxHeight();
+  std::vector<int32_t> raw_profiles = data->GetSupportedProfiles();
+  LOG(INFO) << "[OHOSMediaCodecUtil] codec=" << static_cast<int32_t>(codec)
+            << " mime=" << mime << " max=" << result.maxWidth << "x"
+            << result.maxHeight << " raw_oh_profiles=" << raw_profiles.size();
+  for (int32_t raw_profile : raw_profiles) {
+    LOG(INFO) << "[OHOSMediaCodecUtil]   raw_oh_profile=" << raw_profile;
+  }
+  result.profiles =
+      ConvertOhosProfilesToVideoCodecProfiles(codec, raw_profiles);
+  for (VideoCodecProfile profile : result.profiles) {
+    LOG(INFO) << "[OHOSMediaCodecUtil]   mapped_profile="
+              << GetProfileName(profile);
+  }
+  return result;
+}
 
 // static
 std::string OHOSMediaCodecUtil::CodecToOHOSMimeType(AudioCodec codec) {

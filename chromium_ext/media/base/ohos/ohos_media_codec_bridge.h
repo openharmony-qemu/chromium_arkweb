@@ -16,7 +16,7 @@
 #include <thread>
 
 #include "media/base/video_frame.h"
-#include "third_party/ohos_ndk/includes/ohos_adapter/media_codec_adapter.h"
+#include "arkweb/ohos_adapter_ndk/interfaces/media_codec_adapter.h"
 
 namespace OHOS::NWeb {
 struct DecoderFormat {

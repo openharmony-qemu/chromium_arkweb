@@ -16,7 +16,7 @@
 #ifndef MEDIA_CODEC_LIST_ADAPTER_IMPL_H
 #define MEDIA_CODEC_LIST_ADAPTER_IMPL_H
 
-#include "media_codec_adapter.h"
+#include "arkweb/ohos_adapter_ndk/interfaces/media_codec_adapter.h"
 #include "capability_data_adapter_impl.h"
 
 namespace OHOS::NWeb {

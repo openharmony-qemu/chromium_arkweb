@@ -28,6 +28,7 @@
 #include "media/base/decoder_buffer.h"
 #include "media/base/media_log.h"
 #include "media/base/media_switches.h"
+#include "media/base/ohos/ohos_media_codec_util.h"
 #include "media/base/ohos/ohos_media_decoder_bridge_impl.h"
 #include "media/base/scoped_async_trace.h"
 #include "media/base/status.h"
@@ -58,26 +59,51 @@ bool IsSurfaceControlEnabled(const gpu::GpuFeatureInfo& info) {
 
 std::vector<SupportedVideoDecoderConfig> GetSupportedConfigsInternal() {
   std::vector<SupportedVideoDecoderConfig> supported_configs;
-  supported_configs.emplace_back(H264PROFILE_MIN, H264PROFILE_MAX,
-                                 gfx::Size(1, 1), gfx::Size(3840, 2160), true,
-                                 false);
-  supported_configs.emplace_back(H264PROFILE_MIN, H264PROFILE_MAX,
-                                 gfx::Size(1, 1), gfx::Size(2160, 3840), true,
-                                 false);
-  supported_configs.emplace_back(HEVCPROFILE_MIN, HEVCPROFILE_MAX,
-                                 gfx::Size(1, 1), gfx::Size(3840, 2160), true,
-                                 false);
-  supported_configs.emplace_back(HEVCPROFILE_MIN, HEVCPROFILE_MAX,
-                                 gfx::Size(1, 1), gfx::Size(2160, 3840), true,
-                                 false);
-  //   supported_configs.emplace_back(DOLBYVISION_PROFILE4,
-  //   DOLBYVISION_PROFILE9,
-  //                                  gfx::Size(0, 0), gfx::Size(3840, 2160),
-  //                                  true, false);
-  //   supported_configs.emplace_back(DOLBYVISION_PROFILE4,
-  //   DOLBYVISION_PROFILE9,
-  //                                  gfx::Size(0, 0), gfx::Size(2160, 3840),
-  //                                  true, false);
+  const VideoCodec kSupportedCodecs[] = {VideoCodec::kH264,
+                                         VideoCodec::kHEVC};
+  for (VideoCodec codec : kSupportedCodecs) {
+    VideoCodecCapabilityData capability =
+        OHOSMediaCodecUtil::GetVideoCodecCapability(codec,
+                                                    /*is_encoder=*/false);
+    if (capability.maxWidth <= 0 || capability.maxHeight <= 0) {
+      continue;
+    }
+    for (VideoCodecProfile profile : capability.profiles) {
+      supported_configs.emplace_back(
+          profile, profile, gfx::Size(1, 1),
+          gfx::Size(capability.maxWidth, capability.maxHeight), true, false);
+      supported_configs.emplace_back(
+          profile, profile, gfx::Size(1, 1),
+          gfx::Size(capability.maxHeight, capability.maxWidth), true, false);
+    }
+  }
+
+  if (supported_configs.empty()) {
+    // Capability query failed; fall back to 8-bit H264 and HEVC Main/Main10.
+    supported_configs.emplace_back(H264PROFILE_MIN, H264PROFILE_HIGH,
+                                   gfx::Size(1, 1), gfx::Size(3840, 2160), true,
+                                   false);
+    supported_configs.emplace_back(H264PROFILE_MIN, H264PROFILE_HIGH,
+                                   gfx::Size(1, 1), gfx::Size(2160, 3840), true,
+                                   false);
+    supported_configs.emplace_back(HEVCPROFILE_MIN, HEVCPROFILE_MAIN10,
+                                   gfx::Size(1, 1), gfx::Size(3840, 2160), true,
+                                   false);
+    supported_configs.emplace_back(HEVCPROFILE_MIN, HEVCPROFILE_MAIN10,
+                                   gfx::Size(1, 1), gfx::Size(2160, 3840), true,
+                                   false);
+  }
+
+  for (const auto& config : supported_configs) {
+    LOG(INFO) << "[OhosVideoDecoder] supported config: profile=["
+              << GetProfileName(config.profile_min) << ", "
+              << GetProfileName(config.profile_max) << "]"
+              << " coded_size=[" << config.coded_size_min.ToString() << ", "
+              << config.coded_size_max.ToString() << "]"
+              << " allow_encrypted=" << config.allow_encrypted;
+  }
+  LOG(INFO) << "[OhosVideoDecoder] total supported configs: "
+            << supported_configs.size();
   return supported_configs;
 }
 
