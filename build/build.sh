@@ -588,6 +588,19 @@ cd -
 time_start_for_build=$(date +%s)
 time_start_for_gn=$time_start_for_build
 
+collect_prebuild_targets=(
+  ohos_nweb_hap
+  coreut
+  allut
+  smokeut
+  preciseut
+  testtools
+  arkweb/build/unittests:oh_base_unittests
+  arkweb/build/unittests:oh_core_unittests
+  arkweb/build/unittests:oh_smoke_unittests
+  arkweb/build/tools:arkweb_test_tools
+)
+
 if [ $buildgn = 1 ]; then
   if [ "$arkweb_incremental" -eq 1 ] && [ -f "${ROOT_DIR}/${build_dir}arkweb_prebuild.gni" ]; then
     buildargs="${buildargs} arkweb_enable_prebuild=true"
@@ -600,7 +613,7 @@ if [ $buildgn = 1 ]; then
   else
     third_party/depot_tools/gn gen $build_dir --export-compile-commands --args="$buildargs $buildarg_cpu $buildarg_musl $build_sysroot $build_product_name $GN_ARGS $debug_args symbol_level=$SYMBOL_LEVEL $additional_gn_args"
   fi
-  if [ "${build_target}" = "ohos_nweb_hap" ]; then
+  if [[ " ${collect_prebuild_targets[*]} " == *" ${build_target} "* ]]; then
     echo "extract build_metadata file and generate arkweb_prebuild.gni"
     python3 ${ROOT_DIR}/arkweb/build/collect_prebuild_targets.py --search-root "${ROOT_DIR}/${build_dir}" --output ${ROOT_DIR}/${build_dir}arkweb_prebuild.gni --threads 10
     if [[ "$buildargs" != *"arkweb_enable_prebuild=true"* ]]; then
@@ -657,7 +670,7 @@ if [ ${precise_build_ut} -eq 1 ]; then
   else
     build_target="${precise_build_result}"
   fi
-elif [ "${build_target}" = "ohos_nweb_hap" ]; then
+elif [[ " ${collect_prebuild_targets[*]} " == *" ${build_target} "* ]]; then
   echo "third_party/depot_tools/ninja -C $build_dir -j$buildcount arkweb_prebuild"
   ninja_prebuild_start=$(date +%s)
   third_party/depot_tools/ninja -C $build_dir -j$buildcount arkweb_prebuild_buildflags
