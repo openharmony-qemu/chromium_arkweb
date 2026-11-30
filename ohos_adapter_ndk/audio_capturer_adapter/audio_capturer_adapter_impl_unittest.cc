@@ -53,6 +53,7 @@ class AudioCapturerAdapterImplTest : public testing::Test {
    void SetAllMockType(bool type) {
      MockAudioCommonEventSupport::start = type;
      MockAudioCommonEventSupport::stop = type;
+     MockAudioCommonEventSupport::pause = type;
      MockAudioCommonEventSupport::release = type;
      MockAudioCommonEventSupport::getFrameSizeInCallback = type;
      MockAudioCommonEventSupport::getTimestamp = type;
@@ -539,6 +540,24 @@ TEST_F(AudioCapturerAdapterImplTest, Start_Insert) {
 // Pause() with null audio_capturer_ returns false (early-return branch).
 TEST_F(AudioCapturerAdapterImplTest, Pause_NullCapturer_ReturnsFalse) {
   adapter_->audio_capturer_ = nullptr;
+  EXPECT_FALSE(adapter_->Pause());
+}
+
+// Pause() succeeds when OH_AudioCapturer_Pause returns AUDIOSTREAM_SUCCESS.
+TEST_F(AudioCapturerAdapterImplTest, Pause_Success_ReturnsTrue) {
+  OH_AudioCapturer* capturer = reinterpret_cast<OH_AudioCapturer*>(0x2345);
+  adapter_->audio_capturer_ = capturer;
+  EXPECT_CALL(MockAudioCommonEventSupport::GetInstance(), OH_AudioCapturer_Pause(capturer))
+    .WillOnce(Return(AUDIOSTREAM_SUCCESS));
+  EXPECT_TRUE(adapter_->Pause());
+}
+
+// Pause() fails when OH_AudioCapturer_Pause returns an error code.
+TEST_F(AudioCapturerAdapterImplTest, Pause_Failure_ReturnsFalse) {
+  OH_AudioCapturer* capturer = reinterpret_cast<OH_AudioCapturer*>(0x2345);
+  adapter_->audio_capturer_ = capturer;
+  EXPECT_CALL(MockAudioCommonEventSupport::GetInstance(), OH_AudioCapturer_Pause(capturer))
+    .WillOnce(Return(AUDIOSTREAM_ERROR_SYSTEM));
   EXPECT_FALSE(adapter_->Pause());
 }
 
