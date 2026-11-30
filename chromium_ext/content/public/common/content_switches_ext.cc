@@ -126,4 +126,8 @@ const char  kEnableReportThreadPoolForeg[] = "ohos-enable-report-thread-pool-for
 #if BUILDFLAG(ARKWEB_SAFEBROWSING)
 const char kEnableSafeBrowserOptimize[] = "enable-safe-browser-optimize";
 #endif
+
+#if BUILDFLAG(ARKWEB_SPEECH)
+const char kDisableSpeechRecognitionAPI[] = "disable-speech-recognition-api";
+#endif
 }  // namespace switches

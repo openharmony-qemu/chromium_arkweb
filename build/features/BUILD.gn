@@ -237,6 +237,7 @@ if (!enable_arkweb) {
   arkweb_site_isolation = true
   arkweb_slide = false
   arkweb_software_compositor = false
+  arkweb_speech = false
   arkweb_ssl_auth_algo = false
   arkweb_suspend_all_timers = false
   arkweb_theme_font = false
@@ -536,6 +537,7 @@ buildflag_header("features") {
     "ARKWEB_SITE_ISOLATION=$arkweb_site_isolation",
     "ARKWEB_SLIDE=$arkweb_slide",
     "ARKWEB_SOFTWARE_COMPOSITOR=$arkweb_software_compositor",
+    "ARKWEB_SPEECH=$arkweb_speech",
     "ARKWEB_SSL_AUTH_ALGO=$arkweb_ssl_auth_algo",
     "ARKWEB_SUSPEND_ALL_TIMERS=$arkweb_suspend_all_timers",
     "ARKWEB_THEME_FONT=$arkweb_theme_font",

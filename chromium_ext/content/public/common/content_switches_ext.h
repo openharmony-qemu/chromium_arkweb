@@ -126,6 +126,10 @@ CONTENT_EXPORT extern const char  kEnableReportThreadPoolForeg[];
 #if BUILDFLAG(ARKWEB_SAFEBROWSING)
 CONTENT_EXPORT extern const char kEnableSafeBrowserOptimize[];
 #endif
+
+#if BUILDFLAG(ARKWEB_SPEECH)
+CONTENT_EXPORT extern const char kDisableSpeechRecognitionAPI[];
+#endif
 }  // namespace switches
 
 #endif  // ARKWEB_CONTENT_PUBLIC_COMMON_CONTENT_SWITCHES_EXT_H_
