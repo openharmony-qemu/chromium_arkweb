@@ -421,9 +421,12 @@ TEST_F(BlanklessControllerTest, GetQueryUrl_EmptyKeySet) {
 }
 
 TEST_F(BlanklessControllerTest, GetQueryUrl_MatchingKey) {
-  std::string url = "abc?id=7&ignored=9";
-  controller.m_white_list_.m_query_match_map_["abc"].insert("id");
-  EXPECT_EQ("abc?id=7&", controller.m_white_list_.GetQueryUrl(url));
+  // GURL requires a scheme to parse the query component, so a scheme-less
+  // url like "abc?id=7" would make GetValueForKeyInQuery fail and the
+  // result would collapse to "<base>?". Use a valid url here.
+  std::string url = "https://abc?id=7&ignored=9";
+  controller.m_white_list_.m_query_match_map_["https://abc"].insert("id");
+  EXPECT_EQ("https://abc?id=7&", controller.m_white_list_.GetQueryUrl(url));
 }
 
 TEST_F(BlanklessControllerTest, CheckAppWhiteList001) {
