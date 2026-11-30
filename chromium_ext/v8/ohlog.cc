@@ -48,4 +48,20 @@ void StreamHilogDebug(const std::string& string) {
   LOG(DEBUG) << "[V8 DEBUG LOG] : " << string;
 #endif
 }
+#else
+// Non-engine builds (jsvm component build, host): no Chromium base logging.
+#include "ohlog.h"
+
+#include <cstdarg>
+#include <cstdio>
+
+#include "src/base/platform/platform.h"
+
+void PrintHilog(const char* format, va_list args) {
+  v8::base::OS::VPrintError(format, args);
+}
+
+void StreamHilog(const std::string& string) {
+  v8::base::OS::PrintError("[V8 DEBUG LOG] : %s\n", string.c_str());
+}
 #endif

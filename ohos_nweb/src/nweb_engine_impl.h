@@ -146,6 +146,16 @@ class NWebEngineImpl : public NWebEngine {
   void DumpArkWebJSHeap(int32_t fd, int32_t renderPid, bool needSnapshot, bool needGC, bool needRaw) override;
 #endif
 
+#if BUILDFLAG(ARKWEB_V8_OOM_MONITOR)
+  void SetOutputFdCallback(int (*callback)(int32_t render_pid)) override;
+
+  // OOM dump decision callback registration: invoked by the webview
+  // repository during engine initialization (NWebHelper::GetWebEngine).
+  // Pure forwarding to base::debug storage; the browser-side OOM dump flow
+  // is the consumer.
+  void SetOOMDumpDecisionCallback(bool (*cb)(int32_t pid, bool needDecreaseQuota, std::string& eventConfig)) override;
+#endif
+
 #if BUILDFLAG(ARKWEB_USERAGENT)
  	void SetUserAgentClientHintsEnabled(bool enabled) override;
  	bool GetUserAgentClientHintsEnabled() override;

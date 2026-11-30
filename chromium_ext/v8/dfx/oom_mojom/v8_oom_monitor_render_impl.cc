@@ -37,6 +37,7 @@
 #include "third_party/bounds_checking_function/include/securec.h"
 #include "third_party/ohos_ndk/includes/ohos_adapter/ohos_adapter_helper.h"
 #include "v8-oom-reporter.h"
+#include "arkweb/chromium_ext/v8/dfx/oom_dump/v8-oom-dump.h"
 #include "v8/include/v8-isolate.h"
 
 #define MEM_CONVERT 1024
@@ -56,8 +57,10 @@ static void V8OOMErrorCallback(const char* location,
 }
 
 void V8OOMMonitorImpl::SetInitialized() {
+  main_thread_runner_ = base::SequencedTaskRunner::GetCurrentDefault();
   has_initialized_ = true;
   v8::dfx::SetOOMReportCallback(v8_oom::V8OOMErrorCallback);
+  v8::dfx::SetHeapThresholdCallback(&V8OOMMonitorImpl::OnHeapThreshold);
   mem_info_ = {};
 }
 
@@ -162,6 +165,49 @@ void V8OOMMonitorImpl::ReportOOM(const char* location, const v8::OOMDetails& det
   std::string loc_str = location ? location : "";
   std::string detail_str = details.detail ? details.detail : "";
   ReportV8OOMEvent(loc_str, detail_str);
+}
+
+// ─── OOM heap dump ───
+
+void V8OOMMonitorImpl::OnHeapThreshold(v8::Isolate* isolate, uint32_t pct)
+{
+  auto* instance = V8OOMMonitorImpl::GetInstance().get();
+  if (!instance->main_thread_runner_ ||
+      !instance->main_thread_runner_->RunsTasksInCurrentSequence()) {
+    LOG(INFO) << "OOM Dump: skip isolate " << isolate;
+    return;
+  }
+
+  instance->DoOomHeapDump(isolate, pct);
+}
+
+void V8OOMMonitorImpl::DoOomHeapDump(v8::Isolate* isolate, uint32_t pct)
+{
+  if (!remote_.is_bound()) {
+    LOG(ERROR) << "OOMDump: remote not bound";
+    return;
+  }
+
+  pid_t pid = 0;
+  ReadProcFile("/proc/self/status", "NSpid:", pid);
+  bool allowed = false;
+  mojo::PlatformHandle dump_socket;
+  remote_->RequestOOMHeapDump(static_cast<uint32_t>(pid), pct, &allowed, &dump_socket);
+
+  if (!allowed || !dump_socket.is_valid()) {
+    LOG(ERROR) << "OOMDump: not allowed or invalid socket";
+    return;
+  }
+
+  // The ScopedFD owns the parent-side write end and closes it on scope exit
+  // (success or failure) — required for the crashpad relay's EOF.
+  base::ScopedFD socket_fd = dump_socket.TakeFD();
+  pid_t child_pid = v8::dfx::DumpHeapWithFork(isolate, socket_fd.get());
+  if (child_pid < 0) {
+    LOG(ERROR) << "OOMDump: fork failed, childPid=" << child_pid;
+    return;
+  }
+  LOG(INFO) << "OOMDump: fork done (parent, no wait), childPid=" << child_pid;
 }
 
 std::shared_ptr<V8OOMMonitorImpl> V8OOMMonitorImpl::GetInstance()

@@ -2,4 +2,11 @@ module v8_oom.mojom;
 
 interface V8OOMReporter {
   ReportV8OOM(string eventName, string oomInfoJson);
+
+  // OOM heap dump request (render → browser, sync).
+  // Returns: allowed = decision result; dump_socket = crashpad child-side
+  // fd (valid only when allowed).
+  [Sync]
+  RequestOOMHeapDump(uint32 render_pid, uint32 threshold_pct)
+      => (bool allowed, handle<platform>? dump_socket);
 };

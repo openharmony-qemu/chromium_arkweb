@@ -18,6 +18,7 @@
 
 #include "arkweb/chromium_ext/v8/dfx/oom_mojom/mojom/v8_oom_reporting.mojom.h"
 #include "base/process/process_metrics.h"
+#include "base/task/sequenced_task_runner.h"
 #include "mojo/public/cpp/bindings/remote.h"
 #include "v8/include/v8-isolate.h"
 
@@ -45,6 +46,12 @@ class V8OOMMonitorImpl {
   void ReportOOM(const char* location, const v8::OOMDetails& details);
   void ReportV8OOMEvent(const std::string& location, const std::string& detail);
 
+  // OOM heap dump: registered as the V8 HeapThresholdCallback.
+  // Called at major-GC epilogue on the calling isolate's thread. Skips
+  // non-main sequences (worker isolates); on the main thread the dump runs
+  // synchronously inside the epilogue (sync Mojo + fork under safepoint).
+  static void OnHeapThreshold(v8::Isolate* isolate, uint32_t pct);
+
   mojo::PendingReceiver<v8_oom::mojom::V8OOMReporter> &GetPendingReceiver()
   {
     return receiver_;
@@ -63,6 +70,11 @@ class V8OOMMonitorImpl {
   };
 
 private:
+  scoped_refptr<base::SequencedTaskRunner> main_thread_runner_;
+
+  // Main-thread body: sync Mojo request → fork → dump.
+  void DoOomHeapDump(v8::Isolate* isolate, uint32_t pct);
+
   void UpdateProcessBasicMemoryInfo(V8OOMInfo &mem_info);
   void UpdateProcessMemoryInfo(V8OOMInfo &mem_info);
   template<typename T> void ReadProcFile(const std::string& filePath, const std::string& token, T& value);

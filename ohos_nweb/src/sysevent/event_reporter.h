@@ -129,13 +129,14 @@ void ReportAudioHardwareDecode(const std::string& codecFormat);
 void ReportPictureDecode(const std::string& pictureType);
 
 void ReportRendererMem(const std::string& type,
-                       const std::string& pid,
+                       const std::string& tid,  // render pid: the dump file's tid segment
                        const std::string& rss,
                        const std::string& pss,
                        const std::string& js_heap_total,
                        const std::string& js_heap_used,
                        const std::string& gpu_mem,
-                       const std::string& url);
+                       const std::string& url,
+                       const std::string& eventConfig = "");
 
 void ReportGpuProcessEvent(CrashType type, std::string eventContent);
 

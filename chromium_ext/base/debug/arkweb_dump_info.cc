@@ -12,6 +12,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include <atomic>
 
 #include "arkweb_dump_info.h"
 #include "base/logging.h"
@@ -128,10 +129,14 @@ void ArkWebDumpInfo::FormatAndWriteNWebDumpInfo(const std::string& nwebInfo) {
 }
 
 namespace {
-  DumpSnapshotCallback g_dump_snapshot_callback = nullptr;
+std::atomic<DumpSnapshotCallback> g_dump_snapshot_callback{nullptr};
 }
 void SetDumpSnapshotCallback(DumpSnapshotCallback func) {
-  g_dump_snapshot_callback = func;
+  g_dump_snapshot_callback.store(func);
+}
+
+DumpSnapshotCallback GetDumpSnapshotCallback() {
+  return g_dump_snapshot_callback.load();
 }
 
 void ArkWebDumpInfo::DumpArkWebJSHeap(int32_t fd,
@@ -155,7 +160,8 @@ void ArkWebDumpInfo::DumpArkWebJSHeap(int32_t fd,
     return;
   }
 
-  if (!needSnapshot || !g_dump_snapshot_callback) {
+  DumpSnapshotCallback snapshot_cb = g_dump_snapshot_callback.load();
+  if (!needSnapshot || !snapshot_cb) {
     LOG(ERROR) << "fd is needed only if it wants to take heap snapshot and "
                   "has g_dump_snapshot_callback";
     return;
@@ -167,7 +173,7 @@ void ArkWebDumpInfo::DumpArkWebJSHeap(int32_t fd,
     return;
   }
   // start crashpad process
-  g_dump_snapshot_callback(renderPid, fd, socket_fd);
+  snapshot_cb(renderPid, fd, socket_fd);
   // crashpad is fork + excv
   close(socket_fd);
 #else

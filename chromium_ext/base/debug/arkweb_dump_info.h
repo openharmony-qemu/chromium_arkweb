@@ -31,9 +31,10 @@
 #endif
  
 namespace base::debug {
- 
+
 using DumpSnapshotCallback = void(*)(int, int, int);
 void SetDumpSnapshotCallback(DumpSnapshotCallback func);
+DumpSnapshotCallback GetDumpSnapshotCallback();
 
 enum class DumpInfoType {
   DUMP_NWEB_INFO = 0,

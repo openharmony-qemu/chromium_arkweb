@@ -15,6 +15,7 @@
 
 #include <deviceinfo.h>
 #include <sstream>
+#include <unistd.h>
 #include "event_reporter.h"
 
 #include "arkweb/build/features/features.h"
@@ -140,6 +141,8 @@ constexpr char BASIC_RENDER_MEM[] = "BASIC_RENDER_MEM";
 constexpr char BASIC_BROWSER_MEM[] = "BASIC_BROWSER_MEM";
 constexpr char TYPE[] = "TYPE";
 constexpr char PID[] = "PID";
+constexpr char TID[] = "TID";
+constexpr char EVENT_CONFIG[] = "EVENT_CONFIG";
 constexpr char RSS[] = "RSS";
 constexpr char PSS[] = "PSS";
 constexpr char SWAP_PSS[] = "SWAP_PSS";
@@ -773,25 +776,33 @@ void ReportAvSessionStatus(const std::string& disable_web_av_session_status) {
 
 // The image of the release version does not report the URL, which poses privacy and security risks.
 void ReportRendererMem(const std::string& type,
-                       const std::string& pid,
+                       const std::string& tid,
                        const std::string& rss,
                        const std::string& pss,
                        const std::string& js_heap_total,
                        const std::string& js_heap_used,
                        const std::string& gpu_mem,
-                       const std::string& url)
+                       const std::string& url,
+                       const std::string& eventConfig)
 {
+  int32_t pid = static_cast<int32_t>(getpid());
+  int32_t tidInt = 0;
+  base::StringToInt(tid, &tidInt);
   bool isReleaseBetaVersion = IsReleaseVersion() && (!IsBetaVersion());
   if (isReleaseBetaVersion) {
-    OhosAdapterHelper::GetInstance().GetHiSysEventAdapterInstance().Write(
+    // 9 pairs: pad with an empty pair to the 20-element tuple overload.
+    OhosAdapterHelper::GetInstance().GetHiSysEventAdapterInstance().WriteMixedTypes(
         PAGE_MEM_LEAK, HiSysEventAdapter::EventType::STATISTIC,
-        {TYPE, type, PID, pid, RSS, rss, PSS, pss, JS_HEAP_TOTAL, js_heap_total,
-         JS_HEAP_USED, js_heap_used, GPU_MEM, gpu_mem});
+        {TYPE, type, PID, pid, TID, tidInt, RSS, rss, PSS, pss,
+         JS_HEAP_TOTAL, js_heap_total, JS_HEAP_USED, js_heap_used, GPU_MEM, gpu_mem,
+         EVENT_CONFIG, eventConfig, "", ""});
   } else {
-    OhosAdapterHelper::GetInstance().GetHiSysEventAdapterInstance().Write(
+    // 10 pairs: exactly the 20-element tuple overload.
+    OhosAdapterHelper::GetInstance().GetHiSysEventAdapterInstance().WriteMixedTypes(
         PAGE_MEM_LEAK, HiSysEventAdapter::EventType::STATISTIC,
-        {TYPE, type, PID, pid, RSS, rss, PSS, pss, JS_HEAP_TOTAL, js_heap_total,
-         JS_HEAP_USED, js_heap_used, GPU_MEM, gpu_mem, URL, url});
+        {TYPE, type, PID, pid, TID, tidInt, RSS, rss, PSS, pss,
+         JS_HEAP_TOTAL, js_heap_total, JS_HEAP_USED, js_heap_used, GPU_MEM, gpu_mem,
+         URL, url, EVENT_CONFIG, eventConfig});
   }
 }
 
