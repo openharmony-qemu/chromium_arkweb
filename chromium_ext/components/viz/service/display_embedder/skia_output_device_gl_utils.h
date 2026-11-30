@@ -27,7 +27,7 @@ class SkiaOutputDeviceGLUtils {
   SkiaOutputDeviceGLUtils(SkiaOutputDeviceGL* impl);
   gfx::SwapResult SwapBuffers(const std::optional<gfx::Rect>& update_rect,
                               SkiaOutputDevice::BufferPresentedCallback& feedback,
-                              OutputSurfaceFrame& frame);
+                              gfx::FrameData data);
 #if BUILDFLAG(ARKWEB_OFFLINE_WEB_EVICT_BACK_BUFFERS)
   void SetDelayClean(bool delay_clean);
   void CleanBufferAfterSwapBuffer(gfx::SwapResult result);
