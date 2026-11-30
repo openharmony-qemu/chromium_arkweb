@@ -78,7 +78,7 @@ class MEDIA_EXPORT OhosMediaPlayerDemuxer : public Demuxer {
   void SetPlaybackRate(double rate) override;
 
   // MediaResource implementation
-  std::vector<DemuxerStream*> GetAllStreams() override;
+  std::vector<raw_ptr<DemuxerStream>> GetAllStreams() override;
 
  private:
    // Simple mock DemuxerStream for returning valid streams.

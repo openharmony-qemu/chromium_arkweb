@@ -9,6 +9,8 @@
 #include "audio_capturer_options_adapter_impl.h"
 #include "audio_dump.h"
 #include "base/command_line.h"
+#include "base/compiler_specific.h"
+#include "base/containers/span.h"
 #include "base/location.h"
 #include "base/logging.h"
 #include "base/task/single_thread_task_runner.h"
@@ -164,9 +166,19 @@ void OHOSAudioCapturerSource::ReadData() {
   base::TimeTicks timeStamp =
       base::TimeTicks() + base::Nanoseconds(capturer_->GetAudioTime());
   auto audio_bus = AudioBus::Create(params_.channels(), frameCount_);
+  const size_t sample_count =
+      static_cast<size_t>(frameCount_) * params_.channels();
+  const size_t required_bytes = sample_count * sizeof(int16_t);
+  const uint8_t* buffer = bufferDesc->GetBuffer();
+  if (!buffer || bufferDesc->GetDataLength() < required_bytes ||
+      bufferDesc->GetBufLength() < required_bytes) {
+    capturer_->Enqueue(bufferDesc);
+    return;
+  }
+  const auto* samples = reinterpret_cast<const int16_t*>(buffer);
+  // SAFETY: The buffer capacity and valid data length cover sample_count.
   audio_bus->FromInterleaved<SignedInt16SampleTypeTraits>(
-      reinterpret_cast<const int16_t*>(bufferDesc->GetBuffer()),
-      static_cast<int>(frameCount_));
+      UNSAFE_BUFFERS(base::span(samples, sample_count)));
   {
     base::AutoLock lock(callback_lock_);
     if (callback_) {

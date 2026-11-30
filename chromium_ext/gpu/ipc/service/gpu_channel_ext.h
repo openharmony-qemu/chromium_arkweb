@@ -42,9 +42,9 @@ class GpuChannelExt : public GpuChannel {
                  scoped_refptr<base::SingleThreadTaskRunner> io_task_runner,
                  int32_t client_id,
                  uint64_t client_tracing_id,
-                 bool is_gpu_host,
-                 bool enable_extra_handles_validation,
-                 const gfx::GpuExtraInfo& gpu_extra_info);
+                 viz::mojom::GpuClientType client_type,
+                 const gpu::GPUInfo& gpu_info,
+                 const gpu::GpuFeatureInfo& gpu_feature_info);
   ~GpuChannelExt() override;
 
   gpu::GpuChannelExt* AsGpuChannelExt() override {
