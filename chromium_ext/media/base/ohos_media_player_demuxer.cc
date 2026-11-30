@@ -163,8 +163,8 @@ void OhosMediaPlayerDemuxer::OnTracksChanged(
 void OhosMediaPlayerDemuxer::SetPlaybackRate(double rate) {
 }
 
-std::vector<DemuxerStream*> OhosMediaPlayerDemuxer::GetAllStreams() {
-  std::vector<DemuxerStream*> streams;
+std::vector<raw_ptr<DemuxerStream>> OhosMediaPlayerDemuxer::GetAllStreams() {
+  std::vector<raw_ptr<DemuxerStream>> streams;
   streams.push_back(audio_stream_.get());
   streams.push_back(video_stream_.get());
   return streams;
