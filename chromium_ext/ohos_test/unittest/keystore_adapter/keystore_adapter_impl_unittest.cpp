@@ -260,4 +260,38 @@ TEST_F(KeystoreAdapterImplTest, KeystoreAdapterImplTest_InitParamSet_Success)
         &paramSet, params, sizeof(params) / sizeof(OH_Huks_Param));
     EXPECT_EQ(result, 0);
 }
+
+
+TEST_F(KeystoreAdapterImplTest, KeystoreAdapterImplTest_DecryptKey_InvalidCipherLengthBoundaries)
+{
+    std::string keyAlias(16, 'b');
+    // 33 bytes: neither the 32-byte legacy format nor the V10 format.
+    std::string cipher33(33, 'c');
+    EXPECT_TRUE(KeystoreAdapterImpl::GetInstance().DecryptKey(keyAlias, cipher33).empty());
+
+    // 50 bytes: V10 prefix but wrong total length.
+    std::string cipher50 = "V10" + std::string(47, 'd');
+    EXPECT_TRUE(KeystoreAdapterImpl::GetInstance().DecryptKey(keyAlias, cipher50).empty());
+
+    // 51 bytes: expected V10 total length but wrong prefix.
+    std::string cipher51(51, 'e');
+    EXPECT_TRUE(KeystoreAdapterImpl::GetInstance().DecryptKey(keyAlias, cipher51).empty());
+}
+
+TEST_F(KeystoreAdapterImplTest, KeystoreAdapterImplTest_EncryptKey_NonBlockAlignedPlaintext)
+{
+    std::string keyAlias(16, 'f');
+    // AES-CBC with no padding only accepts 16-byte aligned input.
+    std::string plain15(15, 'g');
+    std::string plain17(17, 'h');
+    EXPECT_TRUE(KeystoreAdapterImpl::GetInstance().EncryptKey(keyAlias, plain15).empty());
+    EXPECT_TRUE(KeystoreAdapterImpl::GetInstance().EncryptKey(keyAlias, plain17).empty());
+}
+
+TEST_F(KeystoreAdapterImplTest, KeystoreAdapterImplTest_GetInstance_ReturnsSingleton)
+{
+    KeystoreAdapterImpl& first = KeystoreAdapterImpl::GetInstance();
+    KeystoreAdapterImpl& second = KeystoreAdapterImpl::GetInstance();
+    EXPECT_EQ(&first, &second);
+}
 }
