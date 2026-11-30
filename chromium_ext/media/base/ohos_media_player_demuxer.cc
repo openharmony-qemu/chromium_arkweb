@@ -23,12 +23,11 @@ OhosMediaPlayerDemuxer::MockDemuxerStream::MockDemuxerStream(Type type)
   if (type_ == AUDIO) {
     AudioCodec audio_codec = AudioCodec::kAAC;
     SampleFormat sample_format = SampleFormat::kSampleFormatPlanarF32;
-    ChannelLayout channel_layout = ChannelLayout::CHANNEL_LAYOUT_STEREO;
     int sample_rate = 48000;
 
-    audio_config_.Initialize(audio_codec, sample_format, channel_layout,
-                            sample_rate, std::vector<uint8_t>{},
-                            EncryptionScheme::kUnencrypted,
+    audio_config_.Initialize(audio_codec, sample_format,
+                            ChannelLayoutConfig::Stereo(), sample_rate,
+                            std::vector<uint8_t>{}, EncryptionScheme::kUnencrypted,
                             base::TimeDelta(), {});
   } else if (type_ == VIDEO) {
     VideoCodec video_codec = VideoCodec::kH264;

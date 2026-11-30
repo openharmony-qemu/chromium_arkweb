@@ -249,8 +249,9 @@ namespace {
       AudioCodec codec,
       EncryptionScheme encryption_scheme = EncryptionScheme::kUnencrypted,
       std::vector<uint8_t> extra_data = std::vector<uint8_t>()) {
-      return AudioDecoderConfig(codec, kSampleFormatS16, CHANNEL_LAYOUT_MONO, 44100,
-                                extra_data, encryption_scheme);
+      return AudioDecoderConfig(codec, kSampleFormatS16,
+                                ChannelLayoutConfig::Mono(), 44100, extra_data,
+                                encryption_scheme);
   }
 }
 
