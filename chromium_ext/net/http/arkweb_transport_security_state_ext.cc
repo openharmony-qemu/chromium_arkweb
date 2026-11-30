@@ -55,6 +55,9 @@
 #endif  // BUILDFLAG(ARKWEB_NETWORK_BASE)
 
 namespace net {
+BASE_FEATURE(kEnableSslPinningOhosFeature,
+             "EnableSslPinningOhosFeature",
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 ArkWebTransportSecurityStateExt::ArkWebTransportSecurityStateExt()
     : ArkWebTransportSecurityStateExt(std::vector<std::string>()) {}
@@ -68,20 +71,24 @@ ArkWebTransportSecurityStateExt::~ArkWebTransportSecurityStateExt() = default;
 #if BUILDFLAG(ARKWEB_NETWORK_BASE)
 TransportSecurityState::PKPStatus
 ArkWebTransportSecurityStateExt::CheckPublicKeyPinsOhos(
-    const HostPortPair& host_port_pair,
-    const HashValueVector& public_key_hashes) {
+    const std::string& hostname,
+    const std::vector<SHA256HashValue>& public_key_hashes) {
+  if (!base::FeatureList::IsEnabled(kEnableSslPinningOhosFeature)) {
+    return PKPStatus::OK;
+  }
+
   auto RootCertDataAdapter =
       OHOS::NWeb::OhosAdapterHelper::GetInstance().GetRootCertDataAdapter();
   if (!RootCertDataAdapter) {
     return PKPStatus::OK;
   }
   std::vector<std::string> pins;
-  if (!RootCertDataAdapter->GetPinSetForHostName(host_port_pair.host(), pins) ||
+  if (!RootCertDataAdapter->GetPinSetForHostName(hostname, pins) ||
       pins.empty()) {
     return PKPStatus::OK;
   }
-  for (auto& public_key_hash : public_key_hashes) {
-    std::string public_key_hash_string = public_key_hash.ToString();
+  for (const auto& sha256_hash : public_key_hashes) {
+    std::string public_key_hash_string = HashValue(sha256_hash).ToString();
     if (!public_key_hash_string.starts_with(kSha256Slash)) {
       continue;
     }
