@@ -30,7 +30,16 @@ import time
 
 NAME = '.incremental-workspace.json'
 SCRIPT = 'src/arkweb/build/incremental_workspace.py'
-TARGETS = ['arkweb_prebuild_buildflags', 'arkweb_prebuild_mojom', 'ohos_nweb_hap']
+HAP_TARGETS = ['arkweb_prebuild_buildflags', 'arkweb_prebuild_mojom', 'ohos_nweb_hap']
+# The group expands to every unit test target, so one seal covers coreut,
+# allut, smokeut, preciseut and testtools.
+UT_TARGETS = ['arkweb/build:arkweb_test_targets']
+CAPTURE_TARGETS = {'w', 'p', 'ohos_nweb_hap'}
+CAPTURE_UT_TARGETS = {'coreut', 'allut', 'smokeut', 'preciseut', 'testtools',
+                      'arkweb/build/unittests:oh_core_unittests',
+                      'arkweb/build/unittests:oh_base_unittests',
+                      'arkweb/build/unittests:oh_smoke_unittests',
+                      'arkweb/build/tools:arkweb_test_tools'}
 
 
 def write_json(path, data):
@@ -269,12 +278,23 @@ def portable_hvigor(root):
         temporary.replace(target)
 
 
-def capture(root, build, entry):
+def ninja_inputs(ninja, build, targets, paths):
+    result = subprocess.run([str(ninja), '-C', str(build), '-t', 'inputs', *targets],
+                            capture_output=True, text=True)
+    if result.returncode:
+        return False
+    paths.update(line.strip() for line in result.stdout.splitlines())
+    return True
+
+
+def capture(root, build, entry, targets=None):
     portable_hvigor(root)
+    targets = list(targets or HAP_TARGETS + UT_TARGETS)
     manifest = build / NAME
     previous = json.loads(manifest.read_text()) if manifest.exists() else None
     current_graph = graph_identity(build)
-    if previous and previous['graph'] == current_graph:
+    if previous and previous['graph'] == current_graph and \
+            previous.get('targets') == targets:
         unchanged = all((root / name).exists() and
                         (root / name).stat().st_mtime_ns == record['mtime_ns'] and
                         bool((root / name).stat().st_mode & 0o111) == record['executable'] and
@@ -289,19 +309,22 @@ def capture(root, build, entry):
             return
     ninja = root / 'src/third_party/ninja/ninja'
     paths = set()
-    for tool in ('inputs', 'deps'):
-        command = [str(ninja), '-C', str(build), '-t', tool]
-        if tool == 'inputs':
-            command.extend(TARGETS)
-        with subprocess.Popen(command, stdout=subprocess.PIPE, text=True,
-                              stderr=subprocess.PIPE) as child:
-            for line in child.stdout:
-                if tool == 'deps' and not line.startswith('    '):
-                    continue
+    if not ninja_inputs(ninja, build, targets, paths):
+        # An older graph may not define the unit-test group; capture the
+        # targets this graph actually has instead of failing the whole seal.
+        for name in targets:
+            if not ninja_inputs(ninja, build, [name], paths) and name in HAP_TARGETS:
+                raise RuntimeError('Cannot capture Ninja inputs: %s' % name)
+    # Stream the dependency listing: it is much larger than the input list.
+    with subprocess.Popen([str(ninja), '-C', str(build), '-t', 'deps'],
+                          stdout=subprocess.PIPE, text=True,
+                          stderr=subprocess.PIPE) as child:
+        for line in child.stdout:
+            if line.startswith('    '):
                 paths.add(line.strip())
-            error = child.stderr.read()
-            if child.wait():
-                raise RuntimeError('Cannot capture Ninja %s: %s' % (tool, error))
+        error = child.stderr.read()
+        if child.wait():
+            raise RuntimeError('Cannot capture Ninja deps: %s' % error)
     depfile = build / 'build.ninja.d'
     paths.update(shlex.split(depfile.read_text().replace('\\\n', '').split(': ', 1)[1]))
     paths.add(str(root / SCRIPT))
@@ -344,6 +367,7 @@ def capture(root, build, entry):
     data = {'version': 1, 'canonical_root': str(root),
             'build_dir': str(build.relative_to(root)), 'files': records,
             'tools': tool_identities(root), 'graph': current_graph,
+            'targets': targets,
             'origin_instance': identity(root), 'mtime_ceiling_ns': ceiling,
             'baseline_id': hashlib.sha256(os.urandom(32)).hexdigest()}
     write_json(manifest, data)
@@ -461,7 +485,10 @@ def main():
         build_relative, target = request(arguments)
         build = root / build_relative if build_relative else None
         if options.mode == 'finish':
-            if build and target in ('w', 'p', 'ohos_nweb_hap') and (build / 'build.ninja').is_file():
+            # A unit-test build seals the same union as a HAP build so that a
+            # transferred workspace can reuse either command, in any order.
+            if build and (target in CAPTURE_TARGETS or target in CAPTURE_UT_TARGETS) \
+                    and (build / 'build.ninja').is_file():
                 capture(root, build, options.entry)
             return 0
         command = ['bash', 'src/arkweb/build/' + options.entry, *arguments]
