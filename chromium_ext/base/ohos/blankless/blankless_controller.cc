@@ -18,6 +18,7 @@
 #include <algorithm>
 
 #include "arkweb/ohos_adapter_ndk/interfaces/ohos_adapter_helper.h"
+#include "base/containers/span.h"
 #include "base/files/file.h"
 #include "base/json/json_reader.h"
 #include "base/logging.h"
@@ -54,8 +55,9 @@ void BlanklessController::BlankOptWhiteList::LoadSysWhiteList()
   }
 
   std::vector<char> buffer(static_cast<size_t>(tfile.GetLength()));
-  int bytes_read = tfile.Read(0, buffer.data(), static_cast<int>(buffer.size()));
-  if (bytes_read == -1) {
+  std::optional<size_t> bytes_read =
+      tfile.Read(0, base::as_writable_bytes(base::span(buffer)));
+  if (!bytes_read) {
     LOG(WARNING) << "blankless BlankOptWhiteList read sys file failed.";
     return;
   }
@@ -137,8 +139,9 @@ void BlanklessController::BlankOptWhiteList::LoadAppWhiteList()
   }
 
   std::vector<char> buffer(static_cast<size_t>(tfile.GetLength()));
-  int bytes_read = tfile.Read(0, buffer.data(), static_cast<int>(buffer.size()));
-  if (bytes_read == -1) {
+  std::optional<size_t> bytes_read =
+      tfile.Read(0, base::as_writable_bytes(base::span(buffer)));
+  if (!bytes_read) {
     LOG(WARNING) << "blankless BlankOptWhiteList read app white list failed.";
     return;
   }
