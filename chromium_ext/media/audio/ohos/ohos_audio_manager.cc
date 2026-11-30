@@ -85,11 +85,15 @@ bool OHOSAudioManager::HasAudioInputDevices() {
       .HasAudioInputDevices();
 }
 
-void OHOSAudioManager::GetAudioOutputDeviceNames(
+bool OHOSAudioManager::GetAudioOutputDeviceNames(
     AudioDeviceNames* device_names) {
+  if (!device_names) {
+    LOG(ERROR) << "GetAudioOutputDeviceNames device_names is null";
+    return false;
+  }
   if (base::CommandLine::ForCurrentProcess()->HasSwitch(
           switches::kDisableAudioOutput)) {
-    return;
+    return true;
   }
   auto audioDeviceList =
       OhosAdapterHelper::GetInstance().GetAudioSystemManager().GetDevices(
@@ -98,9 +102,9 @@ void OHOSAudioManager::GetAudioOutputDeviceNames(
                                  .GetAudioSystemManager()
                                  .GetDefaultOutputDevice();
   for (auto audioDevice : audioDeviceList) {
-    if (!audioDevice || !device_names) {
+    if (!audioDevice) {
       LOG(ERROR) << "GetAudioOutputDeviceNames audioDevice is nullptr.";
-      return;
+      return false;
     }
     if (!defaultOutputDevice) {
       LOG(ERROR) << "OHOSAudioManager::GetAudioOutputDeviceNames "
@@ -121,34 +125,33 @@ void OHOSAudioManager::GetAudioOutputDeviceNames(
       }
     }
   }
+  return audioDeviceList.empty() || defaultOutputDevice != nullptr;
 }
 
 #if BUILDFLAG(ARKWEB_WEBRTC)
-void OHOSAudioManager::GetAudioInputDeviceNames(
+bool OHOSAudioManager::GetAudioInputDeviceNames(
     AudioDeviceNames* device_names) {
   if (!device_names) {
-    LOG(ERROR) << "GetAudioInputDeviceNames audioDevice is nullptr.";
-    return;
+    LOG(ERROR) << "GetAudioInputDeviceNames device_names is null";
+    return false;
   }
   if (base::CommandLine::ForCurrentProcess()->HasSwitch(
           switches::kDisableAudioInput)) {
-    return;
-  }
-
-  if (!device_names) {
-    LOG(ERROR) << "OHOSAudioManager::GetAudioInputDeviceNames device_names is null";
-    return;
+    return true;
   }
 
   auto audioDeviceList =
       OhosAdapterHelper::GetInstance().GetAudioSystemManager().GetDevices(
           AdapterDeviceFlag::INPUT_DEVICES_FLAG);
+  bool success = true;
   for (auto audioDevice : audioDeviceList) {
-    if (audioDevice) {
-      device_names->emplace_back(
-          audioDevice->GetDeviceName(),
-          base::NumberToString(audioDevice->GetDeviceId()));
+    if (!audioDevice) {
+      success = false;
+      continue;
     }
+    device_names->emplace_back(
+        audioDevice->GetDeviceName(),
+        base::NumberToString(audioDevice->GetDeviceId()));
   }
   auto defaultInputDevice = OhosAdapterHelper::GetInstance()
                                 .GetAudioSystemManager()
@@ -157,7 +160,7 @@ void OHOSAudioManager::GetAudioInputDeviceNames(
   if (!defaultInputDevice) {
     LOG(ERROR) << "OHOSAudioManager::GetAudioInputDeviceNames "
                   "defaultInputDeviceName is null";
-    return;
+    return audioDeviceList.empty();
   }
 
   std::string defaultInputDeviceName =
@@ -166,6 +169,7 @@ void OHOSAudioManager::GetAudioInputDeviceNames(
   device_name.unique_id = base::NumberToString(AUDIO_DEFAULT_DEVICE_ID);
   device_name.device_name = defaultInputDeviceName;
   device_names->push_front(device_name);
+  return success;
 }
 #endif  // BUILDFLAG(ARKWEB_WEBRTC)
 
