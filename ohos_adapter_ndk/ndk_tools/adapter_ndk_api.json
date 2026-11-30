@@ -377,6 +377,9 @@
                 "int32_t OH_NativeWindow_NativeObjectUnreference(void *obj)",
                 "int32_t OH_NativeWindow_NativeObjectReference(void *obj)",
                 "int32_t OH_NativeWindow_NativeWindowAbortBuffer(OHNativeWindow *window, OHNativeWindowBuffer *buffer)"
+            ],
+            "19": [
+                "int32_t OH_NativeWindow_CleanCache(OHNativeWindow *window)"
             ]
         },
         "includes": [
