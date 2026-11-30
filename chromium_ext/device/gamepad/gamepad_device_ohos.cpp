@@ -33,7 +33,7 @@ GamepadStandardMappingFunction GamepadDeviceOhos::GetMappingFunction() const {
   return GetGamepadStandardMappingFunction(
       name_, vendor_id_, product_id_,
       /*hid_specification_version=*/0, /*version_number=*/0,
-      GAMEPAD_BUS_UNKNOWN);
+      GAMEPAD_BUS_UNKNOWN, kGamepadDriverUnknown);
 }
 
 void GamepadDeviceOhos::UpdateButtonState(int button_code,
