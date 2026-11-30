@@ -23,6 +23,8 @@
 #include "third_party/blink/public/platform/task_type.h"
 #include "third_party/blink/renderer/bindings/core/v8/script_promise_tester.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_binding_for_testing.h"
+#include "third_party/blink/renderer/bindings/core/v8/v8_abort_controller.h"
+#include "third_party/blink/renderer/bindings/modules/v8/v8_create_monitor_callback.h"
 #include "third_party/blink/renderer/core/dom/abort_controller.h"
 #include "third_party/blink/renderer/core/dom/dom_exception.h"
 #include "third_party/blink/renderer/modules/ai/on_device_translation/language_detector.h"
@@ -622,6 +624,146 @@ TEST(LanguageDetectorOHOSTest, CreateTaskEmptyExpectedLanguagesSkipsCheck) {
   promise_tester.WaitUntilSettled();
 
   EXPECT_TRUE(promise_tester.IsFulfilled());
+}
+
+// Branch: options->hasMonitor() in the create task constructor. The monitor
+// callback runs, OnResult performs the two download progress updates and
+// the promise resolves with a LanguageDetector.
+TEST(LanguageDetectorOHOSTest, CreateTaskWithMonitorResolves) {
+  test::TaskEnvironment task_environment;
+  V8TestingScope scope;
+  MockAILanguageDetector mock_detector;
+  ScopedFakeAIManager fake_manager(&scope);
+
+  v8::Local<v8::Function> monitor_callback;
+  {
+    v8::Context::Scope context_scope(scope.GetContext());
+    monitor_callback = v8::Function::New(
+        scope.GetContext(),
+        [](const v8::FunctionCallbackInfo<v8::Value>& info) {
+          v8::Local<v8::Object> monitor_object = info[0].As<v8::Object>();
+          CHECK(!monitor_object.IsEmpty());
+          CHECK(monitor_object->IsObject());
+        })
+                            .ToLocalChecked();
+  }
+  auto* resolver = MakeGarbageCollected<
+      ScriptPromiseResolver<LanguageDetector>>(scope.GetScriptState());
+  ScriptPromiseTester tester(scope.GetScriptState(), resolver->Promise());
+  auto* options = LanguageDetectorCreateOptions::Create();
+  options->setMonitor(V8CreateMonitorCallback::Create(monitor_callback));
+
+  LanguageDetectorOHOS::CreateTask(scope.GetScriptState(), resolver, options);
+  test::RunPendingTasks();
+  auto callback = fake_manager.fake().take_create_callback();
+  ASSERT_TRUE(callback);
+  std::move(callback).Run(mock_detector.BindRemote());
+  test::RunPendingTasks();
+  tester.WaitUntilSettled();
+
+  EXPECT_TRUE(tester.IsFulfilled());
+}
+
+// Branch: the abort triggered by the second download progress update makes
+// OnResult take the !GetResolver() early return at the second check.
+TEST(LanguageDetectorOHOSTest,
+     CreateTaskAbortDuringProgressRejectsCreatePromise) {
+  test::TaskEnvironment task_environment;
+  V8TestingScope scope;
+  MockAILanguageDetector mock_detector;
+  ScopedFakeAIManager fake_manager(&scope);
+
+  // The shared abort controller lives on the global object so the event
+  // handler can reach it while the create task still holds no reference.
+  v8::Local<v8::Value> controller_value_or_object;
+  {
+    v8::Context::Scope context_scope(scope.GetContext());
+    controller_value_or_object =
+        v8::Script::Compile(scope.GetContext(),
+                            v8::String::NewFromUtf8Literal(
+                                scope.GetIsolate(),
+                                "var abort_controller = new AbortController();"
+                                "abort_controller"))
+            .ToLocalChecked()
+            ->Run(scope.GetContext())
+            .ToLocalChecked();
+    ASSERT_TRUE(controller_value_or_object->IsObject());
+  }
+
+  auto* resolver = MakeGarbageCollected<
+      ScriptPromiseResolver<LanguageDetector>>(scope.GetScriptState());
+  ScriptPromiseTester tester(scope.GetScriptState(), resolver->Promise());
+  auto* options = LanguageDetectorCreateOptions::Create();
+
+  // Retrieve the AbortController created in JS and pass its signal via the
+  // options so the abort inside the progress listener rejects the create
+  // promise through the AIContextObserver abort algorithm.
+  AbortController* controller = nullptr;
+  v8::Local<v8::Function> monitor_callback;
+  {
+    v8::Context::Scope context_scope(scope.GetContext());
+    controller = V8AbortController::ToWrappable(scope.GetIsolate(),
+                                                controller_value_or_object);
+    DCHECK(controller);
+    monitor_callback =
+        v8::Function::New(
+            scope.GetContext(),
+            [](const v8::FunctionCallbackInfo<v8::Value>& info) {
+              // The monitor is info[0]. The downloadprogress listener must
+              // be registered on the monitor itself, because
+              // CreateMonitor::OnDownloadProgressUpdate dispatches the
+              // event on the monitor, not on the global object. Running a
+              // plain script would bind `this` to the global proxy and the
+              // listener would never fire.
+              v8::Local<v8::Object> monitor_object = info[0].As<v8::Object>();
+              CHECK(!monitor_object.IsEmpty());
+              CHECK(monitor_object->IsObject());
+              v8::Local<v8::Context> context =
+                  info.GetIsolate()->GetCurrentContext();
+              // The listener body is compiled as a script so it can reach
+              // the global abort_controller created by the test.
+              v8::Local<v8::Function> abort_on_progress =
+                  v8::Script::Compile(context,
+                                      v8::String::NewFromUtf8Literal(
+                                          info.GetIsolate(),
+                                          "(event) => {"
+                                          "  if (event.loaded > 0) {"
+                                          "    abort_controller.abort();"
+                                          "  }"
+                                          "}"))
+                      .ToLocalChecked()
+                      ->Run(context)
+                      .ToLocalChecked()
+                      .As<v8::Function>();
+              v8::Local<v8::Function> add_event_listener =
+                  monitor_object
+                      ->Get(context,
+                            v8::String::NewFromUtf8Literal(
+                                info.GetIsolate(), "addEventListener"))
+                      .ToLocalChecked()
+                      .As<v8::Function>();
+              v8::Local<v8::Value> args[] = {
+                  v8::String::NewFromUtf8Literal(info.GetIsolate(),
+                                                 "downloadprogress"),
+                  abort_on_progress};
+              add_event_listener
+                  ->Call(context, monitor_object, 2, args)
+                  .ToLocalChecked();
+            })
+            .ToLocalChecked();
+  }
+  options->setMonitor(V8CreateMonitorCallback::Create(monitor_callback));
+  options->setSignal(controller->signal());
+
+  LanguageDetectorOHOS::CreateTask(scope.GetScriptState(), resolver, options);
+  test::RunPendingTasks();
+  auto callback = fake_manager.fake().take_create_callback();
+  ASSERT_TRUE(callback);
+  std::move(callback).Run(mock_detector.BindRemote());
+  test::RunPendingTasks();
+  tester.WaitUntilSettled();
+
+  EXPECT_TRUE(tester.IsRejected());
 }
 
 }  // namespace
