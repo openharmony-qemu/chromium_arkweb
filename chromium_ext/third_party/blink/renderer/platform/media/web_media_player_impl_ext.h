@@ -191,6 +191,12 @@ public:
   bool SupportVideoSurface() override;
 #endif // ARKWEB_VIDEO_ASSISTANT
 
+  // Seek elision exemption list (single source of truth): returns true when
+  // the pending same-time seek in DoSeek() must run as a real seek. Covers
+  // dma-buffer recycle and video assistant / fullscreen video overlay / PiP
+  // sessions.
+  bool ShouldBypassSeekElision();
+
 #if BUILDFLAG(ARKWEB_MEDIA_POLICY)
   bool IsFrameHidden() override;
 #endif

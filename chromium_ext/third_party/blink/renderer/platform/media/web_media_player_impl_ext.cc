@@ -276,6 +276,30 @@ void WebMediaPlayerImplExt::OnLayerRectChange(const gfx::Rect& rect) {
 }
 #endif  // ARKWEB_CUSTOM_VIDEO_PLAYER
 
+bool WebMediaPlayerImplExt::ShouldBypassSeekElision() {
+#if BUILDFLAG(ARKWEB_MEDIA_DMABUF)
+  if (IsDmaBufferRecycleEnabled()) {
+    return true;
+  }
+#endif
+#if BUILDFLAG(ARKWEB_VIDEO_ASSISTANT)
+  if (client_->IsVideoAssistantEnabled()) {
+    return true;
+  }
+#endif
+#if BUILDFLAG(ARKWEB_FULLSCREEN_VIDEO_OVERLAY)
+  if (client_->IsFullscreenVideoOverlayEnabled()) {
+    return true;
+  }
+#endif
+#if BUILDFLAG(ARKWEB_PIP)
+  if (pip_enabled_) {
+    return true;
+  }
+#endif
+  return false;
+}
+
 #if BUILDFLAG(ARKWEB_VIDEO_ASSISTANT)
 void WebMediaPlayerImplExt::OnLayerBoundsChange(const gfx::Rect& bounds) {
   DCHECK(main_task_runner_->BelongsToCurrentThread());
