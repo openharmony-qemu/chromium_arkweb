@@ -729,11 +729,21 @@ void SetPathList(const std::vector<std::string>& module_name,
 
 void SetExcludedPathList(const std::vector<std::string>& module_name,
                          std::map<OHOS::NWeb::NWebImpl::PathType, std::vector<base::FilePath>>& path_lists) {
+  std::string data_dir_suffix = 
+      OHOS::NWeb::NWebImpl::GetDataDirSuffixFromCommandLine();
   for (auto& name : module_name) {
     path_lists[OHOS::NWeb::NWebImpl::PathType::kDirCache].push_back(
         base::FilePath(kDirEl2 + "/base/haps/" + name + "/cache/web"));
+    if (!data_dir_suffix.empty()) {
+      path_lists[OHOS::NWeb::NWebImpl::PathType::kDirCache].push_back(
+          base::FilePath(kDirEl2 + "/base/haps/" + name + "/cache/web_" + data_dir_suffix));
+    }
   }
   path_lists[OHOS::NWeb::NWebImpl::PathType::kDirCache].push_back(base::FilePath(kDirEl2 + "/base/cache/web"));
+  if (!data_dir_suffix.empty()) {
+    path_lists[OHOS::NWeb::NWebImpl::PathType::kDirCache].push_back(
+        base::FilePath(kDirEl2 + "/base/cache/web_" + data_dir_suffix));
+  }
 
   base::FilePath file_path;
   if (base::PathService::Get(chrome::DIR_USER_DATA, &file_path)) {
@@ -1199,6 +1209,23 @@ void ParseDataMigrateFromArgForKey(const std::string& arg, const std::string& ke
   }
 }
 
+// Matches "--key=value" strictly by prefix instead of substring matching.
+// Substring matching would also accept unrelated switches such as
+// "--disable-data-dir-suffix-check=true" and take their value as ours.
+void ParseStringFromArgForKey(const std::string& arg, const std::string& key, std::string& out_value) {
+  const std::string prefix = "--" + key + "=";
+  if (arg.compare(0, prefix.size(), prefix) == 0) {
+    out_value = arg.substr(prefix.size());
+  }
+}
+
+std::string GetSuffixedWebDataDirName(const std::string& base_name, const std::string& data_dir_suffix) {
+  if (data_dir_suffix.empty()) {
+    return base_name;
+  }
+  return base_name + "_" + data_dir_suffix;
+}
+
 bool MigrateUserDataDir(const base::FilePath& src_path, const base::FilePath& dst_path) {
   if (base::PathExists(dst_path)) {
     return true;
@@ -1257,9 +1284,50 @@ void ReportCacheDataSeparateMigrateIfNeed(const base::FilePath& target_cache_dir
   }
 }
 
+// Type alias keeps the parameter depth within the allowed nesting limit of 4
+// (std::shared_ptr<OHOS::NWeb::NWebEngineInitArgs> would be depth 5).
+using NWebEngineInitArgsForArgs = OHOS::NWeb::NWebEngineInitArgs;
+
+#if BUILDFLAG(ARKWEB_COOKIE)
+// Restores --data-dir-suffix and --user-data-dir from the saved init args
+// (stored by LibraryLoaded). Extracted from InitialWebEngineArgs to keep the
+// block nesting depth within the allowed limit of 4.
+void RestoreDataDirSuffixFromSavedArgs(std::list<std::string>& web_engine_args,
+                                       std::string& data_dir_suffix,
+                                       base::FilePath& user_data_dir) {
+  std::shared_ptr<NWebEngineInitArgsForArgs> saved_init_args =
+      OHOS::NWeb::NWebImpl::GetSaveInitargs();
+  if (saved_init_args == nullptr) {
+    return;
+  }
+  auto saved_args = GetArgsToAdd(saved_init_args);
+  const std::string saved_suffix =
+      OHOS::NWeb::NWebImpl::ParseDataDirSuffixFromArgs(saved_args);
+  if (saved_suffix.empty()) {
+    return;
+  }
+  data_dir_suffix = saved_suffix;
+  for (const auto& saved_arg : saved_args) {
+    ParsePathFromArgForKey(saved_arg, switches::kUserDataDir, user_data_dir);
+  }
+  web_engine_args.emplace_back(std::string("--")
+                                   .append(::switches::kDataDirSuffix)
+                                   .append("=")
+                                   .append(data_dir_suffix));
+  if (!user_data_dir.empty()) {
+    web_engine_args.emplace_back(std::string("--")
+                                     .append(::switches::kUserDataDir)
+                                     .append("=")
+                                     .append(user_data_dir.value()));
+  }
+  LOG(INFO) << "ArkWeb data dir suffix restored from saved init args: ["
+            << data_dir_suffix << "]";
+}
+#endif  // BUILDFLAG(ARKWEB_COOKIE)
+
 void InitialWebEngineArgs(
     std::list<std::string>& web_engine_args,
-    std::shared_ptr<OHOS::NWeb::NWebEngineInitArgs> init_args) {
+    std::shared_ptr<NWebEngineInitArgsForArgs> init_args) {
   web_engine_args.clear();
 
   web_engine_args.emplace_back("/system/bin/web_render");
@@ -1329,9 +1397,13 @@ void InitialWebEngineArgs(
                                          "Everything"};
   if (std::find(modeVector.begin(), modeVector.end(), GetNetlogMode()) !=
       modeVector.end()) {
+    const std::string netlog_data_dir_suffix =
+        OHOS::NWeb::NWebImpl::ParseDataDirSuffixFromArgs(GetArgsToAdd(init_args));
+    const std::string netlog_cache_dir_name =
+        GetSuffixedWebDataDirName(std::string(kUserCacheDir), netlog_data_dir_suffix);
     web_engine_args.emplace_back("--net-log-capture-mode=" + GetNetlogMode());
     web_engine_args.emplace_back(
-        "--log-net-log=/data/storage/el2/base/cache/web/netlog.json");
+        "--log-net-log=/data/storage/el2/base/" + netlog_cache_dir_name + "/netlog.json");
   }
 
   web_engine_args.emplace_back("--enable-media-stream");
@@ -1358,6 +1430,16 @@ void InitialWebEngineArgs(
   base::FilePath user_data_dir = base::FilePath();
   auto args_to_add = GetArgsToAdd(init_args);
   bool is_migration = false;
+  std::string data_dir_suffix = OHOS::NWeb::NWebImpl::ParseDataDirSuffixFromArgs(args_to_add);
+
+#if BUILDFLAG(ARKWEB_COOKIE)
+  // The Web component creation path (CreateNWeb) assembles its own init args
+  // without --data-dir-suffix and --user-data-dir; restore them from the
+  // saved init args so every engine start path uses the suffixed layout.
+  if (data_dir_suffix.empty()) {
+    RestoreDataDirSuffixFromSavedArgs(web_engine_args, data_dir_suffix, user_data_dir);
+  }
+#endif  // BUILDFLAG(ARKWEB_COOKIE)
 
   for (auto arg : args_to_add) {
     ParsePathFromArgForKey(arg, switches::kUserDataDir, user_data_dir);
@@ -1366,17 +1448,50 @@ void InitialWebEngineArgs(
   }
   bool is_migration_success = false;
   bool is_separation_success = false;
-  base::FilePath target_cache_dir = user_data_dir.Append(kUserCacheDir);
-  base::FilePath target_data_dir = user_data_dir.Append(kUserDataDir);
+  const std::string suffixed_cache_dir_name =
+      GetSuffixedWebDataDirName(std::string(kUserCacheDir), data_dir_suffix);
+  const std::string suffixed_data_dir_name =
+      GetSuffixedWebDataDirName(std::string(kUserDataDir), data_dir_suffix);
+  base::FilePath target_cache_dir = user_data_dir.Append(base::FilePath(suffixed_cache_dir_name));
+  base::FilePath target_data_dir = user_data_dir.Append(base::FilePath(suffixed_data_dir_name));
   if (is_migration) {
     is_migration_success = MigrateUserData(target_data_dir, target_cache_dir);
   }
-  if (!(base::PathExists(target_cache_dir) && !base::PathExists(target_data_dir))) {
+  // When a suffix is configured the data and cache directories are always
+  // suffix-specific, so the new layout must be used unconditionally. The
+  // existence based check below can otherwise be inverted by the migration
+  // marker directory that a previous call created under cache/web_<suffix>.
+  const bool need_separation =
+      !data_dir_suffix.empty() ||
+      !(base::PathExists(target_cache_dir) && !base::PathExists(target_data_dir));
+  if (need_separation) {
     is_separation_success = true;
     web_engine_args.emplace_back("--enable-cache-data-dir-separation");
     LOG(INFO) << "dir data|cache is_separation : true";
   }
   LOG(INFO) << "dir data|cache is_migration : " << is_migration;
+
+  // base::CommandLine may already be initialized (ICU init) with args that do
+  // not carry the suffix, and it is the only source the browser process reads.
+  // Reflect the suffix, the separation switch and the user data dir here so
+  // that later readers (chrome_main_delegate, cookie manager) see a consistent
+  // configuration.
+  if (!data_dir_suffix.empty()) {
+    base::CommandLine* command_line = base::CommandLine::ForCurrentProcess();
+    if (command_line != nullptr) {
+      if (!command_line->HasSwitch(::switches::kDataDirSuffix)) {
+        command_line->AppendSwitchASCII(::switches::kDataDirSuffix, data_dir_suffix);
+      }
+      if (!command_line->HasSwitch(::switches::kEnableCacheDataDirSeparation)) {
+        command_line->AppendSwitch(::switches::kEnableCacheDataDirSeparation);
+      }
+      if (!user_data_dir.empty() && !command_line->HasSwitch(::switches::kUserDataDir)) {
+        command_line->AppendSwitchPath(::switches::kUserDataDir, user_data_dir);
+      }
+      LOG(INFO) << "ArkWeb data dir suffix applied to process command line: ["
+                << data_dir_suffix << "]";
+    }
+  }
 
   if (!user_data_dir.empty()) {
     ReportCacheDataSeparateMigrateIfNeed(target_cache_dir, is_migration,
@@ -1647,9 +1762,11 @@ bool NWebImpl::InitializeICUStatic(
     return true;
   }
   WVLOG_I("will initialize icu.");
-  (void)init_args;
   static bool g_init_icu = false;
   if (!g_init_icu) {
+    // InitialWebEngineArgs restores the data dir suffix and the user data dir
+    // from the saved init args when the caller has no host init args at hand,
+    // so the process command line is complete from the first initialization.
     std::list<std::string> web_engine_args;
     InitialWebEngineArgs(web_engine_args, init_args);
     size_t argc = web_engine_args.size();
@@ -9702,6 +9819,29 @@ void NWebImpl::LibraryLoaded(std::shared_ptr<NWebEngineInitArgs> init_args,
 
 bool NWebImpl::ShouldLazyInitWebEngine() {
   return should_lazy_init_web_engine_.load(std::memory_order_acquire);
+}
+
+// Extracts the data directory suffix from the engine init arguments.
+// Kept as a separate function so that the strict switch matching can be
+// verified directly by unit tests.
+std::string NWebImpl::ParseDataDirSuffixFromArgs(
+    const std::list<std::string>& args) {
+  std::string suffix;
+  for (const auto& arg : args) {
+    ParseStringFromArgForKey(arg, ::switches::kDataDirSuffix, suffix);
+  }
+  return suffix;
+}
+
+std::string NWebImpl::GetDataDirSuffixFromCommandLine() {
+  const base::CommandLine* command_line = base::CommandLine::ForCurrentProcess();
+  if (command_line == nullptr) {
+    LOG(WARNING) << "ArkWeb data dir suffix: command line is null";
+    return std::string();
+  }
+  const std::string suffix = command_line->GetSwitchValueASCII(::switches::kDataDirSuffix);
+  LOG(INFO) << "ArkWeb data dir suffix from command line: [" << suffix << "]";
+  return suffix;
 }
 
 std::shared_ptr<NWebEngineInitArgs> NWebImpl::GetSaveInitargs() {

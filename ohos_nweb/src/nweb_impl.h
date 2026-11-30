@@ -744,6 +744,8 @@ class NWebImpl : public NWeb {
     return nweb_delegate_ ? nweb_delegate_->GetCefClient() : nullptr;
   }
   void AddNWebToMap(uint32_t id, std::shared_ptr<NWebImpl>& nweb);
+  static std::string GetDataDirSuffixFromCommandLine();
+  static std::string ParseDataDirSuffixFromArgs(const std::list<std::string>& args);
 #if BUILDFLAG(ARKWEB_NWEB_EX)
   bool CanStoreWebArchive() const;
   static const std::vector<std::string>& GetCommandLineArgsForNWebEx();

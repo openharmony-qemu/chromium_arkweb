@@ -34,6 +34,8 @@
 #include "mock_nweb_delegate.h"
 #include "nweb.h"
 #include "capi/nweb_download_delegate_callback.h"
+#include "base/command_line.h"
+#include "arkweb/chromium_ext/content/public/common/content_switches_ext.h"
 #include "capi/nweb_prefetch_options.h"
 #include "base/strings/stringprintf.h"
 #include "ohos_nweb/src/capi/nweb_devtools_message_handler.h"
@@ -372,6 +374,54 @@ TEST_F(NWebImplTest, SetSiteIsolationMode002) {
   EXPECT_EQ(nweb_impl_->SetSiteIsolationMode(false), 1);
 }
 #endif
+
+TEST_F(NWebImplTest, GetDataDirSuffixFromCommandLine001) {
+  auto* command_line = base::CommandLine::ForCurrentProcess();
+  command_line->AppendSwitchASCII(::switches::kDataDirSuffix, "account1");
+  EXPECT_EQ(NWebImpl::GetDataDirSuffixFromCommandLine(), "account1");
+  command_line->RemoveSwitch(base::CommandLine::StringType(::switches::kDataDirSuffix));
+  EXPECT_EQ(NWebImpl::GetDataDirSuffixFromCommandLine(), std::string());
+}
+
+TEST_F(NWebImplTest, GetDataDirSuffixFromCommandLine002) {
+  auto* command_line = base::CommandLine::ForCurrentProcess();
+  command_line->AppendSwitchASCII(::switches::kDataDirSuffix, "");
+  EXPECT_EQ(NWebImpl::GetDataDirSuffixFromCommandLine(), std::string());
+  command_line->RemoveSwitch(base::CommandLine::StringType(::switches::kDataDirSuffix));
+}
+
+TEST_F(NWebImplTest, ParseDataDirSuffixFromArgs001) {
+  std::list<std::string> args = {"--data-dir-suffix=account1"};
+  EXPECT_EQ(NWebImpl::ParseDataDirSuffixFromArgs(args), "account1");
+}
+
+TEST_F(NWebImplTest, ParseDataDirSuffixFromArgs002) {
+  std::list<std::string> args = {
+      "--disable-data-dir-suffix-check=true", "--data-dir-suffix=account2"};
+  EXPECT_EQ(NWebImpl::ParseDataDirSuffixFromArgs(args), "account2");
+}
+
+TEST_F(NWebImplTest, ParseDataDirSuffixFromArgs003) {
+  // An unrelated switch containing the same substring must not be matched.
+  std::list<std::string> args = {"--disable-data-dir-suffix-check=true"};
+  EXPECT_EQ(NWebImpl::ParseDataDirSuffixFromArgs(args), std::string());
+}
+
+TEST_F(NWebImplTest, ParseDataDirSuffixFromArgs004) {
+  // A longer switch name sharing the same prefix must not be matched.
+  std::list<std::string> args = {"--data-dir-suffixX=account1"};
+  EXPECT_EQ(NWebImpl::ParseDataDirSuffixFromArgs(args), std::string());
+}
+
+TEST_F(NWebImplTest, ParseDataDirSuffixFromArgs005) {
+  std::list<std::string> args = {"--data-dir-suffix="};
+  EXPECT_EQ(NWebImpl::ParseDataDirSuffixFromArgs(args), std::string());
+}
+
+TEST_F(NWebImplTest, ParseDataDirSuffixFromArgs006) {
+  std::list<std::string> args = {"--lang=zh-Hans", "--data-dir-suffix=account1"};
+  EXPECT_EQ(NWebImpl::ParseDataDirSuffixFromArgs(args), "account1");
+}
 
 TEST_F(NWebImplTest, UploadCallback001) {
   nweb_impl_->UploadCallback("1", "2", "3", "4");

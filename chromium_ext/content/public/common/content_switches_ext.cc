@@ -44,6 +44,7 @@ const char kDisableNonAdvancedSecurityMode[] =
 const char kDisableNextPreviousFlag[] = "ohos-disable-next-previous-flag";
 const char kEnableCacheDataDirSeparation[] = "enable-cache-data-dir-separation";
 const char kEnableCacheDataDirMigration[] = "enable-cache-data-dir-migration";
+const char kDataDirSuffix[] = "data-dir-suffix";
 
 #endif
 

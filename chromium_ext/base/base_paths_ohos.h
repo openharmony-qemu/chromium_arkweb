@@ -10,6 +10,11 @@
 
 namespace base {
 
+// Switch name for the data directory suffix (mirrors the value of
+// content_switches_ext::kDataDirSuffix). Declared here because the base layer
+// must not depend on content headers.
+inline constexpr char kArkWebDataDirSuffixSwitch[] = "data-dir-suffix";
+
 enum {
   PATH_OHOS_START = 500,
 

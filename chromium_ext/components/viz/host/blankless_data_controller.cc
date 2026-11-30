@@ -392,14 +392,21 @@ BlanklessDataController& BlanklessDataController::GetInstance()
 
 BlanklessDataController::BlanklessDataController()
 {
-    base::FilePath databaseDir(DATABASE_DIR);
-    if (!base::PathExists(databaseDir)) {
-      base::CreateDirectory(databaseDir);
-    }
-    web_snapshot_db_callback_ = std::make_shared<OhosWebSnapshotDataBaseCallbackImpl>();
-    if (web_snapshot_db_callback_) {
-      OhosWebSnapshotDataBase::GetInstance().RegisterDataBaseCallback(web_snapshot_db_callback_);
-    }
+  // The snapshot database lives under the OHOS cache directory. Resolve it
+  // through base::DIR_CACHE so that it follows the data directory suffix
+  // (cache/web_<suffix>) instead of the hard-coded legacy path.
+  base::FilePath databaseDir;
+  if (!base::PathService::Get(base::DIR_CACHE, &databaseDir) ||
+      databaseDir.empty()) {
+    databaseDir = base::FilePath(DATABASE_DIR);
+  }
+  if (!base::PathExists(databaseDir)) {
+    base::CreateDirectory(databaseDir);
+  }
+  web_snapshot_db_callback_ = std::make_shared<OhosWebSnapshotDataBaseCallbackImpl>();
+  if (web_snapshot_db_callback_) {
+    OhosWebSnapshotDataBase::GetInstance().RegisterDataBaseCallback(web_snapshot_db_callback_);
+  }
 }
 
 std::shared_ptr<BlanklessDataController::SnapshotInfo> BlanklessDataController::GetHistorySnapshotInfo(
