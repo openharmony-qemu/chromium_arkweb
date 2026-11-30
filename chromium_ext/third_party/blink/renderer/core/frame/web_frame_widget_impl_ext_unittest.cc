@@ -106,6 +106,28 @@ class WebFrameWidgetImplExtSimTest : public SimTest {
     MockMainFrameWidget()->widget_base_ = std::move(widget_base);
   }
 
+  // Clears local_root_ so the command wrappers take their null-local-root arm.
+  // Returns the previous root so the caller can restore it before teardown.
+  WebLocalFrameImpl* ClearLocalRootForTesting() {
+    auto* widget = MockMainFrameWidget();
+    WebLocalFrameImpl* saved = widget->LocalRootImpl();
+    widget->local_root_ = nullptr;
+    return saved;
+  }
+
+  // Detaches the core LocalFrame from the local root so the wrappers take their
+  // "local root exists but its frame is null" arm. Returns the previous frame.
+  LocalFrame* ClearCoreFrameForTesting() {
+    auto* root = MockMainFrameWidget()->LocalRootImpl();
+    LocalFrame* saved = root->GetFrame();
+    root->SetCoreFrame(nullptr);
+    return saved;
+  }
+
+  void RestoreCoreFrameForTesting(LocalFrame* frame) {
+    MockMainFrameWidget()->LocalRootImpl()->SetCoreFrame(frame);
+  }
+
   void SetUp() override {
     base::ohos::SysInfoUtilsMock::mockIsMobileDevice = true;
     auto& sys_info_utils_mock = base::ohos::SysInfoUtilsMock::GetInstance();
@@ -187,6 +209,24 @@ TEST_F(WebFrameWidgetImplExtSimTest, ArkWebHandleTouchEvent_PointerUp) {
   touch_event.touches[0] = touch_point;
   WebPointerEvent event(touch_event, touch_point);
 
+  MockMainFrameWidget()->ArkWebHandleTouchEvent(event);
+}
+
+// ArkWebHandleTouchEvent (line 341 first arm): a kPointerUp event takes the
+// left-hand side of the kPointerUp || kKeyUp check.
+TEST_F(WebFrameWidgetImplExtSimTest, ArkWebHandleTouchEvent_PointerUpType) {
+  WebTouchEvent event(WebInputEvent::Type::kPointerUp,
+                      WebInputEvent::kNoModifiers,
+                      WebInputEvent::GetStaticTimeStampForTests());
+  MockMainFrameWidget()->ArkWebHandleTouchEvent(event);
+}
+
+// ArkWebHandleTouchEvent (line 341 second arm): kKeyUp also updates the touch
+// up time, exercising the right-hand side of the kPointerUp || kKeyUp check.
+TEST_F(WebFrameWidgetImplExtSimTest, ArkWebHandleTouchEvent_KeyUp) {
+  WebTouchEvent event(WebInputEvent::Type::kKeyUp,
+                      WebInputEvent::kNoModifiers,
+                      WebInputEvent::GetStaticTimeStampForTests());
   MockMainFrameWidget()->ArkWebHandleTouchEvent(event);
 }
 
@@ -287,11 +327,11 @@ TEST_F(WebFrameWidgetImplExtSimTest, GetImageRectInner_Empty) {
 }
 
 TEST_F(WebFrameWidgetImplExtSimTest, RegisterClippedVisualViewportSelectionBounds) {
-  MockMainFrameWidget()->RegisterClippedVisualViewportSelectionBounds(gfx::Rect(10, 10, 100, 100));
+  MockMainFrameWidget()->WebFrameWidgetImplExt::RegisterClippedVisualViewportSelectionBounds(gfx::Rect(10, 10, 100, 100));
 }
 
 TEST_F(WebFrameWidgetImplExtSimTest, CleanFocusCache) {
-  MockMainFrameWidget()->CleanFocusCache();
+  MockMainFrameWidget()->WebFrameWidgetImplExt::CleanFocusCache();
 }
 
 TEST_F(WebFrameWidgetImplExtSimTest, ShowFreeCopyMenu) {
@@ -337,7 +377,7 @@ TEST_F(WebFrameWidgetImplExtSimTest, MouseHitTest) {
 
 TEST_F(WebFrameWidgetImplExtSimTest, GetInputElementAttributes) {
   HashMap<String, String> attributes;
-  MockMainFrameWidget()->GetInputElementAttributes(attributes);
+  MockMainFrameWidget()->WebFrameWidgetImplExt::GetInputElementAttributes(attributes);
 }
 
 TEST_F(WebFrameWidgetImplExtSimTest, SetOverscrollMode) {
@@ -386,6 +426,24 @@ TEST_F(WebFrameWidgetImplExtSimTest, OnOverScrollOffsetChanged)
     MockMainFrameWidget()->OnOverScrollOffsetChanged(10.0f, 20.0f);
 }
 
+// OnOverScrollOffsetChanged (line 422): a null local root takes the false arm
+// and the scroll offset is not forwarded.
+TEST_F(WebFrameWidgetImplExtSimTest, OnOverScrollOffsetChanged_NullLocalRoot)
+{
+    auto* saved = ClearLocalRootForTesting();
+    MockMainFrameWidget()->OnOverScrollOffsetChanged(10.0f, 20.0f);
+    MockMainFrameWidget()->local_root_ = saved;
+}
+
+// OnOverScrollOffsetChanged (line 422): a detached core frame takes the second
+// operand's true arm and the scroll offset is not forwarded.
+TEST_F(WebFrameWidgetImplExtSimTest, OnOverScrollOffsetChanged_NullCoreFrame)
+{
+    LocalFrame* saved_frame = ClearCoreFrameForTesting();
+    MockMainFrameWidget()->OnOverScrollOffsetChanged(10.0f, 20.0f);
+    RestoreCoreFrameForTesting(saved_frame);
+}
+
 // GetFoldStatus: covers the return branch (already exercised but explicit
 // assertion adds value).
 TEST_F(WebFrameWidgetImplExtSimTest, GetFoldStatus)
@@ -396,7 +454,7 @@ TEST_F(WebFrameWidgetImplExtSimTest, GetFoldStatus)
 // OnFoldStatusChanged: covers the untested setter (line 331).
 TEST_F(WebFrameWidgetImplExtSimTest, OnFoldStatusChanged)
 {
-    MockMainFrameWidget()->OnFoldStatusChanged(1);
+    MockMainFrameWidget()->WebFrameWidgetImplExt::OnFoldStatusChanged(1);
 }
 
 // NotifyOverlayStateChanged: covers the untested function (line 335).
@@ -404,7 +462,7 @@ TEST_F(WebFrameWidgetImplExtSimTest, NotifyOverlayStateChanged)
 {
     MockMainFrameWidget()->get_rect_callback_ =
         base::BindRepeating([](gfx::RectF &rect) { rect = gfx::RectF(10, 10, 100, 100); });
-    MockMainFrameWidget()->NotifyOverlayStateChanged();
+    MockMainFrameWidget()->WebFrameWidgetImplExt::NotifyOverlayStateChanged();
 }
 
 // GetImageRect with callback: covers the untested function (line 348).
@@ -413,7 +471,7 @@ TEST_F(WebFrameWidgetImplExtSimTest, GetImageRect_WithCallback)
     MockMainFrameWidget()->get_rect_callback_ =
         base::BindRepeating([](gfx::RectF &rect) { rect = gfx::RectF(10, 10, 100, 100); });
     gfx::Rect result_rect;
-    MockMainFrameWidget()->GetImageRect(
+    MockMainFrameWidget()->WebFrameWidgetImplExt::GetImageRect(
         base::BindOnce([](gfx::Rect *out, const gfx::Rect &rect) { *out = rect; }, &result_rect));
 }
 
@@ -429,7 +487,7 @@ TEST_F(WebFrameWidgetImplExtSimTest, SetPinchSmoothMode_Disable)
 }
 
 TEST_F(WebFrameWidgetImplExtSimTest, SelectRangeV2) {
-  MockMainFrameWidget()->SelectRangeV2(gfx::Point(10, 10), false);
+  MockMainFrameWidget()->WebFrameWidgetImplExt::SelectRangeV2(gfx::Point(10, 10), false);
 }
 
 TEST_F(WebFrameWidgetImplExtSimTest, ParseLanguage) {
@@ -699,6 +757,335 @@ TEST_F(WebFrameWidgetImplExtSimTest, GetImageRectInner_WidgetBaseNull) {
   EXPECT_TRUE(rect.IsEmpty());
   SetWidgetBaseForTesting(std::move(widget_base));
 }
+
+#if BUILDFLAG(ARKWEB_AI)
+// OnTextSelected (line 483 true): the callback is set -> Run(flag) is invoked
+// for each call.
+TEST_F(WebFrameWidgetImplExtSimTest, OnTextSelected_CallbackInvoked) {
+  int call_count = 0;
+  bool last_flag = false;
+  MockMainFrameWidget()->on_text_selected_callback_ =
+      base::BindRepeating([](int* count, bool* flag, bool value) {
+        ++(*count);
+        *flag = value;
+      }, &call_count, &last_flag);
+
+  MockMainFrameWidget()->OnTextSelectedForTest(true);
+  MockMainFrameWidget()->OnTextSelectedForTest(false);
+
+  EXPECT_EQ(call_count, 2);
+  EXPECT_FALSE(last_flag);
+}
+
+// OnTextSelected (line 483 false): a null callback must be a safe no-op.
+TEST_F(WebFrameWidgetImplExtSimTest, OnTextSelected_NullCallbackNoop) {
+  MockMainFrameWidget()->on_text_selected_callback_ =
+      WebFrameWidgetImplExt::OnTextSelectedCallback();
+  MockMainFrameWidget()->OnTextSelectedForTest(true);
+
+  int call_count = 0;
+  MockMainFrameWidget()->on_text_selected_callback_ =
+      base::BindRepeating([](int* count, bool) { ++(*count); }, &call_count);
+  MockMainFrameWidget()->OnTextSelectedForTest(true);
+  EXPECT_EQ(call_count, 1);
+}
+
+// OnDestroyImageAnalyzerOverlay (line 489 true): the callback is set -> Run()
+// is invoked.
+TEST_F(WebFrameWidgetImplExtSimTest,
+       OnDestroyImageAnalyzerOverlay_CallbackInvoked) {
+  int call_count = 0;
+  MockMainFrameWidget()->on_destroy_image_overlay_callback_ =
+      base::BindRepeating([](int* count) { ++(*count); }, &call_count);
+
+  MockMainFrameWidget()->OnDestroyImageAnalyzerOverlayForTest();
+  MockMainFrameWidget()->OnDestroyImageAnalyzerOverlayForTest();
+
+  EXPECT_EQ(call_count, 2);
+}
+
+// OnDestroyImageAnalyzerOverlay (line 489 false): a null callback is a safe
+// no-op.
+TEST_F(WebFrameWidgetImplExtSimTest,
+       OnDestroyImageAnalyzerOverlay_NullCallbackNoop) {
+  MockMainFrameWidget()->on_destroy_image_overlay_callback_ =
+      WebFrameWidgetImplExt::OnDestroyImageAnalyzerOverlayCallback();
+  MockMainFrameWidget()->OnDestroyImageAnalyzerOverlayForTest();
+
+  int call_count = 0;
+  MockMainFrameWidget()->on_destroy_image_overlay_callback_ =
+      base::BindRepeating([](int* count) { ++(*count); }, &call_count);
+  MockMainFrameWidget()->OnDestroyImageAnalyzerOverlayForTest();
+  EXPECT_EQ(call_count, 1);
+}
+#endif  // BUILDFLAG(ARKWEB_AI)
+
+#if BUILDFLAG(ARKWEB_INPUT_EVENTS)
+// GetInputElementAttributes (line 682 true): with no focused editable element
+// the active input method controller is null, so the method returns early and
+// leaves the map untouched.
+TEST_F(WebFrameWidgetImplExtSimTest,
+       GetInputElementAttributes_NoActiveController) {
+  GetDocument().ClearFocusedElement();
+  HashMap<String, String> attributes;
+  MockMainFrameWidget()->WebFrameWidgetImplExt::GetInputElementAttributes(attributes);
+  EXPECT_TRUE(attributes.empty());
+}
+#endif  // BUILDFLAG(ARKWEB_INPUT_EVENTS)
+
+#if BUILDFLAG(ARKWEB_BLANK_SCREEN_MONITOR)
+// SetArkWebFrameSinkId (line 570): with a compositing view, the frame sink id
+// is forwarded to the LayerTreeHostExt without crashing.
+TEST_F(WebFrameWidgetImplExtSimTest, SetArkWebFrameSinkId_Compositing) {
+  viz::FrameSinkId frame_sink_id(12u, 34u);
+  ASSERT_TRUE(frame_sink_id.is_valid());
+  MockMainFrameWidget()->SetArkWebFrameSinkId(frame_sink_id);
+  // The call must not tear down the widget's compositing host.
+  EXPECT_TRUE(MockMainFrameWidget()->widget_base_);
+}
+#endif  // BUILDFLAG(ARKWEB_BLANK_SCREEN_MONITOR)
+
+#if BUILDFLAG(ARKWEB_INPUT_EVENTS)
+// The command wrappers below were previously never invoked by any test, so
+// their non-null local_root_/document arms were uncovered. Each test drives the
+// wrapper through a real Document so the delegation branch executes.
+
+TEST_F(WebFrameWidgetImplExtSimTest, ExecuteFocusCommand_Success) {
+  int32_t result = MockMainFrameWidget()->ExecuteFocusCommand(
+      "//input[@id='input1']", true);
+  EXPECT_EQ(result,
+            static_cast<int32_t>(OHOS::NWeb::WebCommandErrorCode::SUCCESS));
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest, ExecuteFocusCommand_ElementNotFound) {
+  int32_t result = MockMainFrameWidget()->ExecuteFocusCommand(
+      "//input[@id='nonexistent']", true);
+  EXPECT_EQ(result, static_cast<int32_t>(
+                         OHOS::NWeb::WebCommandErrorCode::ELEMENT_NOT_FOUND));
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest, ExecuteInputModifyCommand_Focused) {
+  auto* input = To<HTMLInputElement>(
+      GetDocument().getElementById(AtomicString("input1")));
+  ASSERT_NE(input, nullptr);
+  input->Focus();
+  MockMainFrameWidget()->ExecuteInputModifyCommand("modified");
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest, ExecuteInputInsertCommand_Focused) {
+  auto* input = To<HTMLInputElement>(
+      GetDocument().getElementById(AtomicString("input1")));
+  ASSERT_NE(input, nullptr);
+  input->Focus();
+  MockMainFrameWidget()->ExecuteInputInsertCommand("inserted", 0);
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest, ExecuteInputSelectCommand_Focused) {
+  auto* input = To<HTMLInputElement>(
+      GetDocument().getElementById(AtomicString("input1")));
+  ASSERT_NE(input, nullptr);
+  input->Focus();
+  MockMainFrameWidget()->ExecuteInputSelectCommand(0, 2);
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest, ExecuteInputSetCursorCommand_Focused) {
+  auto* input = To<HTMLInputElement>(
+      GetDocument().getElementById(AtomicString("input1")));
+  ASSERT_NE(input, nullptr);
+  input->Focus();
+  MockMainFrameWidget()->ExecuteInputSetCursorCommand(1);
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest, ExecuteAutoFillCommand_Success) {
+  int32_t result = MockMainFrameWidget()->ExecuteAutoFillCommand(
+      "//input[@id='input1']", -1, "autofilled", 0, 0);
+  EXPECT_EQ(result,
+            static_cast<int32_t>(OHOS::NWeb::WebCommandErrorCode::SUCCESS));
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest, ExecuteClickCommand_Success) {
+  int32_t result =
+      MockMainFrameWidget()->ExecuteClickCommand("//div[@id='content']");
+  EXPECT_EQ(result,
+            static_cast<int32_t>(OHOS::NWeb::WebCommandErrorCode::SUCCESS));
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest, ExecuteClickCommand_ElementNotFound) {
+  int32_t result =
+      MockMainFrameWidget()->ExecuteClickCommand("//div[@id='nonexistent']");
+  EXPECT_EQ(result, static_cast<int32_t>(
+                         OHOS::NWeb::WebCommandErrorCode::ELEMENT_NOT_FOUND));
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest, ExecuteScrollCommand_Success) {
+  int32_t result = MockMainFrameWidget()->ExecuteScrollCommand(
+      "//div[@id='content']", "start", 0);
+  EXPECT_EQ(result,
+            static_cast<int32_t>(OHOS::NWeb::WebCommandErrorCode::SUCCESS));
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest, ExecuteScrollCommand_ElementNotFound) {
+  int32_t result = MockMainFrameWidget()->ExecuteScrollCommand(
+      "//div[@id='nonexistent']", "start", 0);
+  EXPECT_EQ(result, static_cast<int32_t>(
+                         OHOS::NWeb::WebCommandErrorCode::ELEMENT_NOT_FOUND));
+}
+
+// GetInputElementAttributes with a focused editable element: the controller is
+// non-null, so the attributes map is populated (line 686).
+TEST_F(WebFrameWidgetImplExtSimTest, GetInputElementAttributes_Focused) {
+  auto* input = To<HTMLInputElement>(
+      GetDocument().getElementById(AtomicString("input1")));
+  ASSERT_NE(input, nullptr);
+  input->Focus();
+  HashMap<String, String> attributes;
+  MockMainFrameWidget()->WebFrameWidgetImplExt::GetInputElementAttributes(attributes);
+}
+
+// Null local_root_ arms: every command wrapper must bail out with
+// PAGE_NOT_READY (and IsElementExist with false) before touching the frame.
+TEST_F(WebFrameWidgetImplExtSimTest, IsElementExist_NullLocalRoot) {
+  auto* saved = ClearLocalRootForTesting();
+  EXPECT_FALSE(MockMainFrameWidget()->IsElementExist("//div"));
+  MockMainFrameWidget()->local_root_ = saved;
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest, ExecuteInputCommand_NullLocalRoot) {
+  auto* saved = ClearLocalRootForTesting();
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteInputCommand("//input", "v", "input"),
+            static_cast<int32_t>(OHOS::NWeb::WebCommandErrorCode::PAGE_NOT_READY));
+  MockMainFrameWidget()->local_root_ = saved;
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest,
+       ExecuteAIPageInputCommandByXPath_NullLocalRoot) {
+  auto* saved = ClearLocalRootForTesting();
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteAIPageInputCommandByXPath(
+                "//input", "v", "input"),
+            static_cast<int32_t>(OHOS::NWeb::WebCommandErrorCode::PAGE_NOT_READY));
+  MockMainFrameWidget()->local_root_ = saved;
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest,
+       ExecuteAIPageInputCommandById_NullLocalRoot) {
+  auto* saved = ClearLocalRootForTesting();
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteAIPageInputCommandById(
+                "input1", "v", "input"),
+            static_cast<int32_t>(OHOS::NWeb::WebCommandErrorCode::PAGE_NOT_READY));
+  MockMainFrameWidget()->local_root_ = saved;
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest, ExecuteSelectCommand_NullLocalRoot) {
+  auto* saved = ClearLocalRootForTesting();
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteSelectCommand("//select", {}, {}),
+            static_cast<int32_t>(OHOS::NWeb::WebCommandErrorCode::PAGE_NOT_READY));
+  MockMainFrameWidget()->local_root_ = saved;
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest, ExecuteSelectCommandById_NullLocalRoot) {
+  auto* saved = ClearLocalRootForTesting();
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteSelectCommandById("select1", {}, {}),
+            static_cast<int32_t>(OHOS::NWeb::WebCommandErrorCode::PAGE_NOT_READY));
+  MockMainFrameWidget()->local_root_ = saved;
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest, ExecuteFocusCommand_NullLocalRoot) {
+  auto* saved = ClearLocalRootForTesting();
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteFocusCommand("//input", true),
+            static_cast<int32_t>(OHOS::NWeb::WebCommandErrorCode::PAGE_NOT_READY));
+  MockMainFrameWidget()->local_root_ = saved;
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest, ExecuteInputModifyCommand_NullLocalRoot) {
+  auto* saved = ClearLocalRootForTesting();
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteInputModifyCommand("v"),
+            static_cast<int32_t>(OHOS::NWeb::WebCommandErrorCode::PAGE_NOT_READY));
+  MockMainFrameWidget()->local_root_ = saved;
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest, ExecuteInputInsertCommand_NullLocalRoot) {
+  auto* saved = ClearLocalRootForTesting();
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteInputInsertCommand("v", 0),
+            static_cast<int32_t>(OHOS::NWeb::WebCommandErrorCode::PAGE_NOT_READY));
+  MockMainFrameWidget()->local_root_ = saved;
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest, ExecuteAutoFillCommand_NullLocalRoot) {
+  auto* saved = ClearLocalRootForTesting();
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteAutoFillCommand("//input", -1, "v", 0, 0),
+            static_cast<int32_t>(OHOS::NWeb::WebCommandErrorCode::PAGE_NOT_READY));
+  MockMainFrameWidget()->local_root_ = saved;
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest, ExecuteClickCommand_NullLocalRoot) {
+  auto* saved = ClearLocalRootForTesting();
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteClickCommand("//div"),
+            static_cast<int32_t>(OHOS::NWeb::WebCommandErrorCode::PAGE_NOT_READY));
+  MockMainFrameWidget()->local_root_ = saved;
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest, ExecuteScrollCommand_NullLocalRoot) {
+  auto* saved = ClearLocalRootForTesting();
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteScrollCommand("//div", "start", 0),
+            static_cast<int32_t>(OHOS::NWeb::WebCommandErrorCode::PAGE_NOT_READY));
+  MockMainFrameWidget()->local_root_ = saved;
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest, ExecuteInputSelectCommand_NullLocalRoot) {
+  auto* saved = ClearLocalRootForTesting();
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteInputSelectCommand(0, 2),
+            static_cast<int32_t>(OHOS::NWeb::WebCommandErrorCode::PAGE_NOT_READY));
+  MockMainFrameWidget()->local_root_ = saved;
+}
+
+TEST_F(WebFrameWidgetImplExtSimTest,
+       ExecuteInputSetCursorCommand_NullLocalRoot) {
+  auto* saved = ClearLocalRootForTesting();
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteInputSetCursorCommand(1),
+            static_cast<int32_t>(OHOS::NWeb::WebCommandErrorCode::PAGE_NOT_READY));
+  MockMainFrameWidget()->local_root_ = saved;
+}
+
+// Local root present but its core frame detached: every wrapper takes the
+// second operand of `!local_root_ || !local_root_->GetFrame()` and bails out.
+TEST_F(WebFrameWidgetImplExtSimTest, CommandWrappers_NullCoreFrame) {
+  LocalFrame* saved_frame = ClearCoreFrameForTesting();
+  const int32_t kPageNotReady =
+      static_cast<int32_t>(OHOS::NWeb::WebCommandErrorCode::PAGE_NOT_READY);
+
+  EXPECT_FALSE(MockMainFrameWidget()->IsElementExist("//div"));
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteInputCommand("//input", "v", "input"),
+            kPageNotReady);
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteAIPageInputCommandByXPath(
+                "//input", "v", "input"),
+            kPageNotReady);
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteAIPageInputCommandById(
+                "input1", "v", "input"),
+            kPageNotReady);
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteSelectCommand("//select", {}, {}),
+            kPageNotReady);
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteSelectCommandById("select1", {}, {}),
+            kPageNotReady);
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteFocusCommand("//input", true),
+            kPageNotReady);
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteInputModifyCommand("v"),
+            kPageNotReady);
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteInputInsertCommand("v", 0),
+            kPageNotReady);
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteAutoFillCommand("//input", -1, "v", 0, 0),
+            kPageNotReady);
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteClickCommand("//div"),
+            kPageNotReady);
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteScrollCommand("//div", "start", 0),
+            kPageNotReady);
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteInputSelectCommand(0, 2),
+            kPageNotReady);
+  EXPECT_EQ(MockMainFrameWidget()->ExecuteInputSetCursorCommand(1),
+            kPageNotReady);
+
+  RestoreCoreFrameForTesting(saved_frame);
+}
+#endif  // BUILDFLAG(ARKWEB_INPUT_EVENTS)
 
 }  // namespace
 }  // namespace blink
