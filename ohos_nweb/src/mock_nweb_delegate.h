@@ -1348,6 +1348,13 @@ class MockNWebDelegate : public NWebDelegateInterface {
   MOCK_METHOD(bool, GetSubframeErrorPageEnabled, (), (override));
 #endif
 
+#if BUILDFLAG(ARKWEB_NAVIGATION_THROTTLE)
+  MOCK_METHOD(void, SetNavigationThrottle,
+              (std::shared_ptr<NWebNavigationThrottleHandler> handler), (override));
+  MOCK_METHOD(bool, HasThrottleCallback, (), (override));
+  MOCK_METHOD(void, ResolveNavigationDefer, (uint64_t deferId, bool proceed), (override));
+#endif
+
 #if BUILDFLAG(ARKWEB_EXT_HTTPS_UPGRADES)
   MOCK_METHOD(int,
               LoadUrlWithParams,

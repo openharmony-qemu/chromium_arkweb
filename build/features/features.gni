@@ -240,6 +240,7 @@ declare_args() {
   arkweb_resource_intercept = true
   arkweb_disable_mojo_js = true
   arkweb_logger_report = true
+  arkweb_navigation_throttle = true
   arkweb_slide_ltpo = !is_component_build
   arkweb_swap_buffer_trace = true
   arkweb_safebrowsing = true

@@ -1455,6 +1455,13 @@ void SetVisibility(bool isVisible) override;
   bool GetAutoReloadEnabled() override;
 #endif
 
+#if BUILDFLAG(ARKWEB_NAVIGATION_THROTTLE)
+  void SetNavigationThrottle(
+      std::shared_ptr<NWebNavigationThrottleHandler> handler) override;
+  bool HasThrottleCallback() override;
+  void ResolveNavigationDefer(uint64_t deferId, bool proceed) override;
+#endif
+
 #if BUILDFLAG(ARKWEB_NETWORK_LOAD)
   static void EnablePrivateNetworkAccess(bool enable);
   static bool IsPrivateNetworkAccessEnabled();

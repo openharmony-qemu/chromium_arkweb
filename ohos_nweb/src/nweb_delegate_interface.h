@@ -125,6 +125,12 @@ class NWebDelegateInterface
   virtual void RegisterReleaseSurfaceListener(
       std::shared_ptr<NWebReleaseSurfaceCallback> releaseSurfaceListener) = 0;
   virtual void RegisterNWebHandler(std::shared_ptr<NWebHandler> handler) = 0;
+#if BUILDFLAG(ARKWEB_NAVIGATION_THROTTLE)
+  virtual void SetNavigationThrottle(
+      std::shared_ptr<NWebNavigationThrottleHandler> handler) = 0;
+  virtual bool HasThrottleCallback() = 0;
+  virtual void ResolveNavigationDefer(uint64_t deferId, bool proceed) = 0;
+#endif
 #if BUILDFLAG(ARKWEB_AI)
   virtual void RegisterNWebAgentHandler(
       std::shared_ptr<NWebAgentHandler> handler) = 0;

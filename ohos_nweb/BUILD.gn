@@ -92,6 +92,7 @@ static_library("cef_nweb") {
     "//cef/libcef/features:buildflags",
     "//cef/libcef/common/mojom",
     "//components/js_injection/common:common_mojom",
+    "//arkweb/glue:navigation_throttle_glue",
   ]
   if (is_arkweb_ext) {
     deps += [ "//ohos_nweb_ex:nweb_ex" ]
@@ -609,6 +610,13 @@ static_library("nweb_sources") {
     ]
   }
 
+  if (defined(arkweb_navigation_throttle) && arkweb_navigation_throttle) {
+    sources += [
+      "src/nweb_navigation_throttle_impl.cc",
+      "src/nweb_navigation_throttle_impl.h",
+    ]
+  }
+
   if (defined(arkweb_ex_fallback_proxy) && arkweb_ex_fallback_proxy) {
     sources += [
       "src/nweb_fallback_proxy.cc",
@@ -666,6 +674,7 @@ static_library("nweb_sources") {
     "//ohos_glue:ohos_nweb_glue_source",
     "//cef/libcef/features:buildflags",
     "//arkweb/build/features",
+    "//arkweb/glue:navigation_throttle_glue",
     "//v8:v8_headers",
   ]
 

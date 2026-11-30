@@ -42,6 +42,9 @@
 #include "nweb_handler.h"
 #include "nweb_handler_delegate.h"
 #include "nweb_inputmethod_client.h"
+#if BUILDFLAG(ARKWEB_NAVIGATION_THROTTLE)
+#include "nweb_navigation_throttle_impl.h"
+#endif
 #include "nweb_render_handler.h"
 
 #if BUILDFLAG(ARKWEB_USERAGENT)
@@ -1074,6 +1077,15 @@ void AbortDistill() override;
   bool GetAutoReloadEnabled() override;
 #endif
 
+#if BUILDFLAG(ARKWEB_NAVIGATION_THROTTLE)
+  void SetNavigationThrottle(
+      std::shared_ptr<NWebNavigationThrottleHandler> handler) override;
+  bool HasThrottleCallback() override;
+  void ResolveNavigationDefer(uint64_t deferId, bool proceed) override;
+  void RegisterThrottleDispatcherIfNeeded();
+  content::WebContents* GetWebContentsForThrottle();
+#endif
+
 #if BUILDFLAG(ARKWEB_EXT_HTTPS_UPGRADES)
   void EnableHttpsUpgrades(bool enable) override;
 #endif
@@ -1250,6 +1262,12 @@ void AbortDistill() override;
   CefRefPtr<NWebRenderHandler> render_handler_ = nullptr;
   std::shared_ptr<NWebEventHandler> event_handler_ = nullptr;
   std::shared_ptr<NWebPreferenceDelegate> preference_delegate_ = nullptr;
+#if BUILDFLAG(ARKWEB_NAVIGATION_THROTTLE)
+  std::shared_ptr<NWebNavigationThrottleImpl> navigation_throttle_impl_ =
+      nullptr;
+  content::WebContents* throttle_web_contents_ = nullptr;
+  bool throttle_dispatcher_registered_ = false;
+#endif
   std::shared_ptr<AIPageCommandDispatcher> ai_page_command_dispatcher_ = nullptr;
   std::shared_ptr<NWebFindDelegate> find_delegate_ = nullptr;
   std::unique_ptr<OHOS::NWeb::DisplayManagerAdapter> display_manager_adapter_ =

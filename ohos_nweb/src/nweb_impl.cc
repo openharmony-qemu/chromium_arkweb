@@ -9321,6 +9321,7 @@ bool NWebImpl::GetSubframeErrorPageEnabled() {
 }
 #endif
 
+
 #if BUILDFLAG(ARKWEB_ERROR_PAGE_AUTO_RELOAD)
 void NWebImpl::SetAutoReloadEnabled(bool enable) {
   if (nweb_delegate_ == nullptr) {
@@ -9336,6 +9337,31 @@ bool NWebImpl::GetAutoReloadEnabled() {
     return false;
   }
   return nweb_delegate_->GetAutoReloadEnabled();
+}
+#endif
+
+#if BUILDFLAG(ARKWEB_NAVIGATION_THROTTLE)
+void NWebImpl::SetNavigationThrottle(
+    std::shared_ptr<NWebNavigationThrottleHandler> handler) {
+  if (nweb_delegate_ == nullptr) {
+    WVLOG_E("SetNavigationThrottle: nweb delegate has not init, nweb_id = %{public}u", nweb_id_);
+    return;
+  }
+  nweb_delegate_->SetNavigationThrottle(std::move(handler));
+}
+
+bool NWebImpl::HasThrottleCallback() {
+  if (nweb_delegate_ == nullptr) {
+    return false;
+  }
+  return nweb_delegate_->HasThrottleCallback();
+}
+
+void NWebImpl::ResolveNavigationDefer(uint64_t deferId, bool proceed) {
+  if (nweb_delegate_ == nullptr) {
+    return;
+  }
+  nweb_delegate_->ResolveNavigationDefer(deferId, proceed);
 }
 #endif
 
