@@ -88,6 +88,7 @@
 #include "libcef/common/net/url_util_ex.h"
 #include "net/base/filename_util.h"
 #include "nweb_download_handler_delegate.h"
+#include "nweb_device_permission_handler_delegate.h"
 #include "nweb_find_delegate.h"
 #include "nweb_preference_delegate.h"
 #include "ui/events/gesture_detection/gesture_configuration.h"
@@ -166,6 +167,10 @@
 
 #if BUILDFLAG(ARKWEB_USERAGENT)
 #include "ohos_cef_ext/libcef/browser/alloy/alloy_browser_ua_config.h"
+#endif
+#if BUILDFLAG(IS_ARKWEB)
+#include "arkweb/chromium_ext/chrome/browser/usb/arkweb_usb_delegate.h"
+#include "content/public/browser/browser_thread.h"
 #endif
 
 namespace {
@@ -1192,6 +1197,107 @@ void NWebDelegate::RegisterWebDownloadDelegateListener(
       new NWebDownloadHandlerDelegate(preference_delegate_);
   delegate->RegisterWebDownloadDelegateListener(downloadDelegateListener);
   CefSetDownloadHandler(delegate);
+}
+
+void NWebDelegate::SetDevicePermissionDelegate(
+    std::shared_ptr<NWebDevicePermissionDelegate> delegate) {
+  LOG(INFO) << "NWebDelegate::SetDevicePermissionDelegate";
+  GetDevicePermissionHandlerDelegate()->SetDevicePermissionDelegate(delegate);
+
+#if BUILDFLAG(IS_ARKWEB)
+  // Handshake: query the app's full permission state. The ArkWebUsbDelegate
+  // singleton is created lazily, so use the deferring entry point (UI thread).
+  content::GetUIThreadTaskRunner({})->PostTask(
+      FROM_HERE,
+      base::BindOnce(
+          [](int32_t nweb_id) {
+            arkweb::ArkWebUsbDelegate::NotifyInitialDevicePermissionsOrDefer(
+                nweb_id);
+          },
+          static_cast<int32_t>(nweb_id_)));
+#endif  // BUILDFLAG(IS_ARKWEB)
+}
+
+void NWebDelegate::RevokeDevicePermissions(
+    NWebDevicePermissionHardwareType hardwareType,
+    const std::string& origin,
+    const NWebDevicePermissionDeviceIdentifier& device,
+    bool isIncognito) {
+  LOG(INFO) << "NWebDelegate::RevokeDevicePermissions";
+  if (hardwareType != NWebDevicePermissionHardwareType::USB) {
+    LOG(WARNING) << "RevokeDevicePermissions: only USB (0) is supported, "
+                    "hardwareType=" << static_cast<int32_t>(hardwareType);
+    return;
+  }
+#if BUILDFLAG(IS_ARKWEB)
+  auto* arkweb_delegate = arkweb::ArkWebUsbDelegate::GetInstance();
+  if (!arkweb_delegate) {
+    LOG(ERROR) << "RevokeDevicePermissions: no ArkWebUsbDelegate";
+    return;
+  }
+  // Overload semantics from the interface definition:
+  //   (hardwareType)                -> revoke everything of this type
+  //   (hardwareType, origin)        -> revoke all devices granted to 'origin'
+  //   (hardwareType, origin, device)-> revoke 'origin's grant of that device
+  if (!device.device_key.empty()) {
+    arkweb_delegate->RevokePermissionForOrigin(device.device_key, origin);
+  } else if (!origin.empty()) {
+    arkweb_delegate->RevokePermissionsForOrigin(origin);
+  } else {
+    arkweb_delegate->RevokePermission(std::string());
+  }
+#endif  // BUILDFLAG(IS_ARKWEB)
+}
+
+void NWebDelegate::SetGuardPolicy(
+    NWebDevicePermissionHardwareType hardwareType,
+    NWebDeviceGuardPolicy policy,
+    const std::string& origin,
+    bool isIncognito) {
+  if (hardwareType != NWebDevicePermissionHardwareType::USB) {
+    LOG(WARNING) << "SetGuardPolicy: only USB (0) is supported, hardwareType="
+                 << static_cast<int32_t>(hardwareType);
+    return;
+  }
+#if BUILDFLAG(IS_ARKWEB)
+  // Static call: works before the lazily-created singleton exists. Policies
+  // are scoped to this NWeb.
+  arkweb::ArkWebUsbDelegate::SetGuardPolicy(
+      static_cast<int32_t>(nweb_id_),
+      static_cast<int32_t>(hardwareType),
+      static_cast<int32_t>(policy),
+      origin,
+      isIncognito);
+#endif  // BUILDFLAG(IS_ARKWEB)
+}
+
+NWebDeviceGuardPolicy NWebDelegate::GetGuardPolicy(
+    NWebDevicePermissionHardwareType hardwareType,
+    const std::string& origin,
+    bool isIncognito) {
+  if (hardwareType != NWebDevicePermissionHardwareType::USB) {
+    LOG(WARNING) << "GetGuardPolicy: only USB (0) is supported, hardwareType="
+                 << static_cast<int32_t>(hardwareType);
+    return NWebDeviceGuardPolicy::ASK;
+  }
+#if BUILDFLAG(IS_ARKWEB)
+  // Static call: must not depend on the lazily created singleton.
+  return static_cast<NWebDeviceGuardPolicy>(
+      arkweb::ArkWebUsbDelegate::GetGuardPolicy(
+          static_cast<int32_t>(nweb_id_), static_cast<int32_t>(hardwareType),
+          origin, isIncognito));
+#else
+  return NWebDeviceGuardPolicy::ASK;
+#endif  // BUILDFLAG(IS_ARKWEB)
+}
+
+CefRefPtr<NWebDevicePermissionHandlerDelegate>
+NWebDelegate::GetDevicePermissionHandlerDelegate() {
+  if (device_permission_handler_delegate_ == nullptr) {
+    device_permission_handler_delegate_ =
+        new NWebDevicePermissionHandlerDelegate();
+  }
+  return device_permission_handler_delegate_;
 }
 
 void NWebDelegate::StartDownload(const char* url) {

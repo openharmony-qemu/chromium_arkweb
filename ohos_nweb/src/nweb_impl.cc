@@ -1924,6 +1924,20 @@ bool NWebImpl::HasActiveIncognitoNWeb() {
 }
 #endif  // BUILDFLAG(ARKWEB_ARKWEB_EXTENSIONS)
 
+// static
+std::vector<int32_t> NWebImpl::GetAllNWebIds() {
+  std::vector<int32_t> ids;
+  base::AutoLock lock_scope(nweb_map_lock_);
+  NWebMap* map = g_nweb_map.Pointer();
+  for (auto it = map->begin(); it != map->end(); ++it) {
+    auto nweb = it->second.lock();
+    if (nweb) {
+      ids.push_back(it->first);
+    }
+  }
+  return ids;
+}
+
 void NWebImpl::AddNWebToMap(uint32_t id, std::shared_ptr<NWebImpl>& nweb) {
   if (nweb) {
     base::AutoLock lock_scope(nweb_map_lock_);
@@ -6526,6 +6540,62 @@ void NWebImpl::PutWebDownloadDelegateCallback(
 
   nweb_delegate_->RegisterWebDownloadDelegateListener(
       web_download_delegate_listener);
+}
+
+void NWebImpl::SetDevicePermissionDelegate(
+    std::shared_ptr<NWebDevicePermissionDelegate> delegate) {
+  if (nweb_delegate_ == nullptr) {
+    WVLOG_E(
+        "SetDevicePermissionDelegate failed, nweb delegate is nullptr, "
+        "nweb_id = %{public}u",
+        nweb_id_);
+    return;
+  }
+  nweb_delegate_->SetDevicePermissionDelegate(delegate);
+}
+
+void NWebImpl::RevokeDevicePermissions(
+    NWebDevicePermissionHardwareType hardwareType,
+    const std::string& origin,
+    const NWebDevicePermissionDeviceIdentifier& device,
+    bool isIncognito) {
+  if (nweb_delegate_ == nullptr) {
+    WVLOG_E(
+        "RevokeDevicePermissions failed, nweb delegate is nullptr, "
+        "nweb_id = %{public}u",
+        nweb_id_);
+    return;
+  }
+  nweb_delegate_->RevokeDevicePermissions(hardwareType, origin, device, isIncognito);
+}
+
+void NWebImpl::SetGuardPolicy(
+    NWebDevicePermissionHardwareType hardwareType,
+    NWebDeviceGuardPolicy policy,
+    const std::string& origin,
+    bool isIncognito) {
+  if (nweb_delegate_ == nullptr) {
+    WVLOG_E(
+        "SetGuardPolicy failed, nweb delegate is nullptr, "
+        "nweb_id = %{public}u",
+        nweb_id_);
+    return;
+  }
+  nweb_delegate_->SetGuardPolicy(hardwareType, policy, origin, isIncognito);
+}
+
+NWebDeviceGuardPolicy NWebImpl::GetGuardPolicy(
+    NWebDevicePermissionHardwareType hardwareType,
+    const std::string& origin,
+    bool isIncognito) {
+  if (nweb_delegate_ == nullptr) {
+    WVLOG_E(
+        "GetGuardPolicy failed, nweb delegate is nullptr, "
+        "nweb_id = %{public}u",
+        nweb_id_);
+    return NWebDeviceGuardPolicy::ASK;
+  }
+  return nweb_delegate_->GetGuardPolicy(hardwareType, origin, isIncognito);
 }
 
 void NWebImpl::StartDownload(const char* url) {

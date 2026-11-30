@@ -740,6 +740,14 @@ class NWebImpl : public NWeb {
   static std::shared_ptr<NWebImpl> GetNWebSharedPtr(int32_t nweb_id);
   std::string GetUrl() override;
 
+  // Returns the NWebDelegateInterface for this NWeb. Used by
+  // GetDevicePermissionHandlerDelegateForNWeb() (declared in
+  // nweb_device_permission_handler_delegate.h) to route WebUSB chooser
+  // requests without exposing nweb_impl.h to the chrome/browser target.
+  std::shared_ptr<NWebDelegateInterface> GetNWebDelegateInterface() const {
+    return nweb_delegate_;
+  }
+
   CefRefPtr<CefClient> GetCefClient() const {
     return nweb_delegate_ ? nweb_delegate_->GetCefClient() : nullptr;
   }
@@ -865,6 +873,22 @@ class NWebImpl : public NWeb {
 
   void PutWebDownloadDelegateCallback(
       std::shared_ptr<NWebDownloadDelegateCallback>);
+  void SetDevicePermissionDelegate(
+      std::shared_ptr<NWebDevicePermissionDelegate> delegate) override;
+  void RevokeDevicePermissions(
+      NWebDevicePermissionHardwareType hardwareType,
+      const std::string& origin,
+      const NWebDevicePermissionDeviceIdentifier& device,
+      bool isIncognito) override;
+  void SetGuardPolicy(
+      NWebDevicePermissionHardwareType hardwareType,
+      NWebDeviceGuardPolicy policy,
+      const std::string& origin,
+      bool isIncognito) override;
+  NWebDeviceGuardPolicy GetGuardPolicy(
+      NWebDevicePermissionHardwareType hardwareType,
+      const std::string& origin,
+      bool isIncognito) override;
   void StartDownload(const char* url);
 #if BUILDFLAG(ARKWEB_EXT_DOWNLOAD)
   void StartDownload(const char* url, const DownloadUrlParameters& params);
@@ -1261,6 +1285,12 @@ class NWebImpl : public NWeb {
   // Profile::HasOTRProfile() reflects active incognito windows rather than
   // the always-existing OTR profile created at engine startup.
   static bool HasActiveIncognitoNWeb();
+
+  // Returns the IDs of all live NWeb instances. Used by device event
+  // dispatchers (e.g. ArkWebUsbDelegate) to notify every NWeb instance of
+  // device attach/detach events, not just those with already-granted
+  // permissions.
+  static std::vector<int32_t> GetAllNWebIds();
 
 #if BUILDFLAG(ARKWEB_SOFTWARE_COMPOSITOR)
   static void SetWholeWebDrawing();

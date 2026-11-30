@@ -25,6 +25,7 @@
 #include "capi/nweb_extension_callback.h"
 #include "capi/nweb_extension_javascript_item.h"
 #include "capi/nweb_web_translate_item.h"
+#include "nweb_device_permission_delegate.h"
 #include "cef_delegate/nweb_inputmethod_client.h"
 #include "third_party/ohos_ndk/includes/ohos_adapter/display_manager_adapter.h"
 #include "include/arkweb_client_ext.h"
@@ -86,6 +87,7 @@ struct RunJavaScriptParam;
 
 namespace OHOS::NWeb {
 class NWebValue;
+class NWebDevicePermissionHandlerDelegate;
 
 enum class DelegateDragAction {
   DRAG_START = 0,
@@ -148,6 +150,34 @@ class NWebDelegateInterface
   virtual void RegisterWebDownloadDelegateListener(
       std::shared_ptr<NWebDownloadDelegateCallback>
           downloadDelegateListener) = 0;
+  virtual void SetDevicePermissionDelegate(
+      std::shared_ptr<NWebDevicePermissionDelegate> delegate) = 0;
+  virtual void RevokeDevicePermissions(
+      NWebDevicePermissionHardwareType hardwareType,
+      const std::string& origin,
+      const NWebDevicePermissionDeviceIdentifier& device,
+      bool isIncognito) = 0;
+  virtual void SetGuardPolicy(
+      NWebDevicePermissionHardwareType hardwareType,
+      NWebDeviceGuardPolicy policy,
+      const std::string& origin,
+      bool isIncognito) = 0;
+  // Gets the effective guard policy for the given hardware type and origin
+  // (per-origin policy takes precedence over the global policy; ASK when
+  // neither is set). Default implementation returns ASK.
+  virtual NWebDeviceGuardPolicy GetGuardPolicy(
+      NWebDevicePermissionHardwareType hardwareType,
+      const std::string& origin,
+      bool isIncognito) {
+    return NWebDeviceGuardPolicy::ASK;
+  }
+  // Returns the device permission handler delegate, creating it if necessary.
+  // Used by ArkWebUsbDelegate::RunChooser to forward WebUSB chooser requests.
+  // Default implementation returns nullptr; NWebDelegate overrides this.
+  virtual CefRefPtr<NWebDevicePermissionHandlerDelegate>
+  GetDevicePermissionHandlerDelegate() {
+    return nullptr;
+  }
   virtual void StartDownload(const char* url) = 0;
 #if BUILDFLAG(ARKWEB_EXT_DOWNLOAD)
   virtual void StartDownload(const char* url,

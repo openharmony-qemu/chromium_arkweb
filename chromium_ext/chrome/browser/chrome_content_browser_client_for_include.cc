@@ -17,6 +17,7 @@
 #if BUILDFLAG(IS_ARKWEB_EXT)
 #include "arkweb/ohos_nweb_ex/build/features/features.h"
 #endif
+#include "arkweb/chromium_ext/chrome/browser/usb/arkweb_usb_delegate.h"
 #include "arkweb/chromium_ext/net/base/net_helpers.h"
 #include "content/public/browser/shared_cors_origin_access_list.h"
 
