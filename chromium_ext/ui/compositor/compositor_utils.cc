@@ -223,7 +223,7 @@ void CompositorUtils::SetTransformHint(uint32_t rotation) {
 #if BUILDFLAG(IS_ARKWEB)
   auto& props = OHOS::NWeb::OhosAdapterHelper::GetInstance()
                     .GetSystemPropertiesInstance();
-  if (props.GetStringParameter("web.ohos.dss.rotation", "false") == "false") {
+  if (!props.GetBoolParameter("web.ohos.dss.rotation", true)) {
     LOG(DEBUG) << "[DSS-DUAL] DSS rotation disabled by web.ohos.dss.rotation=false";
     return;
   }

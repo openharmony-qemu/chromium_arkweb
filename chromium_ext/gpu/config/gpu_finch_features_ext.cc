@@ -87,15 +87,15 @@ BASE_FEATURE(kDefaultPartialDraw,
 #endif
 
 #if BUILDFLAG(ARKWEB_VULKAN)
-// Reads the `web.ohos.dss.rotation` system parameter as the single DSS
-// rotation gate. Same param consumed by CompositorUtils::SetTransformHint,
+// Reads the `web.ohos.dss.rotation` system parameter as the single
+// DSS rotation gate. Same param consumed by CompositorUtils::SetTransformHint,
 // so both the transform-hint path and the orientation_mode path stay
 // consistent under one switch.
 bool IsArkWebVulkanRotationDssEnabled() {
   auto& system_properties_adapter = OHOS::NWeb::OhosAdapterHelper::GetInstance()
                                         .GetSystemPropertiesInstance();
-  return system_properties_adapter.GetStringParameter("web.ohos.dss.rotation",
-                                                      "false") != "false";
+  return system_properties_adapter.GetBoolParameter(
+      "web.ohos.dss.rotation", true);
 }
 #endif
 

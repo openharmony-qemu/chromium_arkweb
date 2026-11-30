@@ -55,13 +55,13 @@ GPU_EXPORT BASE_DECLARE_FEATURE(kDefaultPartialDraw);
 
 #if BUILDFLAG(ARKWEB_VULKAN)
 // Runtime switch for Vulkan rotation DSS. Reads the system parameter
-// `web.ohos.dss.rotation` (default "false") as the single source of truth.
-// When true, the Vulkan output device keeps hardware orientation mode so that
-// swapchain preTransform takes effect (preTransform == currentTransform enables
-// display server side hardware composition). When false (default), degrades to
-// kLogic (GPU pre-rotation). Toggle via:
-//   hdc shell param set web.ohos.dss.rotation true   → kHardware (DSS)
-//   hdc shell param set web.ohos.dss.rotation false  → kLogic (default)
+// `web.ohos.dss.rotation` (default true) as the single source of truth.
+// When true (default), the Vulkan output device keeps hardware orientation
+// mode so that swapchain preTransform takes effect (preTransform ==
+// currentTransform enables display server side hardware composition). When
+// false, degrades to kLogic (GPU pre-rotation). Toggle via:
+//   hdc shell param set web.ohos.dss.rotation true   → kHardware (DSS, default)
+//   hdc shell param set web.ohos.dss.rotation false  → kLogic
 // The same param also gates CompositorUtils::SetTransformHint, so both the
 // orientation_mode path and the transform-hint path stay consistent.
 bool IsArkWebVulkanRotationDssEnabled();
