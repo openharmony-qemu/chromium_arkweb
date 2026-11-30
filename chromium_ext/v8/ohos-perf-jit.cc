@@ -36,6 +36,7 @@
 #include "src/codegen/assembler.h"
 #include "src/codegen/source-position-table.h"
 #include "src/diagnostics/eh-frame.h"
+#include "src/objects/abstract-code-inl.h"
 #include "src/objects/code-kind.h"
 #include "src/objects/objects-inl.h"
 #include "src/objects/shared-function-info.h"
@@ -128,9 +129,8 @@ void PerfJitLogger::LogRecordedBuffer(
     const char* name,
     size_t length) {
   DisallowGarbageCollection no_gc;
-  PtrComprCageBase cage_base(isolate_);
   if (v8_flags.perf_basic_prof_only_functions) {
-    CodeKind code_kind = abstract_code->kind(isolate_);
+    CodeKind code_kind = abstract_code->kind();
     if (!CodeKindIsJSFunction(code_kind)) {
       return;
     }
@@ -142,14 +142,15 @@ void PerfJitLogger::LogRecordedBuffer(
     return;
   }
   // We only support non-interpreted functions.
-  if (!IsCode(abstract_code, isolate_)) {
+  if (!IsCode(abstract_code)) {
     return;
   }
 
   const char* code_name = name;
-  uint8_t* code_pointer = reinterpret_cast<uint8_t*>(abstract_code->InstructionStart(cage_base));
+  Tagged<Code> code = abstract_code->GetCode();
+  uint8_t* code_pointer = reinterpret_cast<uint8_t*>(code->instruction_start());
 
-  WriteJitCodeLoadEntry(code_pointer, abstract_code->InstructionSize(cage_base), code_name,
+  WriteJitCodeLoadEntry(code_pointer, code->instruction_size(), code_name,
                         length);
 }
 
