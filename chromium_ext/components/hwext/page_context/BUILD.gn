@@ -1,0 +1,39 @@
+# Copyright (c) 2026 Huawei Device Co., Ltd.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+source_set("features") {
+  sources = [ "features.cc", "features.h" ]
+  deps = [ "//base" ]
+}
+
+source_set("image_redactor") {
+  sources = [ "page_context_image_redactor.cc", "page_context_image_redactor.h" ]
+  public_deps = [ "//base", "//skia", "//ui/gfx/geometry" ]
+}
+
+source_set("image_redactor_unittests") {
+  testonly = true
+  sources = [ "page_context_image_redactor_unittest.cc" ]
+  deps = [ ":image_redactor", "//testing/gtest" ]
+}
+
+source_set("rules") {
+  sources = [ "redaction_rules.cc", "redaction_rules.h" ]
+  deps = [ "//base" ]
+}
+
+source_set("rules_unittests") {
+  testonly = true
+  sources = [ "redaction_rules_unittest.cc" ]
+  deps = [ ":rules", "//testing/gtest" ]
+}

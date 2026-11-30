@@ -1672,3 +1672,37 @@ if (is_arkweb_ext) {
     "//arkweb/chromium_ext/net/dns/public/resolve_info.h",
   ]
 }
+
+# PAGE minimal capture source registry. Host targets gate use with the feature.
+arkweb_page_context_content_browser_sources = [
+  "//arkweb/chromium_ext/content/browser/page_context/page_context_capture_support.cc",
+  "//arkweb/chromium_ext/content/browser/renderer_host/page_context_popup_capture.cc",
+  "//arkweb/chromium_ext/content/browser/renderer_host/page_context_popup_capture.h",
+]
+arkweb_page_context_content_public_browser_headers = [
+  "//arkweb/chromium_ext/content/browser/renderer_host/page_context_popup_capture.h",
+  "//arkweb/chromium_ext/content/browser/page_context/page_context_capture_support.h",
+]
+
+arkweb_page_context_blink_core_sources = [
+  "//arkweb/chromium_ext/third_party/blink/renderer/core/page_context_sensitive_node.cc",
+  "//arkweb/chromium_ext/third_party/blink/renderer/core/page_context_sensitive_node.h",
+]
+
+arkweb_page_context_blink_content_sources = [
+  "//arkweb/chromium_ext/third_party/blink/renderer/modules/content_extraction/page_context_collection.cc",
+  "//arkweb/chromium_ext/third_party/blink/renderer/modules/content_extraction/page_context_collection.h",
+]
+
+arkweb_page_context_optimization_guide_sources = [
+  "//arkweb/chromium_ext/components/optimization_guide/content/browser/page_context_collection.cc",
+  "//arkweb/chromium_ext/components/optimization_guide/content/browser/page_context_collection.h",
+]
+
+arkweb_page_context_content_unittest_sources = [
+  "//arkweb/chromium_ext/content/browser/renderer_host/page_context_popup_capture_unittest.cc",
+]
+
+arkweb_page_context_blink_modules_unittest_sources = [
+  "//arkweb/chromium_ext/third_party/blink/renderer/modules/content_extraction/page_context_collection_test.cc",
+]

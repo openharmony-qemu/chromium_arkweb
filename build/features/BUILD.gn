@@ -395,6 +395,8 @@ if (!enable_arkweb) {
 }
 
 buildflag_header("features") {
+  # Keep the C++ field declarations aligned with the gated native source lists.
+  _hwext_page_context_enabled = is_arkweb && arkweb_hwext_page_context
   header = "features.h"
   for_arkweb = true
 
@@ -407,6 +409,7 @@ buildflag_header("features") {
     "ARKWEB_API_PER=$arkweb_api_per",
     "ARKWEB_ADBLOCK=$arkweb_adblock",
     "ARKWEB_ARKWEB_EXTENSIONS=$arkweb_arkweb_extensions",
+    "ARKWEB_HWEXT_PAGE_CONTEXT=$_hwext_page_context_enabled",
     "ARKWEB_NOTIFICATION=$arkweb_notification",
     "ARKWEB_ASAN=$arkweb_asan",
     "ARKWEB_AUTOFILL=$arkweb_autofill",

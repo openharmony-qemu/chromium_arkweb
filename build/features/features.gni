@@ -34,6 +34,7 @@ declare_args() {
   arkweb_api_per = true
   arkweb_adblock = !is_component_build
   arkweb_arkweb_extensions = true
+  arkweb_hwext_page_context = is_arkweb
   arkweb_notification = true
   arkweb_asan = false
   arkweb_autofill = true

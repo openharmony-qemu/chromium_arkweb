@@ -1,0 +1,93 @@
+# Copyright (c) 2026 Huawei Device Co., Ltd.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+import("//arkweb/build/features/features.gni")
+import("//extensions/buildflags/buildflags.gni")
+import("//pdf/features.gni")
+
+assert(arkweb_hwext_page_context && enable_extensions_core)
+
+# Registration needs only the function declarations. Depending on the
+# implementation here would cycle through chrome/browser/extensions.
+source_set("api_headers") {
+  sources = [ "page_context_api.h" ]
+  public_deps = [ "//extensions/browser" ]
+}
+
+source_set("hwext") {
+  sources = [
+    "hwext_api_service.cc",
+    "hwext_api_service.h",
+    "page_context_api.cc",
+    "page_context_collection_entry.cc",
+    "page_context_request.cc",
+    "page_context_request.h",
+    "page_context_screenshot.cc",
+    "page_context_screenshot.h",
+    "typed_dict_converter.cc",
+    "typed_dict_converter.h",
+  ]
+  public_deps = [
+    ":api_headers",
+    "//base",
+    "//chrome/common/extensions/api",
+    "//components/content_extraction/content/browser",
+    "//components/optimization_guide/content/browser",
+    "//content/public/browser",
+    "//extensions/browser",
+    "//extensions/common",
+    "//mojo/public/cpp/bindings",
+    "//skia",
+    "//ui/gfx/geometry",
+  ]
+  deps = [
+    "//arkweb/build/features",
+    "//arkweb/chromium_ext/components/hwext/page_context:features",
+    "//arkweb/chromium_ext/components/hwext/page_context:image_redactor",
+    "//chrome/browser/extensions",
+    "//chrome/browser/page_content_annotations:fetcher",
+    "//content/public/common",
+    "//pdf:buildflags",
+    "//ui/gfx/codec",
+  ]
+  if (arkweb_arkweb_extensions) {
+    deps += [ "//ohos_nweb:cef_nweb" ]
+  }
+  if (enable_pdf) {
+    deps += [ "//components/pdf/browser", "//pdf/mojom" ]
+  }
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [
+    "page_context_api_unittest.cc",
+    "page_context_request_unittest.cc",
+    "page_context_screenshot_unittest.cc",
+    "typed_dict_converter_unittest.cc",
+  ]
+  deps = [
+    ":hwext",
+    "//arkweb/chromium_ext/components/hwext/page_context:features",
+    "//base/test:test_support",
+    "//chrome/test:test_support",
+    "//content/test:test_support",
+    "//extensions:test_support",
+    "//pdf:buildflags",
+    "//testing/gtest",
+    "//ui/gfx/codec",
+  ]
+  if (enable_pdf) {
+    deps += [ "//pdf/mojom" ]
+  }
+}
