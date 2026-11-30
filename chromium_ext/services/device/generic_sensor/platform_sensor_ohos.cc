@@ -17,6 +17,7 @@
 
 #include "base/functional/bind.h"
 #include "base/metrics/field_trial_params.h"
+#include "base/task/single_thread_task_runner.h"
 #include "services/device/public/cpp/device_features.h"
 
 #include "third_party/ohos_ndk/includes/ohos_adapter/ohos_adapter_helper.h"
