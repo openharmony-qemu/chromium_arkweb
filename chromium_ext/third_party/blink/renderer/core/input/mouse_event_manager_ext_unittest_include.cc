@@ -25,6 +25,7 @@
 #include "third_party/blink/renderer/core/page/autoscroll_controller.h"
 #include "third_party/blink/renderer/core/page/page.h"
 #include "arkweb/chromium_ext/base/ohos/sys_info_utils_ext.h"
+#include "third_party/blink/renderer/core/frame/local_frame.h"
 
 namespace blink {
 
@@ -762,6 +763,151 @@ TEST_F(MouseEventManagerExtTest, GetAbsImageRect_DisconnectedNode) {
   EXPECT_TRUE(SimTestExt::LogCheck("hit_image_node_ is nullptr or disconnected"));
   EXPECT_TRUE(res_rect.IsEmpty());
   EXPECT_EQ(nullptr, manager.hit_image_node_);
+}
+
+TEST_F(MouseEventManagerExtTest,
+       HandleCreateOverlayWhenDrag_MousePositionUnknown_StopsTimer) {
+  SetUpHtmlDefault();
+  auto& manager = GetMouseEventManagerExt();
+  manager.SetLastMousePositionAsUnknown();
+
+  WebMouseEvent mouse_move(
+      WebInputEvent::Type::kMouseMove, gfx::PointF(100, 100),
+      gfx::PointF(100, 100), WebPointerProperties::Button::kNoButton, 0,
+      WebInputEvent::kNoModifiers, WebInputEvent::GetStaticTimeStampForTests());
+  mouse_move.SetFrameScale(1);
+  HitTestLocation location(gfx::PointF(100, 100));
+  HitTestResult hit_result = GetHitTestResultForTest(gfx::PointF(100, 100));
+  MouseEventWithHitTestResults targeted_event(mouse_move, location, hit_result);
+
+  manager.create_overlay_timer_.Reset();
+  ASSERT_TRUE(manager.create_overlay_timer_.IsRunning());
+  manager.HandleCreateOverlayWhenDrag(targeted_event);
+  EXPECT_FALSE(manager.create_overlay_timer_.IsRunning());
+}
+
+TEST_F(MouseEventManagerExtTest,
+       CreateOverlayCallback_AnalyzerDisabled_DoesNotCreateOverlay) {
+  SetUpHtmlDefault();
+  auto& manager = GetMouseEventManagerExt();
+  GetLocalFrame().GetSettings()->SetImageAnalyzerEnabled(false);
+  manager.last_mouse_drag_ = CreateTestMouseEvent(
+      WebInputEvent::Type::kMouseDown, gfx::PointF(100, 100));
+
+  manager.CreateOverlayCallback();
+  EXPECT_FALSE(manager.overlay_creating_);
+  EXPECT_FALSE(manager.create_overlay_timer_.IsRunning());
+}
+
+TEST_F(MouseEventManagerExtTest, IsValidOverlayNode_NonImageNode_ReturnsFalse) {
+  SetUpHtmlDefault();
+  Element* element = GetDocument().getElementById(AtomicString("overlay"));
+  ASSERT_NE(nullptr, element);
+  ASSERT_TRUE(element->isConnected());
+
+  EXPECT_FALSE(GetMouseEventManagerExt().IsValidOverlayNode(element));
+}
+
+TEST_F(MouseEventManagerExtTest,
+       CloseImageOverlay_InProgressWithClient_LogsStart) {
+  SetUpHtmlDefault();
+  auto& manager = GetMouseEventManagerExt();
+  manager.overlay_in_progress_ = true;
+
+  SimTestExt::LogCatch();
+  manager.CloseImageOverlay();
+  EXPECT_TRUE(SimTestExt::LogCheck("CloseImageOverlay: start"));
+  EXPECT_TRUE(manager.overlay_in_progress_);
+}
+
+TEST_F(MouseEventManagerExtTest,
+       GetAbsImageRect_ConnectedNodeWithLayout_ReturnsRect) {
+  SetUpHtmlDefault();
+  auto result = GetHitTestResultForTest(gfx::PointF(100, 100));
+  Node* node = result.InnerNodeOrImageMapImage();
+  ASSERT_NE(nullptr, node);
+  ASSERT_TRUE(node->isConnected());
+  ASSERT_NE(nullptr, node->GetLayoutBox());
+  SetHitImageNodeForTest(node);
+
+  gfx::RectF rect;
+  GetMouseEventManagerExt().GetAbsImageRect(rect);
+  EXPECT_FALSE(rect.IsEmpty());
+  EXPECT_EQ(node, GetMouseEventManagerExt().hit_image_node_);
+}
+
+TEST_F(MouseEventManagerExtTest,
+       GetAbsImageRect_FrameViewNull_ClearsImageNode) {
+  SetUpHtmlDefault();
+  auto result = GetHitTestResultForTest(gfx::PointF(100, 100));
+  Node* node = result.InnerNodeOrImageMapImage();
+  ASSERT_NE(nullptr, node);
+  ASSERT_NE(nullptr, node->GetLayoutBox());
+  SetHitImageNodeForTest(node);
+
+  auto* view = GetLocalFrame().View();
+  ASSERT_NE(nullptr, view);
+  GetLocalFrame().SetView(nullptr);
+
+  SimTestExt::LogCatch();
+  gfx::RectF rect;
+  GetMouseEventManagerExt().GetAbsImageRect(rect);
+  GetLocalFrame().SetView(view);
+
+  EXPECT_TRUE(SimTestExt::LogCheck("frame or frame view is nullptr"));
+  EXPECT_TRUE(rect.IsEmpty());
+  EXPECT_EQ(nullptr, GetMouseEventManagerExt().hit_image_node_);
+}
+
+TEST_F(MouseEventManagerExtTest,
+       HandleCreateOverlay_FrameViewNull_ReturnsEarly) {
+  SetUpHtmlDefault();
+  auto& manager = GetMouseEventManagerExt();
+  CreateOverlayEventBuilder event(gfx::PointF(100, 100));
+
+  auto* view = GetLocalFrame().View();
+  ASSERT_NE(nullptr, view);
+  GetLocalFrame().SetView(nullptr);
+
+  SimTestExt::LogCatch();
+  manager.HandleGestureCreateOverlay(event);
+  GetLocalFrame().SetView(view);
+
+  EXPECT_TRUE(SimTestExt::LogCheck("frame_ is nullptr!"));
+  EXPECT_FALSE(manager.overlay_creating_);
+}
+
+TEST_F(MouseEventManagerExtTest, HandleCreateOverlay_EmptyImageUrl_Returns) {
+  SetUpHtmlDefault();
+  auto& manager = GetMouseEventManagerExt();
+  CreateOverlayEventBuilder event(gfx::PointF(100, 500));
+
+  SimTestExt::LogCatch();
+  manager.HandleGestureCreateOverlay(event);
+
+  EXPECT_TRUE(SimTestExt::LogCheck("invalid or has no image"));
+  EXPECT_FALSE(manager.overlay_creating_);
+}
+
+TEST_F(MouseEventManagerExtTest,
+       CloseImageOverlayWhenMousePress_FrameViewNull_KeepsOverlay) {
+  SetUpHtmlDefault();
+  auto& manager = GetMouseEventManagerExt();
+  WebMouseEvent mouse_event = CreateTestMouseEvent(
+      WebInputEvent::Type::kMouseDown, gfx::PointF(100, 100));
+  HitTestLocation location(gfx::PointF(100, 100));
+  HitTestResult hit_result = GetHitTestResultForTest(gfx::PointF(100, 100));
+  MouseEventWithHitTestResults event(mouse_event, location, hit_result);
+  manager.SetOverlayInProgress(true);
+
+  auto* view = GetLocalFrame().View();
+  ASSERT_NE(nullptr, view);
+  GetLocalFrame().SetView(nullptr);
+
+  manager.CloseImageOverlayWhenMousePress(event);
+  GetLocalFrame().SetView(view);
+
+  EXPECT_TRUE(manager.GetOverlayInProgress());
 }
 
 }  // namespace blink

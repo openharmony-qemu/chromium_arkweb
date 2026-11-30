@@ -2875,4 +2875,273 @@ TEST_F(ContextMenuControllerTest, HandleArkWebContextMenuTest_LinkUrlComputesRec
   EXPECT_FALSE(data_.image_rect.IsEmpty());
 }
 
+namespace {
+
+class ScopedDisableNwebExSwitch {
+ public:
+  ScopedDisableNwebExSwitch()
+      : command_line_(base::CommandLine::ForCurrentProcess()),
+        had_switch_(command_line_->HasSwitch(::switches::kEnableNwebEx)) {
+    command_line_->RemoveSwitch(::switches::kEnableNwebEx);
+  }
+  ~ScopedDisableNwebExSwitch() {
+    if (had_switch_) {
+      command_line_->AppendSwitch(::switches::kEnableNwebEx);
+    }
+  }
+
+ private:
+  base::CommandLine* command_line_;
+  bool had_switch_;
+};
+
+}  // namespace
+
+#if BUILDFLAG(ARKWEB_EXT_FREE_COPY)
+TEST_F(ContextMenuControllerTest, ShouldShowFreeCopyMenuTest_NotSelectable) {
+  ContextMenuAllowedScope context_menu_allowed_scope;
+
+  GetDocument()->documentElement()->SetHTMLUnsafeWithoutTrustedTypes(R"HTML(
+    <body>
+      <style>
+        #unselectable {
+          user-select: none;
+          -webkit-user-modify: read-only;
+        }
+      </style>
+      <div id='unselectable'>This is a sample text.</div>
+    </body>
+  )HTML");
+  GetDocument()->UpdateStyleAndLayout(DocumentUpdateReason::kTest);
+
+  Node* node = GetDocument()->getElementById(AtomicString("unselectable"));
+  ASSERT_TRUE(node != nullptr);
+  ASSERT_TRUE(node->GetLayoutObject() != nullptr);
+  EXPECT_FALSE(node->GetLayoutObject()->IsSelectable());
+
+  HitTestResult hit_test_result_;
+  hit_test_result_.SetInnerNode(node);
+
+  auto& helper =
+      web_view_helper_.GetWebView()->GetPage()->GetContextMenuController();
+  auto ext = helper.AsContextMenuControllerExt();
+  ASSERT_TRUE(ext != nullptr);
+
+  EXPECT_FALSE(ext->ShouldShowFreeCopyMenu(hit_test_result_));
+}
+#endif
+
+TEST_F(ContextMenuControllerTest, GetImgUrlTest_NoBackgroundContinues) {
+  ScopedDisableNwebExSwitch disable_nweb_ex;
+  ContextMenuAllowedScope context_menu_allowed_scope;
+
+  GetDocument()->documentElement()->SetHTMLUnsafeWithoutTrustedTypes(R"HTML(
+    <body>
+      <div id='container'>
+        <div id='plain'>plain text</div>
+      </div>
+    </body>
+  )HTML");
+  GetDocument()->UpdateStyleAndLayout(DocumentUpdateReason::kTest);
+
+  Node* container = GetDocument()->getElementById(AtomicString("container"));
+  ASSERT_TRUE(container != nullptr);
+  Node* plain = GetDocument()->getElementById(AtomicString("plain"));
+  ASSERT_TRUE(plain != nullptr);
+
+  ContextMenuData data_;
+  HitTestResult hit_test_result_;
+  PhysicalOffset offset(LayoutUnit(50), LayoutUnit(50));
+  HitTestLocation location(offset);
+  PhysicalRect rect(PhysicalOffset(0, 0), PhysicalSize(100, 100));
+  hit_test_result_.SetInnerNode(container);
+  hit_test_result_.AddNodeToListBasedTestResult(plain, location, rect);
+
+  auto& helper =
+      web_view_helper_.GetWebView()->GetPage()->GetContextMenuController();
+  auto ext = helper.AsContextMenuControllerExt();
+  ASSERT_TRUE(ext != nullptr);
+
+  ext->GetImgUrl(hit_test_result_, data_, kMenuSourceLongPress);
+  EXPECT_TRUE(data_.src_url.is_empty());
+}
+
+TEST_F(ContextMenuControllerTest, GetImgUrlTest_BackgroundUriValue) {
+  ScopedDisableNwebExSwitch disable_nweb_ex;
+  RegisterMockedImageURLLoad("http://test.png");
+  ContextMenuAllowedScope context_menu_allowed_scope;
+
+  GetDocument()->documentElement()->SetHTMLUnsafeWithoutTrustedTypes(R"HTML(
+    <body>
+      <div id='container'>
+        <div id='bg' style="background-image:url('http://test.png');">bg</div>
+      </div>
+    </body>
+  )HTML");
+  GetDocument()->UpdateStyleAndLayout(DocumentUpdateReason::kTest);
+
+  Node* container = GetDocument()->getElementById(AtomicString("container"));
+  ASSERT_TRUE(container != nullptr);
+  Node* bg = GetDocument()->getElementById(AtomicString("bg"));
+  ASSERT_TRUE(bg != nullptr);
+
+  ContextMenuData data_;
+  HitTestResult hit_test_result_;
+  PhysicalOffset offset(LayoutUnit(50), LayoutUnit(50));
+  HitTestLocation location(offset);
+  PhysicalRect rect(PhysicalOffset(0, 0), PhysicalSize(100, 100));
+  hit_test_result_.SetInnerNode(container);
+  hit_test_result_.AddNodeToListBasedTestResult(bg, location, rect);
+
+  auto& helper =
+      web_view_helper_.GetWebView()->GetPage()->GetContextMenuController();
+  auto ext = helper.AsContextMenuControllerExt();
+  ASSERT_TRUE(ext != nullptr);
+
+  ext->GetImgUrl(hit_test_result_, data_, kMenuSourceLongPress);
+  EXPECT_TRUE(data_.src_url.is_empty());
+}
+
+TEST_F(ContextMenuControllerTest, FindImgUrlTest_SrcUrlNotEmptySkips) {
+  ScopedDisableNwebExSwitch disable_nweb_ex;
+  ContextMenuAllowedScope context_menu_allowed_scope;
+
+  GetDocument()->documentElement()->SetHTMLUnsafeWithoutTrustedTypes(R"HTML(
+    <body>
+      <a id='link' href='https://example.com'>
+        <img id='img' src='http://test.png' alt='Test'>
+      </a>
+    </body>
+  )HTML");
+  GetDocument()->UpdateStyleAndLayout(DocumentUpdateReason::kTest);
+
+  Element* link = GetDocument()->getElementById(AtomicString("link"));
+  ASSERT_TRUE(link != nullptr);
+
+  ContextMenuData data_;
+  data_.src_url = GURL("http://existing.png");
+  HitTestResult hit_test_result_;
+  hit_test_result_.SetURLElement(link);
+  hit_test_result_.SetInnerNode(link);
+
+  PhysicalOffset point(LayoutUnit(5), LayoutUnit(5));
+
+  auto& helper =
+      web_view_helper_.GetWebView()->GetPage()->GetContextMenuController();
+  auto ext = helper.AsContextMenuControllerExt();
+  ASSERT_TRUE(ext != nullptr);
+
+  ext->FindImgUrl(data_, hit_test_result_, point);
+  EXPECT_EQ(data_.src_url, GURL("http://existing.png"));
+  EXPECT_FALSE(data_.has_image_contents);
+}
+
+namespace {
+
+void SelectTextRange(Document* document, Node* node, int start, int end) {
+  document->GetFrame()->Selection().SetSelection(
+      SelectionInDOMTree::Builder()
+          .Collapse(Position(node, start))
+          .Extend(Position(node, end))
+          .Build(),
+      SetSelectionOptions());
+  base::RunLoop().RunUntilIdle();
+}
+
+}  // namespace
+
+TEST_F(ContextMenuControllerTest, HandleArkWebContextMenuTest_FreeCopySetsSelectedText) {
+  ContextMenuAllowedScope context_menu_allowed_scope;
+
+  GetDocument()->documentElement()->SetHTMLUnsafeWithoutTrustedTypes(R"HTML(
+    <body>
+      <p id='first'>This is a sample text.</p>
+    </body>
+  )HTML");
+
+  Node* first_paragraph =
+      GetDocument()->getElementById(AtomicString("first"))->firstChild();
+  ASSERT_TRUE(first_paragraph != nullptr);
+
+  SelectTextRange(GetDocument(), first_paragraph, 5, 9);
+  EXPECT_EQ(GetDocument()->GetFrame()->Selection().SelectedText(), "is a");
+
+  ContextMenuData data_;
+  HitTestResult hit_test_result_;
+  LocalFrame* frame_ = GetDocument()->GetFrame();
+  LocalFrame* selected_frame_ = GetDocument()->GetFrame();
+  data_.selected_text.clear();
+
+  GetDocument()->GetPage()->GetSettings().SetContextMenuCustomization(true);
+
+  auto& helper =
+      web_view_helper_.GetWebView()->GetPage()->GetContextMenuController();
+  auto ext = helper.AsContextMenuControllerExt();
+  ASSERT_TRUE(ext != nullptr);
+
+  ext->HandleArkWebContextMenu(data_, frame_, hit_test_result_, selected_frame_,
+                               kMenuSourceShowFreeCopyMenu);
+  EXPECT_EQ(data_.selected_text, "is a");
+}
+
+TEST_F(ContextMenuControllerTest, HandleArkWebContextMenuTest_FreeCopyDisabled) {
+  ContextMenuAllowedScope context_menu_allowed_scope;
+
+  GetDocument()->documentElement()->SetHTMLUnsafeWithoutTrustedTypes(R"HTML(
+    <body>
+      <p id='first'>This is a sample text.</p>
+    </body>
+  )HTML");
+
+  Node* first_paragraph =
+      GetDocument()->getElementById(AtomicString("first"))->firstChild();
+  ASSERT_TRUE(first_paragraph != nullptr);
+
+  SelectTextRange(GetDocument(), first_paragraph, 5, 9);
+
+  ContextMenuData data_;
+  HitTestResult hit_test_result_;
+  LocalFrame* frame_ = GetDocument()->GetFrame();
+  LocalFrame* selected_frame_ = GetDocument()->GetFrame();
+  data_.selected_text.clear();
+  data_.is_selectable = true;
+
+  GetDocument()->GetPage()->GetSettings().SetContextMenuCustomization(false);
+
+  auto& helper =
+      web_view_helper_.GetWebView()->GetPage()->GetContextMenuController();
+  auto ext = helper.AsContextMenuControllerExt();
+  ASSERT_TRUE(ext != nullptr);
+
+  ext->HandleArkWebContextMenu(data_, frame_, hit_test_result_, selected_frame_,
+                               kMenuSourceShowFreeCopyMenu);
+  EXPECT_TRUE(data_.selected_text.empty());
+  EXPECT_FALSE(data_.is_selectable);
+}
+
+TEST_F(ContextMenuControllerTest, HandleArkWebContextMenuTest_ImageMediaNullFrame) {
+  ContextMenuAllowedScope context_menu_allowed_scope;
+
+  GetDocument()->documentElement()->SetHTMLUnsafeWithoutTrustedTypes(R"HTML(
+    <body>
+      <p id='first'>This is a sample text.</p>
+    </body>
+  )HTML");
+
+  ContextMenuData data_;
+  HitTestResult hit_test_result_;
+  LocalFrame* selected_frame_ = GetDocument()->GetFrame();
+  data_.media_type = mojom::blink::ContextMenuDataMediaType::kImage;
+  data_.link_url = GURL();
+
+  auto& helper =
+      web_view_helper_.GetWebView()->GetPage()->GetContextMenuController();
+  auto ext = helper.AsContextMenuControllerExt();
+  ASSERT_TRUE(ext != nullptr);
+
+  ext->HandleArkWebContextMenu(data_, nullptr, hit_test_result_, selected_frame_,
+                               kMenuSourceLongPress);
+  EXPECT_TRUE(data_.image_rect.IsEmpty());
+}
+
 }  // namespace blink
