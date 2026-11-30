@@ -19,7 +19,6 @@
 #include "base/metrics/field_trial.h"
 #include "base/metrics/persistent_memory_allocator.h"
 #include "base/pickle.h"
-#include "third_party/bounds_checking_function/include/securec.h"
 
 namespace base {
 FeatureListUtils::FeatureListUtils(FeatureList* feature_list)
@@ -94,20 +93,11 @@ void FeatureListUtils::AddFeatureToField(PersistentMemoryAllocator* allocator,
       pickle.WriteString(override.second.field_trial->trial_name());
     }
 
-    size_t total_size = sizeof(FeatureEntry) + pickle.size();
-    FeatureEntry* entry = allocator->New<FeatureEntry>(total_size);
+    FeatureEntry* entry = FeatureEntry::Create(
+        allocator, override.second.overridden_state, pickle);
     if (!entry) {
       LOG(ERROR) << "AddFeatureToField allocator error";
       return;
-    }
-
-    entry->override_state = override.second.overridden_state;
-    entry->pickle_size = pickle.size();
-
-    char* dst = reinterpret_cast<char*>(entry) + sizeof(FeatureEntry);
-    int ret = memcpy_s(dst, pickle.size(), pickle.data(), pickle.size());
-    if (ret != EOK) {
-      LOG(ERROR) << "AddFeatureToField failed, call memcpy_s ret = " << ret;
     }
 
     allocator->MakeIterable(entry);
