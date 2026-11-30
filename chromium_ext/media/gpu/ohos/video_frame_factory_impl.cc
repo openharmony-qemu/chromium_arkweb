@@ -239,20 +239,20 @@ void VideoFrameFactoryImpl::CreateVideoFrame_OnImageReady(
 
   scoped_refptr<VideoFrame> frame = VideoFrame::WrapSharedImage(
       pixel_format, std::move(record.shared_image), gpu::SyncToken(),
-      VideoFrame::ReleaseMailboxCB(), frame_info.coded_size,
-      frame_info.visible_rect, natural_size, timestamp);
-
-  LOG(DEBUG) << "CreateVideoFrame_OnImageReady frame id : "
-             << frame->unique_id();
-
-  frame->set_ycbcr_info(frame_info.ycbcr_info);
-  frame->set_color_space(color_space);
+      VideoFrame::ReleaseMailboxCB(), frame_info.visible_rect, natural_size,
+      timestamp);
 
   if (!frame) {
     LOG(ERROR) << " failed to create video frame";
     std::move(output_cb).Run(nullptr);
     return;
   }
+
+  LOG(DEBUG) << "CreateVideoFrame_OnImageReady frame id : "
+             << frame->unique_id();
+
+  frame->set_ycbcr_info(frame_info.ycbcr_info);
+  frame->set_color_space(color_space);
 
   frame->metadata().copy_required = video_frame_copy_required;
   frame->metadata().allow_overlay = is_color_space_supported;
