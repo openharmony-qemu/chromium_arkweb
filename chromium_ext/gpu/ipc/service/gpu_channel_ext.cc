@@ -32,9 +32,9 @@ GpuChannelExt::GpuChannelExt(GpuChannelManager* gpu_channel_manager,
                              scoped_refptr<base::SingleThreadTaskRunner> io_task_runner,
                              int32_t client_id,
                              uint64_t client_tracing_id,
-                             bool is_gpu_host,
-                             bool enable_extra_handles_validation,
-                             const gfx::GpuExtraInfo& gpu_extra_info)
+                             viz::mojom::GpuClientType client_type,
+                             const gpu::GPUInfo& gpu_info,
+                             const gpu::GpuFeatureInfo& gpu_feature_info)
     : GpuChannel(gpu_channel_manager,
                  channel_token,
                  scheduler,
@@ -44,9 +44,9 @@ GpuChannelExt::GpuChannelExt(GpuChannelManager* gpu_channel_manager,
                  io_task_runner,
                  client_id,
                  client_tracing_id,
-                 is_gpu_host,
-                 enable_extra_handles_validation,
-                 gpu_extra_info) {}
+                 client_type,
+                 gpu_info,
+                 gpu_feature_info) {}
 
 GpuChannelExt::~GpuChannelExt() {
 #if BUILDFLAG(ARKWEB_BLANK_OPTIMIZE)
