@@ -7,6 +7,7 @@
 #include "arkweb/chromium_ext/services/network/prp_preload/include/page_res_parallel_preload_mgr.h"
 #include "arkweb/chromium_ext/services/network/prp_preload/src/preload_runner/preconnect_runner.h"
 #include "base/logging.h"
+#include "base/task/single_thread_task_runner.h"
 #include "net/http/http_util.h"
 
 namespace {
