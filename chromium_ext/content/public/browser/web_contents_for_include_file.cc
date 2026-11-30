@@ -42,3 +42,7 @@
 #if BUILDFLAG(ARKWEB_PASSWORD_AUTOFILL)
 #include "arkweb/ohos_nweb/include/nweb_vault_plain_text_callback.h"
 #endif
+
+#if BUILDFLAG(ARKWEB_USERAGENT)
+#include "arkweb/ohos_nweb/include/nweb_web_site_config_callback.h"
+#endif

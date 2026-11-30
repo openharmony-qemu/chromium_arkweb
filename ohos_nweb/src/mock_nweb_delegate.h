@@ -127,6 +127,10 @@ class MockNWebDelegate : public NWebDelegateInterface {
               PutVaultPlainTextCallback,
               (std::shared_ptr<OHOS::NWeb::NWebVaultPlainTextCallback> callback),
               (override));
+  MOCK_METHOD(void,
+              PutWebSiteConfigCallback,
+              (std::shared_ptr<OHOS::NWeb::NWebWebSiteConfigCallback> callback),
+              (override));
 #if BUILDFLAG(ARKWEB_INPUT_EVENTS)
   MOCK_METHOD(void,
               SetNWebDelegateInterface,

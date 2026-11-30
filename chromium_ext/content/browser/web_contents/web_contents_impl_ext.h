@@ -296,6 +296,13 @@ class CONTENT_EXPORT WebContentsImplExt : public WebContentsImpl {
       std::shared_ptr<OHOS::NWeb::NWebVaultPlainTextCallback> callback) override;
 #endif
 
+#if BUILDFLAG(ARKWEB_USERAGENT)
+  std::shared_ptr<OHOS::NWeb::NWebWebSiteConfigCallback>
+  GetWebSiteConfigCallback() override;
+  void SetWebSiteConfigCallback(
+      std::shared_ptr<OHOS::NWeb::NWebWebSiteConfigCallback> callback) override;
+#endif
+
 #if BUILDFLAG(ARKWEB_EXT_FREE_COPY)
   bool is_selectable_ = false;
   void SetShouldShowFreeCopyMenu(bool is_selectable) {
@@ -550,6 +557,10 @@ private:
 #endif
 #if BUILDFLAG(ARKWEB_PASSWORD_AUTOFILL)
   std::shared_ptr<OHOS::NWeb::NWebVaultPlainTextCallback> vault_plain_text_callback_ = nullptr;
+#endif
+#if BUILDFLAG(ARKWEB_USERAGENT)
+  std::shared_ptr<OHOS::NWeb::NWebWebSiteConfigCallback>
+      website_config_callback_ = nullptr;
 #endif
 #if BUILDFLAG(ARKWEB_SAFEBROWSING)
   bool safe_browsing_strict_mode_ = false;
