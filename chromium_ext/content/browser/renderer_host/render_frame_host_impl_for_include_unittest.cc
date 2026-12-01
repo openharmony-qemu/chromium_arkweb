@@ -23,6 +23,16 @@
 #include "content/browser/loader/file_url_loader_factory.h"
 #include "content/public/common/alternative_error_page_override_info.mojom.h"
 #include "third_party/blink/public/common/navigation/navigation_params.h"
+#include "components/download/public/common/download_url_parameters.h"
+#include "content/common/navigation_client.mojom.h"
+#include "net/base/net_errors.h"
+#include "net/dns/public/resolve_error_info.h"
+#include "net/traffic_annotation/network_traffic_annotation_test_helper.h"
+#include "third_party/blink/public/mojom/devtools/console_message.mojom.h"
+#include "third_party/blink/public/mojom/frame/frame.mojom.h"
+#include <fcntl.h>
+
+extern "C" __attribute__((weak)) int __llvm_profile_write_file(void);
 
 namespace content {
 
@@ -54,6 +64,10 @@ public:
 
   const RenderFrameHostImpl::PageCloseState expect_page_close_state =
       RenderFrameHostImpl::PageCloseState::kNotClosing;
+
+  net::Error TestGetNetErrorCode(RenderFrameHostImpl* rfh) {
+    return rfh->GetNetErrorCode();
+  }
 };
 
 TEST_F(RenderFrameHostImplForIncludeTest, SendAccessibilityEvent_BasicCall) {
@@ -566,14 +580,222 @@ TEST_F(RenderFrameHostImplForIncludeTest, NotifyContextMenuWillShow_BasicCall) {
 }
 #endif  // BUILDFLAG(ARKWEB_EXT_FREE_COPY)
 
+#if BUILDFLAG(IS_ARKWEB)
+TEST_F(RenderFrameHostImplForIncludeTest, ExecuteJavaScriptExt_WithCallback) {
+  RenderFrameHostImpl* rfh = main_test_rfh();
+  // fd ownership is transferred into the mojo platform handle; leak it on
+  // purpose to avoid a double close.
+  int fd = open("/dev/null", O_RDONLY);
+  ASSERT_GE(fd, 0);
+  ASSERT_NO_FATAL_FAILURE(
+      rfh->ExecuteJavaScriptExt(fd, 16, base::DoNothing()));
+}
+
+TEST_F(RenderFrameHostImplForIncludeTest, ExecuteJavaScriptExt_WithoutCallback) {
+  RenderFrameHostImpl* rfh = main_test_rfh();
+  int fd = open("/dev/null", O_RDONLY);
+  ASSERT_GE(fd, 0);
+  ASSERT_NO_FATAL_FAILURE(rfh->ExecuteJavaScriptExt(
+      fd, 16, RenderFrameHost::JavaScriptResultCallback()));
+}
+#endif  // BUILDFLAG(IS_ARKWEB)
+
+#if BUILDFLAG(ARKWEB_ERROR_PAGE)
+namespace {
+class StubNavigationClient : public mojom::NavigationClient {
+ public:
+  void CommitNavigation(
+      blink::mojom::CommonNavigationParamsPtr common_params,
+      blink::mojom::CommitNavigationParamsPtr request_params,
+      network::mojom::URLResponseHeadPtr response_head,
+      mojo::ScopedDataPipeConsumerHandle response_body,
+      network::mojom::URLLoaderClientEndpointsPtr url_loader_client_endpoints,
+      std::unique_ptr<blink::PendingURLLoaderFactoryBundle>
+          subresource_loader_factories,
+      std::optional<std::vector<blink::mojom::TransferrableURLLoaderPtr>>
+          subresource_overrides,
+      blink::mojom::ControllerServiceWorkerInfoPtr controller_service_worker_info,
+      blink::mojom::ServiceWorkerContainerInfoForClientPtr container_info,
+      mojo::PendingRemote<network::mojom::URLLoaderFactory>
+          subresource_proxying_loader_factory,
+      mojo::PendingRemote<network::mojom::URLLoaderFactory>
+          keep_alive_loader_factory,
+      mojo::PendingAssociatedRemote<blink::mojom::FetchLaterLoaderFactory>
+          fetch_later_loader_factory,
+      const blink::DocumentToken& document_token,
+      const base::UnguessableToken& devtools_navigation_token,
+      const base::Uuid& base_auction_nonce,
+      const std::optional<std::vector<network::ParsedPermissionsPolicyDeclaration>>&
+          permissions_policy,
+      blink::mojom::PolicyContainerPtr policy_container,
+      mojo::PendingRemote<blink::mojom::CodeCacheHost> code_cache_host,
+      mojo::PendingRemote<blink::mojom::CodeCacheHost>
+          code_cache_host_for_background,
+      mojom::CookieManagerInfoPtr cookie_manager_info,
+      mojom::StorageInfoPtr storage_info,
+      CommitNavigationCallback callback) override {}
+
+  void CommitFailedNavigation(
+      blink::mojom::CommonNavigationParamsPtr common_params,
+      blink::mojom::CommitNavigationParamsPtr request_params,
+      bool has_stale_copy_in_cache,
+      int32_t error_code,
+      int32_t extended_error_code,
+      const net::ResolveErrorInfo& resolve_error_info,
+      const std::optional<std::string>& error_page_content,
+      std::unique_ptr<blink::PendingURLLoaderFactoryBundle>
+          subresource_loader_factories,
+      const blink::DocumentToken& document_token,
+      const base::UnguessableToken& devtools_navigation_token,
+      blink::mojom::PolicyContainerPtr policy_container,
+      mojom::AlternativeErrorPageOverrideInfoPtr alternative_error_page_info,
+      CommitFailedNavigationCallback callback) override {}
+};
+}  // namespace
+
+TEST_F(RenderFrameHostImplForIncludeTest, CommitFailedNavigation_GenericError) {
+  RenderFrameHostImpl* rfh = main_test_rfh();
+  StubNavigationClient navigation_client;
+  auto common_params = blink::mojom::CommonNavigationParams::New();
+  auto commit_params = blink::mojom::CommitNavigationParams::New();
+  net::ResolveErrorInfo resolve_error_info;
+  blink::DocumentToken document_token;
+  auto devtools_navigation_token = base::UnguessableToken::Create();
+  auto policy_container = blink::mojom::PolicyContainer::New();
+  ASSERT_NO_FATAL_FAILURE(rfh->CommitFailedNavigation(
+      &navigation_client,
+      nullptr,
+      std::move(common_params),
+      std::move(commit_params),
+      false,
+      net::ERR_FAILED,
+      0,
+      resolve_error_info,
+      std::nullopt,
+      nullptr,
+      document_token,
+      devtools_navigation_token,
+      std::move(policy_container),
+      nullptr,
+      base::DoNothing()));
+}
+
+TEST_F(RenderFrameHostImplForIncludeTest,
+       CommitFailedNavigation_HttpResponseCodeFailure) {
+  RenderFrameHostImpl* rfh = main_test_rfh();
+  StubNavigationClient navigation_client;
+  auto common_params = blink::mojom::CommonNavigationParams::New();
+  auto commit_params = blink::mojom::CommitNavigationParams::New();
+  commit_params->http_response_code = 404;
+  net::ResolveErrorInfo resolve_error_info;
+  blink::DocumentToken document_token;
+  auto devtools_navigation_token = base::UnguessableToken::Create();
+  auto policy_container = blink::mojom::PolicyContainer::New();
+  ASSERT_NO_FATAL_FAILURE(rfh->CommitFailedNavigation(
+      &navigation_client,
+      nullptr,
+      std::move(common_params),
+      std::move(commit_params),
+      false,
+      net::ERR_HTTP_RESPONSE_CODE_FAILURE,
+      0,
+      resolve_error_info,
+      std::nullopt,
+      nullptr,
+      document_token,
+      devtools_navigation_token,
+      std::move(policy_container),
+      nullptr,
+      base::DoNothing()));
+}
+#endif  // BUILDFLAG(ARKWEB_ERROR_PAGE)
+
+#if BUILDFLAG(ARKWEB_CONSOLE_LOGGING)
+TEST_F(RenderFrameHostImplForIncludeTest, DidAddMessageToConsoleV2_WithSourceId) {
+  RenderFrameHostImpl* rfh = main_test_rfh();
+  ASSERT_NO_FATAL_FAILURE(rfh->DidAddMessageToConsoleV2(
+      blink::mojom::ConsoleMessageLevel::kError,
+      blink::mojom::ConsoleMessageSource::kJavaScript,
+      u"test message",
+      10,
+      std::u16string(u"https://example.com/source.js"),
+      std::u16string(u"Error: test\n    at test.js:1:1")));
+}
+
+TEST_F(RenderFrameHostImplForIncludeTest,
+       DidAddMessageToConsoleV2_WithoutSourceId) {
+  RenderFrameHostImpl* rfh = main_test_rfh();
+  ASSERT_NO_FATAL_FAILURE(rfh->DidAddMessageToConsoleV2(
+      blink::mojom::ConsoleMessageLevel::kWarning,
+      blink::mojom::ConsoleMessageSource::kNetwork,
+      u"test message without source",
+      20,
+      std::nullopt,
+      std::nullopt));
+}
+#endif  // BUILDFLAG(ARKWEB_CONSOLE_LOGGING)
+
+#if BUILDFLAG(ARKWEB_EX_DOWNLOAD)
+TEST_F(RenderFrameHostImplForIncludeTest, DownloadURLForOverrideUA_BasicCall) {
+  RenderFrameHostImpl* rfh = main_test_rfh();
+  auto blink_params = blink::mojom::DownloadURLParams::New();
+  blink_params->url = GURL("https://example.com/file.zip");
+  download::DownloadUrlParameters parameters(GURL("https://example.com/file.zip"),
+                                             TRAFFIC_ANNOTATION_FOR_TESTS);
+  ASSERT_NO_FATAL_FAILURE(
+      rfh->DownloadURLForOverrideUA(blink_params, &parameters));
+}
+#endif  // BUILDFLAG(ARKWEB_EX_DOWNLOAD)
+
+#if BUILDFLAG(ARKWEB_READER_MODE)
+TEST_F(RenderFrameHostImplForIncludeTest, GetNetErrorCode_BasicCall) {
+  RenderFrameHostImpl* rfh = main_test_rfh();
+  EXPECT_EQ(TestGetNetErrorCode(rfh), net::Error::OK);
+}
+#endif  // BUILDFLAG(ARKWEB_READER_MODE)
+
 #if BUILDFLAG(ARKWEB_ACCESSIBILITY)
+TEST_F(RenderFrameHostImplForIncludeTest, SendAccessibilityEvent_ChildFrame) {
+  auto* child_frame = main_test_rfh()->AppendChild("a11y_child");
+  ASSERT_NO_FATAL_FAILURE(
+      child_frame->SendAccessibilityEvent(789, 3, "child frame argument"));
+}
+
 TEST_F(RenderFrameHostImplForIncludeTest, SendAccessibilityEvent_SecondCall) {
   int64_t accessibilityId = 456;
   int32_t eventType = 2;
   std::string argument = "second test";
   RenderFrameHostImpl* rfh = main_test_rfh();
   ASSERT_NO_FATAL_FAILURE(rfh->SendAccessibilityEvent(accessibilityId, eventType, argument));
+    if (__llvm_profile_write_file) {
+      __llvm_profile_write_file();
+    }
 }
 #endif  // BUILDFLAG(ARKWEB_ACCESSIBILITY)
+
+// Coverage-instrumented builds normally flush the LLVM counters from an
+// atexit handler in the profile runtime, but the test process exit path does
+// not run it. A global test environment dumps the whole accumulated counter
+// state once every test has finished, regardless of the order in which the
+// suites run. The weak symbol is null in non-instrumented builds, making
+// this a no-op.
+extern "C" __attribute__((weak)) int __llvm_profile_write_file(void);
+namespace {
+class CoverageFlushEnvironment : public testing::Environment {
+ public:
+  void TearDown() override {
+    if (__llvm_profile_write_file) {
+      __llvm_profile_write_file();
+    }
+  }
+};
+
+// Static initialization runs before main(), so the environment is
+// registered before RUN_ALL_TESTS() and TearDown() runs after every test.
+const bool kCoverageFlushRegistered = [] {
+  testing::AddGlobalTestEnvironment(new CoverageFlushEnvironment);
+  return true;
+}();
+}  // namespace
 
 }  // namespace content
