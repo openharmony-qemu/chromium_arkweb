@@ -1238,5 +1238,19 @@
             ]
         },
         "includes": []
+    },
+    "utd": {
+        "apiList": {
+            "12": [
+                "OH_Utd* OH_Utd_Create(const char* typeId)",
+                "void OH_Utd_Destroy(OH_Utd* pThis)",
+                "const char** OH_Utd_GetFilenameExtensions(OH_Utd* pThis, unsigned int* count)",
+                "const char** OH_Utd_GetMimeTypes(OH_Utd* pThis, unsigned int* count)",
+                "const char** OH_Utd_GetTypesByFilenameExtension(const char* extension, unsigned int* count)",
+                "const char** OH_Utd_GetTypesByMimeType(const char* mimeType, unsigned int* count)",
+                "void OH_Utd_DestroyStringList(const char** list, unsigned int count)"
+            ]
+        },
+        "includes": []
     }
 }

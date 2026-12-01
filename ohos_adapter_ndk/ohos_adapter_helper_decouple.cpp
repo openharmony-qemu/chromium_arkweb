@@ -101,6 +101,7 @@
 #include "pasteboard_adapter/include/pasteboard_client_adapter_impl.h"
 #include "hiviewdfx_adapter/hiappevent_adapter_impl.h"
 #include "ohos_adapter/bridge/ark_hiviewdfx_adapter_wrapper.h"
+#include "utd_mime_adapter/utd_mime_adapter_impl.h"
 
 namespace OHOS::NWeb {
 #if BUILDFLAG(ARKWEB_TEST)
@@ -656,5 +657,9 @@ std::unique_ptr<NWeb::VpeVideoAdapter> ArkOhosAdapterHelperWrapper::CreateVpeVid
     return nullptr;
   }
   return std::make_unique<ArkVpeVideoAdapterWrapper>(ref);
+}
+
+NWeb::UtdMimeAdapter& ArkOhosAdapterHelperWrapper::GetUtdMimeAdapterInstance() {
+  return UtdMimeAdapterImpl::GetInstance();
 }
 }  // namespace OHOS::ArkWeb

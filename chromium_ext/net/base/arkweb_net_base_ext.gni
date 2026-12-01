@@ -40,3 +40,8 @@ arkweb_net_base_ext_host_sources += [
 
 arkweb_net_base_ext_unittest_sources +=
     [ "//arkweb/chromium_ext/net/base/host_utils_unittest.cc" ]
+
+if (arkweb_utd_mime_fallback) {
+  arkweb_net_base_ext_unittest_sources +=
+    [ "//arkweb/chromium_ext/net/base/platform_mime_util_ohos_unittest.cc" ]
+}

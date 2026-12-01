@@ -154,6 +154,8 @@ component("adapter_ndk") {
     "security_adapter/arkts_security_adapter_impl.cpp",
     "ability_runtime_adapter/native_ability_runtime_adapter_impl.h",
     "ability_runtime_adapter/native_ability_runtime_adapter_impl.cpp",
+    "utd_mime_adapter/utd_mime_adapter_impl.h",
+    "utd_mime_adapter/utd_mime_adapter_impl.cpp",
   ]
 
   include_dirs = [

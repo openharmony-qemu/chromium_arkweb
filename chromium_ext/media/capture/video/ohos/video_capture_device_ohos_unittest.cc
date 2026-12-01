@@ -220,6 +220,7 @@ class OhosAdapterHelperMock : public OhosAdapterHelper {
   MOCK_METHOD(SurfaceControlAdapter&, GetSurfaceControlAdapter, (), (override));
   MOCK_METHOD(SurfaceTransactionAdapter&, GetSurfaceTransactionAdapter, (), (override));
   MOCK_METHOD(HiViewDfxAdapter&, GetHiViewDfxAdapterInstance, (), (override));
+  MOCK_METHOD(UtdMimeAdapter&, GetUtdMimeAdapterInstance, (), (override));
 };
 
 class CameraSurfaceBufferAdapterMock : public CameraSurfaceBufferAdapter {
