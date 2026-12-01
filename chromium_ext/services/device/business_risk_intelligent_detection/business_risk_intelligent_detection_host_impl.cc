@@ -17,6 +17,7 @@
 
 #include <dlfcn.h>
 
+#include "base/logging.h"
 #include "mojo/public/cpp/bindings/self_owned_receiver.h"
 
 namespace device {

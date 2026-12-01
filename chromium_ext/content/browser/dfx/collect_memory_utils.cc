@@ -72,7 +72,8 @@ void CollectMemoryUtils::GetPartitionAllocatorMem(size_t& value)
     return;
   }
 
-  root->DumpStats("arkweb", true, &dumper);
+  root->DumpStats("arkweb", /*is_light_dump=*/true,
+                  /*populate_discardable_bytes=*/false, &dumper);
   const auto& stats = dumper.stats();
   value = stats.total_allocated_bytes / kMemoryBytesPerKb;
 #else
