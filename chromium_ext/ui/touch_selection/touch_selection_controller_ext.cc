@@ -42,7 +42,7 @@ bool TouchSelectionControllerExt::IsLongPressDragSelectionActive() {
 
 // LCOV_EXCL_START
 void TouchSelectionControllerExt::ResetResponsePendingInputEvent() {
-  response_pending_input_event_ = INPUT_EVENT_TYPE_NONE;
+  response_pending_input_event_ = InputEventType::kNone;
 }
 // LCOV_EXCL_STOP
 

@@ -5,7 +5,7 @@
 #ifndef CONTENT_BROWSER_WEB_CONTENTS_WEB_CONTENTS_IMPL_EXT_H_
 #define CONTENT_BROWSER_WEB_CONTENTS_WEB_CONTENTS_IMPL_EXT_H_
 
-#include "base/allocator/partition_allocator/src/partition_alloc/partition_alloc_buildflags.h"
+#include "partition_alloc/buildflags.h"
 #include "content/browser/web_contents/web_contents_impl.h"
 
 #if BUILDFLAG(ARKWEB_BLANK_SCREEN_MONITOR)
