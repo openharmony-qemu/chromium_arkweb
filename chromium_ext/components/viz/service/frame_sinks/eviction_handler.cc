@@ -21,14 +21,15 @@
 namespace viz {
 
 EvictionHandler::EvictionHandler(Display* display,
-                                 CompositorFrameSinkSupport* support,
-                                 ReservedResourceIdTracker* id_tracker)
-    : display_(display), support_(support), id_tracker_(id_tracker) {
-  support_->SetExternalReservedResourceDelegate(this);
+                                 CompositorFrameSinkSupport* support)
+    : display_(display), support_(support) {
+  // TODO: Reassess snapshot resource tracking. Chromium 157 removed
+  // SetExternalReservedResourceDelegate(), which registered the old callbacks.
+  // support_->SetExternalReservedResourceDelegate(this);
 }
 
 EvictionHandler::~EvictionHandler() {
-  support_->SetExternalReservedResourceDelegate(nullptr);
+  // support_->SetExternalReservedResourceDelegate(nullptr);
 }
 
 bool EvictionHandler::WillEvictSurface(const SurfaceId& surface_id) {
@@ -66,9 +67,6 @@ bool EvictionHandler::WillEvictSurface(const SurfaceId& surface_id) {
 }
 
 void EvictionHandler::MaybeFinishEvictionProcess() {
-  // We don't modify `copy_output_results_` here, because they may still be in
-  // use. They will be freed when no longer used, so just prevent eviction for
-  // the root surface.
   to_evict_on_next_draw_and_swap_ = LocalSurfaceId();
   in_progress_ = false;
 }
@@ -89,8 +87,6 @@ void EvictionHandler::DisplayDidDrawAndSwap() {
     support_->GarbageCollectSurfaces();
 
     MaybeFinishEvictionProcess();
-    // We will get two unref calls and destroy `copy_output_results_` in
-    // `UnrefResources`.
   }
 
   if (IsEvictUnlockFrameEnabled()) {
@@ -157,6 +153,8 @@ void EvictionHandler::SubmitPlaceholderContentForEviction(SurfaceId to_evict) {
   display_->ForceImmediateDrawAndSwapIfPossible();
 }
 
+// Old snapshot resource callbacks kept for the Viz owner to review.
+#if 0
 void EvictionHandler::ReceiveFromChild(
     const std::vector<TransferableResource>& resources) {
   for (const auto& resource : resources) {
@@ -187,6 +185,7 @@ void EvictionHandler::UnrefResources(
     }
   }
 }
+#endif
 
 LocalSurfaceId EvictionHandler::GetNextEvictLocalSurfaceId() const {
   return to_evict_on_next_draw_and_swap_;
