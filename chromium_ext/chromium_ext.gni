@@ -1066,10 +1066,19 @@ arkweb_third_party_blink_renderer_modules_unittest_sources = [
 
 arkweb_third_party_blink_renderer_platform_unittest_sources = [ "//arkweb/chromium_ext/third_party/blink/renderer/platform/graphics/image_ext_unittest.cc" ]
 
+# wnb (web_native_bridge_impl) unit test, compiled into blink_platform_unittests.
+arkweb_third_party_blink_renderer_platform_unittest_sources += [ "//arkweb/chromium_ext/third_party/blink/renderer/platform/web_native_bridge_impl_unittest.cc" ]
+
 arkweb_third_party_blink_renderer_platform_media_unittest_sources = [
   "//arkweb/chromium_ext/third_party/blink/renderer/platform/audio/delay_utils_unittest.cc",
   "//arkweb/chromium_ext/third_party/blink/renderer/platform/graphics/surface_layer_bridge_for_include_unittest.cc",
   "//arkweb/chromium_ext/third_party/blink/renderer/platform/media/video_frame_compositor_for_include_unittest.cc",
+]
+
+# drc (document_resource_coordinator_utils) unit test, compiled into
+# blink_platform_unittests (same target as the lists above).
+arkweb_third_party_blink_renderer_platform_media_unittest_sources += [
+  "//arkweb/chromium_ext/third_party/blink/renderer/platform/instrumentation/resource_coordinator/document_resource_coordinator_utils_unittest.cc",
 ]
 
 arkweb_ui_compositor_test_sources =
@@ -1582,6 +1591,10 @@ arkweb_components_performance_manager_graph_test_sources = [ "//arkweb/chromium_
 arkweb_components_performance_manager_test_sources = [ "//arkweb/chromium_ext/components/performance_manager/performance_manager_tab_helper_utils_unittest.cc" ]
 
 arkweb_content_browser_unittests_sources = [
+  # render_frame_host_impl_for_include_unittest.cc is intentionally NOT listed:
+  # content/browser/renderer_host/render_frame_host_impl_unittest.cc #includes
+  # it directly (it needs the RenderFrameHostImplTest fixture), so it is
+  # already compiled into content_unittests.
   "//arkweb/chromium_ext/content/browser/font_unique_name_lookup/arkweb_custom_font_manager_unittest.cc",
   "//arkweb/chromium_ext/content/browser/host_zoom_map_impl_utils_unittest.cc",
   "//arkweb/chromium_ext/content/browser/log_console_message_utils_unittest.cc",
