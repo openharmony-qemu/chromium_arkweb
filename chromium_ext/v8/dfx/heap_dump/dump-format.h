@@ -25,14 +25,19 @@
 
 #include "include/v8-internal.h"
 #include "src/heap/heap.h"
+#include "src/objects/heap-object.h"
 
 namespace v8 {
 namespace dfx {
 
 static_assert(sizeof(uintptr_t) == sizeof(i::Address));
 static_assert(i::kTaggedSize == sizeof(i::Tagged_t));
-static_assert(i::HeapObject::kMapOffset == 0);
-static_assert(i::HeapObject::kHeaderSize == sizeof(i::Tagged_t));
+// 157 removes HeapObject::kMapOffset/kHeaderSize. Keep the rawheap format
+// assumptions checked with the public Internals constant, the object layout
+// itself (the upstream js-objects.h pattern), and the map slot width.
+static_assert(i::Internals::kHeapObjectMapOffset == 0);
+static_assert(offsetof(i::HeapObject, map_) == 0);
+static_assert(sizeof(i::TaggedMember<i::Map>) == sizeof(i::Tagged_t));
 
 constexpr i::Address kRawHeapWeakObjectTag = 0x1;
 constexpr uint32_t kNoContentObjectDumpSize =

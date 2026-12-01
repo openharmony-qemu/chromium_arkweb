@@ -1383,7 +1383,7 @@ bool ObjectTranslator::TranslateHeapObject(i::Address addr,
       return false;
     }
     generator_->SetInternalReference(addr, "map", map.address(),
-                                     i::HeapObject::kMapOffset);
+                                     i::Internals::kHeapObjectMapOffset);
     return true;
   }
   // Add snapshot-aligned specialized edges before the generic visitor handles
