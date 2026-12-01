@@ -24,7 +24,7 @@ using namespace ohos_prp_preload;
 
 TEST(DiskCacheInfoParserTest, ParseResReqPreloadInfoForPreconnectTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   DiskCacheInfoParser::ParseResReqPreloadInfoForPreconnect(info, dict);
   constexpr int kExpectedDictSize = 6;
   EXPECT_EQ(dict.size(), kExpectedDictSize);
@@ -43,7 +43,7 @@ TEST(DiskCacheInfoParserTest, ParseResReqPreloadInfoForPreconnectTest) {
   ASSERT_NE(stored_url, nullptr);
   EXPECT_TRUE(stored_url->starts_with(PRPP_PREFLIGHT_PREFIX));
 
-  base::Value::Dict dict2;
+  base::DictValue dict2;
   dict2.Set("param_name_to_test",
             static_cast<int>(PRRequestCacheType::DISABLE_CACHE));
   auto json = base::Value(std::move(dict2));
@@ -56,7 +56,7 @@ TEST(DiskCacheInfoParserTest, ParseResReqPreloadInfoForPreconnectTest) {
 
 TEST(DiskCacheInfoParserTest, ParseJsonForPreconnectTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   dict.Set("allow_credentials", true);
   dict.Set("url", "http://example.com/test");
   dict.Set("last_modified", "last_modified_value");
@@ -67,7 +67,7 @@ TEST(DiskCacheInfoParserTest, ParseJsonForPreconnectTest) {
   auto res = DiskCacheInfoParser::ParseJsonForPreconnect(json, info);
   EXPECT_TRUE(res);
 
-  base::Value::Dict dict2;
+  base::DictValue dict2;
   dict2.Set("not_allow_credentials", true);
   json = base::Value(std::move(dict2));
   EXPECT_FALSE(DiskCacheInfoParser::GetAllowCredentialsFromJson(
@@ -93,7 +93,7 @@ TEST(DiskCacheInfoParserTest, ParseResReqPreloadInfoForPreloadTest) {
   headers.SetHeader("key_test", "value_test");
   info->set_extra_request_headers(headers);
 
-  base::Value::Dict dict;
+  base::DictValue dict;
   DiskCacheInfoParser::ParseResReqPreloadInfoForPreload(info, dict);
   constexpr int kPRreloadParseFuncMapSize = 30;
   EXPECT_EQ(dict.size(), kPRreloadParseFuncMapSize);
@@ -107,7 +107,7 @@ TEST(DiskCacheInfoParserTest, ParseResReqPreloadInfoForPreloadTest) {
   base::Value json(std::move(dict));
   EXPECT_TRUE(DiskCacheInfoParser::ParseJsonForPreload(json, info));
 
-  base::Value::Dict dict2;
+  base::DictValue dict2;
   dict2.Set("not_ad_tagged", true);
   json = base::Value(std::move(dict2));
   EXPECT_FALSE(
@@ -120,7 +120,7 @@ TEST(DiskCacheInfoParserTest, ParseResReqPreloadInfoForPreconnectLimitTest) {
   GURL test_url("http://example.com/test");
   info->set_url(test_url);
 
-  base::Value::Dict dict;
+  base::DictValue dict;
   DiskCacheInfoParser::ParseResReqPreloadInfoForPreconnectLimit(info, dict);
   constexpr int kPreconnectLimitParseFuncMapSize = 4;
   EXPECT_EQ(dict.size(), kPreconnectLimitParseFuncMapSize);
@@ -137,7 +137,7 @@ TEST(DiskCacheInfoParserTest, ParseResReqPreloadInfoForPreconnectLimitTest) {
   base::Value json(std::move(dict));
   EXPECT_TRUE(DiskCacheInfoParser::ParseJsonForPreconnectLimit(json, info));
 
-  base::Value::Dict dict2;
+  base::DictValue dict2;
   json = base::Value(std::move(dict2));
   EXPECT_FALSE(DiskCacheInfoParser::ParseJsonForPreconnectLimit(json, info));
 }
@@ -146,7 +146,7 @@ TEST(DiskCacheInfoParserTest, SetAndGetPageIndexToJsonTest) {
   auto info = std::make_shared<PRRequestInfo>();
   info->set_page_index(0);
 
-  base::Value::Dict dict;
+  base::DictValue dict;
   DiskCacheInfoParser::SetPageIndexToJson(info, "page_index", dict);
   constexpr int kDictSize = 1;
   EXPECT_EQ(dict.size(), kDictSize);
@@ -155,13 +155,13 @@ TEST(DiskCacheInfoParserTest, SetAndGetPageIndexToJsonTest) {
   EXPECT_TRUE(DiskCacheInfoParser::GetPageIndexFromJson(json, "page_index",
                                                         info));
 
-  base::Value::Dict dict2;
+  base::DictValue dict2;
   dict2.Set("page_index", "");
   json = base::Value(std::move(dict2));
   EXPECT_FALSE(DiskCacheInfoParser::GetPageIndexFromJson(json, "page_index",
                                                          info));
 
-  base::Value::Dict dict3;
+  base::DictValue dict3;
   dict3.Set("page_index", "123abc");
   json = base::Value(std::move(dict3));
   EXPECT_FALSE(DiskCacheInfoParser::GetPageIndexFromJson(json, "page_index",
@@ -172,7 +172,7 @@ TEST(DiskCacheInfoParserTest, SetPageOriginToJsonTest) {
   auto info = std::make_shared<PRRequestInfo>();
   info->set_page_origin("test");
 
-  base::Value::Dict dict;
+  base::DictValue dict;
   DiskCacheInfoParser::SetPageOriginToJson(info, "page_origin", dict);
   EXPECT_TRUE(dict.contains("page_origin"));
 
@@ -186,13 +186,13 @@ TEST(DiskCacheInfoParserTest, SetPageOriginToJsonTest) {
 
 TEST(DiskCacheInfoParserTest, GetFreshnessLifeTimesFromJsonTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   dict.Set("not_freshness_life_times", "0");
   base::Value json(std::move(dict));
   EXPECT_FALSE(DiskCacheInfoParser::GetFreshnessLifeTimesFromJson(
       json, "freshness_life_times", info));
 
-  base::Value::Dict dict2;
+  base::DictValue dict2;
   dict2.Set("freshness_life_times", "123abc");
   json = base::Value(std::move(dict2));
   EXPECT_FALSE(DiskCacheInfoParser::GetFreshnessLifeTimesFromJson(
@@ -201,8 +201,8 @@ TEST(DiskCacheInfoParserTest, GetFreshnessLifeTimesFromJsonTest) {
 
 TEST(DiskCacheInfoParserTest, GetCookieSettingOverridesFromJsonTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
-  base::Value::List empty_list;
+  base::DictValue dict;
+  base::ListValue empty_list;
   dict.Set("not_cookie_setting_overrides", std::move(empty_list));
   base::Value json(std::move(dict));
   EXPECT_FALSE(DiskCacheInfoParser::GetCookieSettingOverridesFromJson(
@@ -211,7 +211,7 @@ TEST(DiskCacheInfoParserTest, GetCookieSettingOverridesFromJsonTest) {
 
 TEST(DiskCacheInfoParserTest, GetDoNotPromptForLoginFromJsonTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   base::Value json(std::move(dict));
   EXPECT_FALSE(DiskCacheInfoParser::GetDoNotPromptForLoginFromJson(
       json, "do_not_prompt_for_login", info));
@@ -219,7 +219,7 @@ TEST(DiskCacheInfoParserTest, GetDoNotPromptForLoginFromJsonTest) {
 
 TEST(DiskCacheInfoParserTest, GetDynamicHeaderKeysFromJsonTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   base::Value json(std::move(dict));
   EXPECT_FALSE(DiskCacheInfoParser::GetDynamicHeaderKeysFromJson(
       json, "dynamic_header_keys", info));
@@ -227,7 +227,7 @@ TEST(DiskCacheInfoParserTest, GetDynamicHeaderKeysFromJsonTest) {
 
 TEST(DiskCacheInfoParserTest, GetExtraRequestHeadersFromJsonTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   base::Value json(std::move(dict));
   EXPECT_FALSE(DiskCacheInfoParser::GetExtraRequestHeadersFromJson(
       json, "extra_request_headers", info));
@@ -235,7 +235,7 @@ TEST(DiskCacheInfoParserTest, GetExtraRequestHeadersFromJsonTest) {
 
 TEST(DiskCacheInfoParserTest, GetFirstPartyUrlPolicyFromJsonTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   base::Value json(std::move(dict));
   EXPECT_FALSE(DiskCacheInfoParser::GetFirstPartyUrlPolicyFromJson(
       json, "first_party_url_policy", info));
@@ -243,7 +243,7 @@ TEST(DiskCacheInfoParserTest, GetFirstPartyUrlPolicyFromJsonTest) {
 
 TEST(DiskCacheInfoParserTest, GetOptionalValueFailFromJsonTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   base::Value json(std::move(dict));
   EXPECT_FALSE(DiskCacheInfoParser::GetForceIgnoreSiteForCookiesFromJson(
       json, "force_ignore_site_for_cookies", info));
@@ -263,7 +263,7 @@ TEST(DiskCacheInfoParserTest, GetOptionalValueFailFromJsonTest) {
   EXPECT_FALSE(DiskCacheInfoParser::GetLimitNumFromJson(json, "limit_num",
                                                         info));
 
-  base::Value::Dict dict2;
+  base::DictValue dict2;
   dict2.Set("limit_num", "123abc");
   json = base::Value(std::move(dict2));
   EXPECT_FALSE(DiskCacheInfoParser::GetLimitNumFromJson(json, "limit_num",
@@ -285,7 +285,7 @@ TEST(DiskCacheInfoParserTest, GetOptionalValueFailFromJsonTest) {
   EXPECT_FALSE(DiskCacheInfoParser::GetRequestEndTimeFromJson(
       json, "request_end_time", info));
 
-  base::Value::Dict dict3;
+  base::DictValue dict3;
   dict3.Set("request_end_time", "123abc");
   json = base::Value(std::move(dict3));
   EXPECT_FALSE(DiskCacheInfoParser::GetRequestEndTimeFromJson(
@@ -323,7 +323,7 @@ TEST(DiskCacheInfoParserTest, GetOptionalValueFailFromJsonTest) {
 
 TEST(DiskCacheInfoParserTest, SetInitiatorToJsonTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   std::optional<url::Origin> opt_origin =
       url::Origin::Create(GURL("http://example.com/test"));
   info->set_initiator(opt_origin);
@@ -337,7 +337,7 @@ TEST(DiskCacheInfoParserTest, SetInitiatorToJsonTest) {
 
 TEST(DiskCacheInfoParserTest, SetInitiatorToJsonNoValueTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   std::optional<url::Origin> opt_origin;
   if (info->initiator()) {
     dict.Set("initiator", info->initiator()->Serialize());
@@ -349,14 +349,14 @@ TEST(DiskCacheInfoParserTest, SetInitiatorToJsonNoValueTest) {
 
 TEST(DiskCacheInfoParserTest, SetAcceptedStreamTypesToJsonNoValueTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   DiskCacheInfoParser::SetAcceptedStreamTypesToJson(info, "accepted_stream_types", dict);
   EXPECT_FALSE(dict.contains("accepted_stream_types"));
 }
 
 TEST(DiskCacheInfoParserTest, SetStorageAccessStatusToJsonNoValueTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   DiskCacheInfoParser::SetStorageAccessStatusToJson(info, "storage_access_status", dict);
   EXPECT_FALSE(dict.contains("storage_access_status"));
 }
@@ -367,7 +367,7 @@ TEST(DiskCacheInfoParserTest, SetUrlToJsonPreflightTest) {
   info->set_url(test_url);
   info->set_type(PRRequestInfoType::TYPE_PAGE_PREFLIGHT);
   
-  base::Value::Dict dict;
+  base::DictValue dict;
   DiskCacheInfoParser::SetUrlToJson(info, "url", dict);
   const std::string* url = dict.FindString("url");
   ASSERT_NE(url, nullptr);
@@ -380,7 +380,7 @@ TEST(DiskCacheInfoParserTest, SetUrlToJsonNormalTest) {
   info->set_url(test_url);
   info->set_type(PRRequestInfoType::TYPE_PAGE_ORIGIN);
   
-  base::Value::Dict dict;
+  base::DictValue dict;
   DiskCacheInfoParser::SetUrlToJson(info, "url", dict);
   const std::string* url = dict.FindString("url");
   ASSERT_NE(url, nullptr);
@@ -389,8 +389,8 @@ TEST(DiskCacheInfoParserTest, SetUrlToJsonNormalTest) {
 
 TEST(DiskCacheInfoParserTest, GetAcceptedStreamTypesFromJsonEmptyTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
-  base::Value::List empty_list;
+  base::DictValue dict;
+  base::ListValue empty_list;
   dict.Set("accepted_stream_types", std::move(empty_list));
   base::Value json(std::move(dict));
   EXPECT_TRUE(DiskCacheInfoParser::GetAcceptedStreamTypesFromJson(json, "accepted_stream_types", info));
@@ -398,8 +398,8 @@ TEST(DiskCacheInfoParserTest, GetAcceptedStreamTypesFromJsonEmptyTest) {
 
 TEST(DiskCacheInfoParserTest, GetDynamicHeaderKeysFromJsonEmptyTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
-  base::Value::List empty_list;
+  base::DictValue dict;
+  base::ListValue empty_list;
   dict.Set("dynamic_header_keys", std::move(empty_list));
   base::Value json(std::move(dict));
   EXPECT_TRUE(DiskCacheInfoParser::GetDynamicHeaderKeysFromJson(json, "dynamic_header_keys", info));
@@ -407,14 +407,14 @@ TEST(DiskCacheInfoParserTest, GetDynamicHeaderKeysFromJsonEmptyTest) {
 
 TEST(DiskCacheInfoParserTest, GetStorageAccessStatusFromJsonNullTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   base::Value json(std::move(dict));
   EXPECT_TRUE(DiskCacheInfoParser::GetStorageAccessStatusFromJson(json, "storage_access_status", info));
 }
 
 TEST(DiskCacheInfoParserTest, GetStorageAccessStatusFromJsonValidTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   dict.Set("storage_access_status", static_cast<int>(net::cookie_util::StorageAccessStatus::kActive));
   base::Value json(std::move(dict));
   EXPECT_TRUE(DiskCacheInfoParser::GetStorageAccessStatusFromJson(json, "storage_access_status", info));
@@ -422,7 +422,7 @@ TEST(DiskCacheInfoParserTest, GetStorageAccessStatusFromJsonValidTest) {
 
 TEST(DiskCacheInfoParserTest, GetCacheTypeFromJsonValidTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   dict.Set("cache_type", static_cast<int>(PRRequestCacheType::FORCE_CACHE));
   base::Value json(std::move(dict));
   EXPECT_TRUE(DiskCacheInfoParser::GetCacheTypeFromJson(json, "cache_type", info));
@@ -430,7 +430,7 @@ TEST(DiskCacheInfoParserTest, GetCacheTypeFromJsonValidTest) {
 
 TEST(DiskCacheInfoParserTest, GetFirstPartyUrlPolicyFromJsonValidTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   dict.Set("first_party_url_policy", static_cast<int>(net::RedirectInfo::FirstPartyURLPolicy::NEVER_CHANGE_URL));
   base::Value json(std::move(dict));
   EXPECT_TRUE(DiskCacheInfoParser::GetFirstPartyUrlPolicyFromJson(json, "first_party_url_policy", info));
@@ -438,7 +438,7 @@ TEST(DiskCacheInfoParserTest, GetFirstPartyUrlPolicyFromJsonValidTest) {
 
 TEST(DiskCacheInfoParserTest, GetIdempotencyFromJsonValidTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   dict.Set("idempotency", static_cast<int>(net::Idempotency::IDEMPOTENT));
   base::Value json(std::move(dict));
   EXPECT_TRUE(DiskCacheInfoParser::GetIdempotencyFromJson(json, "idempotency", info));
@@ -446,7 +446,7 @@ TEST(DiskCacheInfoParserTest, GetIdempotencyFromJsonValidTest) {
 
 TEST(DiskCacheInfoParserTest, GetReferrerPolicyFromJsonValidTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   dict.Set("referrer_policy", static_cast<int>(net::ReferrerPolicy::CLEAR_ON_TRANSITION_FROM_SECURE_TO_INSECURE));
   base::Value json(std::move(dict));
   EXPECT_TRUE(DiskCacheInfoParser::GetReferrerPolicyFromJson(json, "referrer_policy", info));
@@ -454,7 +454,7 @@ TEST(DiskCacheInfoParserTest, GetReferrerPolicyFromJsonValidTest) {
 
 TEST(DiskCacheInfoParserTest, GetSecureDnsPolicyFromJsonValidTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   dict.Set("secure_dns_policy", static_cast<int>(net::SecureDnsPolicy::kAllow));
   base::Value json(std::move(dict));
   EXPECT_TRUE(DiskCacheInfoParser::GetSecureDnsPolicyFromJson(json, "secure_dns_policy", info));
@@ -462,7 +462,7 @@ TEST(DiskCacheInfoParserTest, GetSecureDnsPolicyFromJsonValidTest) {
 
 TEST(DiskCacheInfoParserTest, GetPreloadFlagsFromJsonValidTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   dict.Set("preload_flag", static_cast<int>(PRRequestFlags::PRPP_FLAGS_VISIBLE));
   base::Value json(std::move(dict));
   EXPECT_TRUE(DiskCacheInfoParser::GetPreloadFlagsFromJson(json, "preload_flag", info));
@@ -470,7 +470,7 @@ TEST(DiskCacheInfoParserTest, GetPreloadFlagsFromJsonValidTest) {
 
 TEST(DiskCacheInfoParserTest, GetRequestInfoTypeFromJsonValidTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   dict.Set("request_info_type", static_cast<int>(PRRequestInfoType::TYPE_PAGE_ORIGIN));
   base::Value json(std::move(dict));
   EXPECT_TRUE(DiskCacheInfoParser::GetRequestInfoTypeFromJson(json, "request_info_type", info));
@@ -478,7 +478,7 @@ TEST(DiskCacheInfoParserTest, GetRequestInfoTypeFromJsonValidTest) {
 
 TEST(DiskCacheInfoParserTest, GetFreshnessLifeTimesFromJsonValidTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   dict.Set("freshness_life_times", "123456789");
   base::Value json(std::move(dict));
   EXPECT_TRUE(DiskCacheInfoParser::GetFreshnessLifeTimesFromJson(json, "freshness_life_times", info));
@@ -486,7 +486,7 @@ TEST(DiskCacheInfoParserTest, GetFreshnessLifeTimesFromJsonValidTest) {
 
 TEST(DiskCacheInfoParserTest, GetLimitNumFromJsonValidTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   dict.Set("limit_num", "100");
   base::Value json(std::move(dict));
   EXPECT_TRUE(DiskCacheInfoParser::GetLimitNumFromJson(json, "limit_num", info));
@@ -494,7 +494,7 @@ TEST(DiskCacheInfoParserTest, GetLimitNumFromJsonValidTest) {
 
 TEST(DiskCacheInfoParserTest, GetRequestEndTimeFromJsonValidTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   dict.Set("request_end_time", "123456789");
   base::Value json(std::move(dict));
   EXPECT_TRUE(DiskCacheInfoParser::GetRequestEndTimeFromJson(json, "request_end_time", info));
@@ -502,7 +502,7 @@ TEST(DiskCacheInfoParserTest, GetRequestEndTimeFromJsonValidTest) {
 
 TEST(DiskCacheInfoParserTest, GetRequestStartTimeFromJsonValidTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   dict.Set("request_start_time", "123456789");
   base::Value json(std::move(dict));
   EXPECT_TRUE(DiskCacheInfoParser::GetRequestStartTimeFromJson(json, "request_start_time", info));
@@ -510,7 +510,7 @@ TEST(DiskCacheInfoParserTest, GetRequestStartTimeFromJsonValidTest) {
 
 TEST(DiskCacheInfoParserTest, GetPageIndexFromJsonValidTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   dict.Set("page_index", "100");
   base::Value json(std::move(dict));
   EXPECT_TRUE(DiskCacheInfoParser::GetPageIndexFromJson(json, "page_index", info));
@@ -518,7 +518,7 @@ TEST(DiskCacheInfoParserTest, GetPageIndexFromJsonValidTest) {
 
 TEST(DiskCacheInfoParserTest, GetUrlFromJsonValidTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   dict.Set("url", "http://example.com/test");
   base::Value json(std::move(dict));
   EXPECT_TRUE(DiskCacheInfoParser::GetUrlFromJson(json, "url", info));
@@ -526,7 +526,7 @@ TEST(DiskCacheInfoParserTest, GetUrlFromJsonValidTest) {
 
 TEST(DiskCacheInfoParserTest, GetUrlFromJsonEmptyTest) {
   auto info = std::make_shared<PRRequestInfo>();
-  base::Value::Dict dict;
+  base::DictValue dict;
   dict.Set("url", "");
   base::Value json(std::move(dict));
   EXPECT_FALSE(DiskCacheInfoParser::GetUrlFromJson(json, "url", info));

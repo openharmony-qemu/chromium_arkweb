@@ -8,7 +8,7 @@
 namespace ohos_prp_preload {
 using SetParamToJsonFunc = void (*)(const std::shared_ptr<PRRequestInfo>& info,
                                     const std::string& param_name,
-                                    base::Value::Dict& dict);
+                                    base::DictValue& dict);
 using GetParamFromJsonFunc =
     bool (*)(const base::Value& json,
              const std::string& param_name,
@@ -143,7 +143,7 @@ PRECONNECT_LIMIT_PARSE_FUNC_MAP = {
 
 void DiskCacheInfoParser::ParseResReqPreloadInfoForPreconnect(
     const std::shared_ptr<PRRequestInfo>& info,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   for (const auto& it : PRECONNECT_PARSE_FUNC_MAP) {
     it.second.set_to_json_func_(info, it.first, dict);
   }
@@ -162,7 +162,7 @@ bool DiskCacheInfoParser::ParseJsonForPreconnect(
 
 void DiskCacheInfoParser::ParseResReqPreloadInfoForPreload(
     const std::shared_ptr<PRRequestInfo>& info,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   for (const auto& it : PRELOAD_PARSE_FUNC_MAP) {
     it.second.set_to_json_func_(info, it.first, dict);
   }
@@ -181,7 +181,7 @@ bool DiskCacheInfoParser::ParseJsonForPreload(
 
 void DiskCacheInfoParser::ParseResReqPreloadInfoForPreconnectLimit(
     const std::shared_ptr<PRRequestInfo>& info,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   for (const auto& it : PRECONNECT_LIMIT_PARSE_FUNC_MAP) {
     it.second.set_to_json_func_(info, it.first, dict);
   }
@@ -201,11 +201,11 @@ bool DiskCacheInfoParser::ParseJsonForPreconnectLimit(
 void DiskCacheInfoParser::SetAcceptedStreamTypesToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   std::optional<base::flat_set<net::SourceStreamType>> accepted_stream_types =
     info->accepted_stream_types();
   if (accepted_stream_types.has_value()) {
-    base::Value::List accepted_stream_types_list;
+    base::ListValue accepted_stream_types_list;
     for (auto accepted_stream_type :
          accepted_stream_types.value()) {
       accepted_stream_types_list.Append(static_cast<int>(accepted_stream_type));
@@ -223,7 +223,7 @@ bool DiskCacheInfoParser::GetAcceptedStreamTypesFromJson(
                     " json is not dict";
     return false;
   }
-  const base::Value::List* accepted_stream_types_list =
+  const base::ListValue* accepted_stream_types_list =
       json.GetDict().FindList(param_name);
   if (accepted_stream_types_list != nullptr) {
     std::vector<net::SourceStreamType> accepted_stream_types;
@@ -250,7 +250,7 @@ bool DiskCacheInfoParser::GetAcceptedStreamTypesFromJson(
 void DiskCacheInfoParser::SetAdTaggedToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, info->ad_tagged());
 }
 
@@ -277,7 +277,7 @@ bool DiskCacheInfoParser::GetAdTaggedFromJson(
 void DiskCacheInfoParser::SetAllowCredentialsToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, info->allow_credentials());
 }
 
@@ -303,10 +303,10 @@ bool DiskCacheInfoParser::GetAllowCredentialsFromJson(
 void DiskCacheInfoParser::SetCacheInfoToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   using SetCacheInfoParamToJsonFunc =
       void (*)(const CacheInfo& cache_info, const std::string& param_name,
-               base::Value::Dict& dict);
+               base::DictValue& dict);
   static const std::unordered_map<std::string, SetCacheInfoParamToJsonFunc>
     SET_CACHE_INFO_PARAM_TO_JSON_FUNC_MAP = {
       { "cache_type", &DiskCacheInfoParser::SetCacheTypeToJson },
@@ -347,7 +347,7 @@ bool DiskCacheInfoParser::GetCacheInfoFromJson(
 void DiskCacheInfoParser::SetCacheTypeToJson(
     const CacheInfo& cache_info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, static_cast<int>(cache_info.cache_type_));
 }
 
@@ -377,7 +377,7 @@ bool DiskCacheInfoParser::GetCacheTypeFromJson(
 void DiskCacheInfoParser::SetETagToJson(
     const CacheInfo& cache_info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, cache_info.e_tag_);
 }
 
@@ -401,7 +401,7 @@ bool DiskCacheInfoParser::GetETagFromJson(
 void DiskCacheInfoParser::SetFreshnessLifeTimesToJson(
     const CacheInfo& cache_info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, std::to_string(cache_info.freshness_life_times_));
 }
 
@@ -437,7 +437,7 @@ bool DiskCacheInfoParser::GetFreshnessLifeTimesFromJson(
 void DiskCacheInfoParser::SetLastModifiedToJson(
     const CacheInfo& cache_info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, cache_info.last_modified_);
 }
 
@@ -463,8 +463,8 @@ bool DiskCacheInfoParser::GetLastModifiedFromJson(
 void DiskCacheInfoParser::SetCookieSettingOverridesToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
-  base::Value::List cookie_setting_overrides_list;
+    base::DictValue& dict) {
+  base::ListValue cookie_setting_overrides_list;
   for (auto cookie_setting_override : info->cookie_setting_overrides()) {
     cookie_setting_overrides_list.Append(
         static_cast<int>(cookie_setting_override));
@@ -481,7 +481,7 @@ bool DiskCacheInfoParser::GetCookieSettingOverridesFromJson(
                     "json is not dict ";
     return false;
   }
-  const base::Value::List* cookie_setting_overrides_list =
+  const base::ListValue* cookie_setting_overrides_list =
       json.GetDict().FindList(param_name);
   net::CookieSettingOverrides cookie_setting_overrides;
   if (!cookie_setting_overrides_list) {
@@ -510,7 +510,7 @@ bool DiskCacheInfoParser::GetCookieSettingOverridesFromJson(
 void DiskCacheInfoParser::SetDoNotPromptForLoginToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, info->do_not_prompt_for_login());
 }
 
@@ -537,8 +537,8 @@ bool DiskCacheInfoParser::GetDoNotPromptForLoginFromJson(
 void DiskCacheInfoParser::SetDynamicHeaderKeysToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
-  base::Value::List key_list;
+    base::DictValue& dict) {
+  base::ListValue key_list;
   for (const auto& key : info->dynamic_header_keys()) {
     key_list.Append(key);
   }
@@ -554,7 +554,7 @@ bool DiskCacheInfoParser::GetDynamicHeaderKeysFromJson(
                     "json is not dict ";
     return false;
   }
-  const base::Value::List* dynamic_header_key_list =
+  const base::ListValue* dynamic_header_key_list =
       json.GetDict().FindList(param_name);
   if (!dynamic_header_key_list) {
     LOG(DEBUG) << "PRPPreload.DiskCacheInfoParser::" <<
@@ -579,10 +579,10 @@ bool DiskCacheInfoParser::GetDynamicHeaderKeysFromJson(
 void DiskCacheInfoParser::SetExtraRequestHeadersToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   net::HttpRequestHeaders extra_request_headers = info->extra_request_headers();
   net::HttpRequestHeaders::Iterator it(extra_request_headers);
-  base::Value::Dict extra_request_headers_dict;
+  base::DictValue extra_request_headers_dict;
   while (it.GetNext()) {
     extra_request_headers_dict.Set(it.name(), it.value());
   };
@@ -598,7 +598,7 @@ bool DiskCacheInfoParser::GetExtraRequestHeadersFromJson(
                     "json is not dict ";
     return false;
   }
-  const base::Value::Dict* extra_request_headers_dict =
+  const base::DictValue* extra_request_headers_dict =
       json.GetDict().FindDict(param_name);
   net::HttpRequestHeaders extra_request_headers;
   if (!extra_request_headers_dict) {
@@ -623,7 +623,7 @@ bool DiskCacheInfoParser::GetExtraRequestHeadersFromJson(
 void DiskCacheInfoParser::SetFirstPartyUrlPolicyToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, static_cast<int>(info->first_party_url_policy()));
 }
 
@@ -659,7 +659,7 @@ bool DiskCacheInfoParser::GetFirstPartyUrlPolicyFromJson(
 void DiskCacheInfoParser::SetForceIgnoreSiteForCookiesToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, info->force_ignore_site_for_cookies());
 }
 
@@ -688,7 +688,7 @@ bool DiskCacheInfoParser::GetForceIgnoreSiteForCookiesFromJson(
 void DiskCacheInfoParser::SetForceMainFrameForSameSiteCookiesToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, info->force_main_frame_for_same_site_cookies());
 }
 
@@ -718,7 +718,7 @@ bool DiskCacheInfoParser::GetForceMainFrameForSameSiteCookiesFromJson(
 void DiskCacheInfoParser::SetIdempotencyToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, static_cast<int>(info->idempotency()));
 }
 
@@ -748,7 +748,7 @@ bool DiskCacheInfoParser::GetIdempotencyFromJson(
 void DiskCacheInfoParser::SetInitiatorToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   std::string initiator = info->initiator().has_value()
                               ? info->initiator().value().GetURL().spec()
                               : "";
@@ -779,7 +779,7 @@ bool DiskCacheInfoParser::GetInitiatorFromJson(
 void DiskCacheInfoParser::SetIsForWebsocketsToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, info->is_for_websockets());
 }
 
@@ -809,7 +809,7 @@ bool DiskCacheInfoParser::GetIsForWebsocketsFromJson(
 void DiskCacheInfoParser::SetKeepaliveToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, info->keepalive());
 }
 
@@ -837,7 +837,7 @@ bool DiskCacheInfoParser::GetKeepaliveFromJson(
 void DiskCacheInfoParser::SetLoadFlagsToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, info->load_flags());
 }
 bool DiskCacheInfoParser::GetLoadFlagsFromJson(
@@ -863,7 +863,7 @@ bool DiskCacheInfoParser::GetLoadFlagsFromJson(
 void DiskCacheInfoParser::SetMethodToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, info->method());
 }
 
@@ -890,7 +890,7 @@ bool DiskCacheInfoParser::GetMethodFromJson(
 void DiskCacheInfoParser::SetLimitNumToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, std::to_string(info->limit_num()));
 }
 
@@ -929,7 +929,7 @@ bool DiskCacheInfoParser::GetLimitNumFromJson(
 void DiskCacheInfoParser::SetPreloadFlagsToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, static_cast<int>(info->preload_flag()));
 }
 
@@ -958,7 +958,7 @@ bool DiskCacheInfoParser::GetPreloadFlagsFromJson(
 void DiskCacheInfoParser::SetPreloadSeqNumToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, info->preload_seq_num());
 }
 
@@ -983,7 +983,7 @@ bool DiskCacheInfoParser::GetPreloadSeqNumFromJson(
 void DiskCacheInfoParser::SetReferrerToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, info->referrer());
 }
 
@@ -1010,7 +1010,7 @@ bool DiskCacheInfoParser::GetReferrerFromJson(
 void DiskCacheInfoParser::SetReferrerPolicyToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, static_cast<int>(info->referrer_policy()));
 }
 
@@ -1043,7 +1043,7 @@ bool DiskCacheInfoParser::GetReferrerPolicyFromJson(
 void DiskCacheInfoParser::SetRequestCredentialsModeToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, info->request_credentials_mode());
 }
 
@@ -1071,7 +1071,7 @@ bool DiskCacheInfoParser::GetRequestCredentialsModeFromJson(
 void DiskCacheInfoParser::SetRequestDestinationToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, info->request_destination());
 }
 
@@ -1099,7 +1099,7 @@ bool DiskCacheInfoParser::GetRequestDestinationFromJson(
 void DiskCacheInfoParser::SetRequestEndTimeToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, std::to_string(info->request_end_time()));
 }
 
@@ -1139,7 +1139,7 @@ bool DiskCacheInfoParser::GetRequestEndTimeFromJson(
 void DiskCacheInfoParser::SetRequestInfoTypeToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, static_cast<int>(info->type()));
 }
 
@@ -1167,7 +1167,7 @@ bool DiskCacheInfoParser::GetRequestInfoTypeFromJson(
 void DiskCacheInfoParser::SetRequestModeToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set("request_mode", info->request_mode());
 }
 bool DiskCacheInfoParser::GetRequestModeFromJson(
@@ -1192,7 +1192,7 @@ bool DiskCacheInfoParser::GetRequestModeFromJson(
 void DiskCacheInfoParser::SetRequestStartTimeToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, std::to_string(info->request_start_time()));
 }
 
@@ -1231,7 +1231,7 @@ bool DiskCacheInfoParser::GetRequestStartTimeFromJson(
 void DiskCacheInfoParser::SetResourceTypeToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, info->resource_type());
 }
 
@@ -1257,7 +1257,7 @@ bool DiskCacheInfoParser::GetResourceTypeFromJson(
 void DiskCacheInfoParser::SetSecureDnsPolicyToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, static_cast<int>(info->secure_dns_policy()));
 }
 
@@ -1290,7 +1290,7 @@ bool DiskCacheInfoParser::GetSecureDnsPolicyFromJson(
 void DiskCacheInfoParser::SetSendClientCertsToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict) {
+    base::DictValue& dict) {
   dict.Set(param_name, info->send_client_certs());
 }
 
@@ -1317,7 +1317,7 @@ bool DiskCacheInfoParser::GetSendClientCertsFromJson(
 void DiskCacheInfoParser::SetStorageAccessStatusToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict)
+    base::DictValue& dict)
 {
   if (info->storage_access_status().has_value()) {
     dict.Set(param_name, static_cast<int>(info->storage_access_status().value()));
@@ -1354,7 +1354,7 @@ bool DiskCacheInfoParser::GetStorageAccessStatusFromJson(
 void DiskCacheInfoParser::SetUpgradeIfInsecureToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict)
+    base::DictValue& dict)
 {
   dict.Set(param_name, info->upgrade_if_insecure());
 }
@@ -1384,7 +1384,7 @@ bool DiskCacheInfoParser::GetUpgradeIfInsecureFromJson(
 void DiskCacheInfoParser::SetUrlToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict)
+    base::DictValue& dict)
 {
   if ((info->type() == PRRequestInfoType::TYPE_PAGE_PREFLIGHT) &&
       !info->url().spec().starts_with(PRPP_PREFLIGHT_PREFIX)) {
@@ -1418,7 +1418,7 @@ bool DiskCacheInfoParser::GetUrlFromJson(
 void DiskCacheInfoParser::SetPageIndexToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict)
+    base::DictValue& dict)
 {
   dict.Set(param_name, std::to_string(info->page_index()));
 }
@@ -1459,7 +1459,7 @@ bool DiskCacheInfoParser::GetPageIndexFromJson(
 void DiskCacheInfoParser::SetPageOriginToJson(
     const std::shared_ptr<PRRequestInfo>& info,
     const std::string& param_name,
-    base::Value::Dict& dict)
+    base::DictValue& dict)
 {
   dict.Set(param_name, info->page_origin());
 }
