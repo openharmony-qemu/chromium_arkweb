@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-#include "device/fido/fido_types.h"
+#include "device/fido/public/fido_types.h"
 
 struct AuthenticatorCredentialResponseExtraCommon {
   std::vector<uint8_t> raw_id;
