@@ -57,6 +57,7 @@
 #include "capi/nweb_download_delegate_callback.h"
 #endif  //  ARKWEB_EX_DOWNLOAD
 
+
 #if BUILDFLAG(IS_ARKWEB_EXT)
 #include "arkweb/ohos_nweb_ex/build/features/features.h"
 #endif
@@ -90,6 +91,7 @@ class AIPageCommandDispatcher;
 #if BUILDFLAG(ARKWEB_PDF)
 class CefPdfValueCallbackImpl;
 #endif  // BUILDFLAG(ARKWEB_PDF)
+class NWebDevicePermissionHandlerDelegate;
 
 class NWebDelegate : public NWebDelegateInterface, public virtual CefRefCount {
  public:
@@ -141,6 +143,26 @@ class NWebDelegate : public NWebDelegateInterface, public virtual CefRefCount {
   void RegisterWebDownloadDelegateListener(
       std::shared_ptr<NWebDownloadDelegateCallback> downloadDelegateListener)
       override;
+  void SetDevicePermissionDelegate(
+      std::shared_ptr<NWebDevicePermissionDelegate> delegate) override;
+  void RevokeDevicePermissions(
+      NWebDevicePermissionHardwareType hardwareType,
+      const std::string& origin,
+      const NWebDevicePermissionDeviceIdentifier& device,
+      bool isIncognito) override;
+  void SetGuardPolicy(
+      NWebDevicePermissionHardwareType hardwareType,
+      NWebDeviceGuardPolicy policy,
+      const std::string& origin,
+      bool isIncognito) override;
+  NWebDeviceGuardPolicy GetGuardPolicy(
+      NWebDevicePermissionHardwareType hardwareType,
+      const std::string& origin,
+      bool isIncognito) override;
+  // Returns the device permission handler delegate, creating it if necessary.
+  // Used by ArkWebUsbDelegate::RunChooser to forward WebUSB chooser requests.
+  CefRefPtr<NWebDevicePermissionHandlerDelegate>
+  GetDevicePermissionHandlerDelegate() override;
   void StartDownload(const char* url) override;
 #if BUILDFLAG(ARKWEB_EXT_DOWNLOAD)
   void StartDownload(const char* url,
@@ -1261,6 +1283,8 @@ void AbortDistill() override;
   bool has_requested_visited_history = false;
   CefRefPtr<NWebApplication> nweb_app_ = nullptr;
   CefRefPtr<NWebHandlerDelegate> handler_delegate_ = nullptr;
+  CefRefPtr<NWebDevicePermissionHandlerDelegate>
+      device_permission_handler_delegate_ = nullptr;
   CefRefPtr<NWebRenderHandler> render_handler_ = nullptr;
   std::shared_ptr<NWebEventHandler> event_handler_ = nullptr;
   std::shared_ptr<NWebPreferenceDelegate> preference_delegate_ = nullptr;

@@ -90,6 +90,30 @@ class MockNWebDelegate : public NWebDelegateInterface {
       RegisterWebDownloadDelegateListener,
       (std::shared_ptr<NWebDownloadDelegateCallback> downloadDelegateListener),
       (override));
+  MOCK_METHOD(void,
+              SetDevicePermissionDelegate,
+              (std::shared_ptr<NWebDevicePermissionDelegate> delegate),
+              (override));
+  MOCK_METHOD(void,
+              RevokeDevicePermissions,
+              (NWebDevicePermissionHardwareType hardwareType,
+               const std::string& origin,
+               const NWebDevicePermissionDeviceIdentifier& device,
+               bool isIncognito),
+              (override));
+  MOCK_METHOD(void,
+              SetGuardPolicy,
+              (NWebDevicePermissionHardwareType hardwareType,
+               NWebDeviceGuardPolicy policy,
+               const std::string& origin,
+               bool isIncognito),
+              (override));
+  MOCK_METHOD(NWebDeviceGuardPolicy,
+              GetGuardPolicy,
+              (NWebDevicePermissionHardwareType hardwareType,
+               const std::string& origin,
+               bool isIncognito),
+              (override));
   MOCK_METHOD(void, StartDownload, (const char* url), (override));
 #if BUILDFLAG(ARKWEB_EXT_DOWNLOAD)
   MOCK_METHOD(void,

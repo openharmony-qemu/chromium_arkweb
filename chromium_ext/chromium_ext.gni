@@ -1199,6 +1199,13 @@ arkweb_chrome_extensions_api_impl_sources = [
   "//arkweb/chromium_ext/chrome/browser/extensions/api/hwext_agent/hwext_agent_api.h",
 ]
 
+arkweb_chrome_browser_usb_sources = [
+  "//arkweb/chromium_ext/chrome/browser/usb/arkweb_usb_delegate.cpp",
+  "//arkweb/chromium_ext/chrome/browser/usb/arkweb_usb_delegate.h",
+  "//arkweb/chromium_ext/chrome/browser/usb/arkweb_usb_device_impl.cpp",
+  "//arkweb/chromium_ext/chrome/browser/usb/arkweb_usb_device_impl.h",
+]
+
 arkweb_chrome_browser_password_manager_sources = [
   "//arkweb/chromium_ext/chrome/browser/password_manager/chrome_password_manager_client_ext.cc",
   "//arkweb/chromium_ext/chrome/browser/password_manager/chrome_password_manager_client_ext.h",
