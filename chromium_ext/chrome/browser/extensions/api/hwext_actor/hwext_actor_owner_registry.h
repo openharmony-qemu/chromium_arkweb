@@ -17,6 +17,7 @@
 #define CHROME_BROWSER_EXTENSIONS_API_HWEXT_ACTOR_HWEXT_ACTOR_OWNER_REGISTRY_H_
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -73,11 +74,29 @@ class HwextActorOwnerRegistry : public KeyedService {
   // Returns the number of active tasks owned by |extension_id|.
   size_t GetTaskCountForOwner(const std::string& extension_id) const;
 
+  // Batch in-flight guard (spec_lite taskBusy): reserves the right to run a
+  // performActions batch on |task_id|. Returns false when a batch is already
+  // in flight (between Run() validation and the batch terminal state), which
+  // closes the TOCTOU window where two consecutive calls both pass the
+  // ActorTask state check before either reaches Act(). The reservation must
+  // be released via ClearBatchInFlight() on every batch terminal path.
+  bool TryMarkBatchInFlight(const actor::TaskId& task_id);
+
+  // Releases the batch in-flight reservation for |task_id|. Idempotent.
+  void ClearBatchInFlight(const actor::TaskId& task_id);
+
+  // Returns true while a performActions batch is in flight on |task_id|.
+  bool IsBatchInFlight(const actor::TaskId& task_id) const;
+
   // Maximum number of concurrent tasks per extension.
-  static constexpr size_t kMaxTasksPerExtension = 10;
+  static constexpr size_t kMaxTasksPerExtension = 4;
 
  private:
   std::map<actor::TaskId, std::string> owner_map_;
+
+  // Tasks with a performActions batch between Run() validation and the
+  // batch terminal state (see TryMarkBatchInFlight).
+  std::set<actor::TaskId> batch_in_flight_;
 
   SEQUENCE_CHECKER(sequence_checker_);
 };

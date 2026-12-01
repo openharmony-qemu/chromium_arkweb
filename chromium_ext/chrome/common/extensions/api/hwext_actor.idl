@@ -69,6 +69,658 @@ namespace hwext.actor {
   callback ClosureCallback = void();
   callback DataCallback = void(ArrayBuffer data);
 
+  // === Action types for performActions ===
+
+  enum ActorActionType {
+    click, type, scroll, moveMouse, scrollTo, dragAndRelease,
+    select, wait, attemptFormFilling
+  };
+
+  enum ActorActionStatus {
+    success, invalidArgument, unsupportedAction, targetNotFound,
+    staleDocument, tabUnavailable, permissionDenied, userDenied,
+    userCancelled, confirmationTimedOut, actionTimedOut,
+    pageNotStable, cancelled, failed
+  };
+
+  enum PerformActionsStatus {
+    success, partiallyCompleted, failed, userDenied, cancelled
+  };
+
+  enum MouseButton { left, right };
+  enum TypeMode { replace, prepend, append };
+  enum ScrollDirection { left, right, up, down };
+  enum CoordinateSpace { viewportDips };
+  enum FormRequestedData {
+    address, billingAddress, shippingAddress, homeAddress,
+    workAddress, creditCard, contactInformation
+  };
+
+  // Target discrimination: node (documentId + nodeId) or coordinate
+  // (documentId + x + y), per the requester's WebIDL
+  // (HwextActorTargetKind).
+  enum ActorTargetKind {
+    node,
+    coordinate
+  };
+
+  // Discriminated target: kind="node" or kind="coordinate"; documentId
+  // is required for both, per the requester's WebIDL.
+  dictionary ActorTarget {
+    ActorTargetKind kind;
+    DOMString documentId;
+    long? nodeId;
+    double? x;
+    double? y;
+    CoordinateSpace? coordinateSpace;
+  };
+
+  dictionary FormFillingEntry {
+    FormRequestedData requestedData;
+    ActorTarget[] triggerFields;
+    // Optional section label for the form, per the requester's WebIDL
+    // (HwextActorFormFillRequest.sectionLabel). Passed through; the
+    // execution layer has no section-label channel yet.
+    DOMString? sectionLabel;
+  };
+
+  // A node from the observed page's accessibility tree.
+  dictionary ObservedNodeInfo {
+    long nodeId;
+    DOMString? documentId;
+    DOMString attributeType;
+    DOMString? nodeLabel;
+    DOMString? textContent;
+    double? boundingBoxX;
+    double? boundingBoxY;
+    double? boundingBoxWidth;
+    double? boundingBoxHeight;
+    DOMString[]? selectOptionValues;
+    DOMString? currentValue;
+  };
+
+  dictionary TabObservationResult {
+    boolean ok;
+    DOMString? url;
+    DOMString? error;
+    ObservedNodeInfo[]? nodes;
+  };
+
+  // === Per-action payload dictionaries, per spec_lite / WebIDL ===
+  // Each action type has its own strongly-typed dictionary carrying
+  // exactly the fields that action needs. WebIDL cannot express the
+  // exact-one relationship among dictionary members, so the browser
+  // implementation (HwextActorPerformActionsFunction::Run) counts the
+  // action payload members of each actions[] element and rejects zero
+  // or multiple before starting any action. The field name is the
+  // discriminator; there is deliberately no redundant top-level
+  // `type` field, and per-action dictionaries carry no actionId.
+
+  dictionary ClickAction {
+    long tabId;
+    ActorTarget target;
+    // default 'left'
+    MouseButton? button;
+    // 1 (single, default) or 2 (double)
+    long? count;
+  };
+
+  dictionary TypeAction {
+    long tabId;
+    ActorTarget target;
+    DOMString text;
+    // default 'replace'
+    TypeMode? mode;
+    // default false
+    boolean? pressEnter;
+  };
+
+  dictionary ScrollAction {
+    long tabId;
+    ActorTarget? target;
+    ScrollDirection direction;
+    double distanceDips;
+  };
+
+  dictionary MoveMouseAction {
+    long tabId;
+    ActorTarget target;
+  };
+
+  dictionary DragAndReleaseAction {
+    long tabId;
+    ActorTarget fromTarget;
+    ActorTarget toTarget;
+  };
+
+  dictionary SelectAction {
+    long tabId;
+    ActorTarget target;
+    DOMString value;
+  };
+
+  dictionary WaitAction {
+    // 0..30000
+    long durationMs;
+    // one-shot observation exception
+    long? observeTabId;
+  };
+
+  dictionary ScrollToAction {
+    long tabId;
+    ActorTarget target;
+  };
+
+  dictionary AttemptFormFillingAction {
+    long tabId;
+    FormFillingEntry[] forms;
+  };
+
+  // === Remaining per-action payload dictionaries from the requester's
+  // WebIDL. Parsed and validated by the framework; execution lands with
+  // the action-side team (converter reports unsupportedAction until
+  // then).
+  enum LoginTargetType { passwordFormSubmit, federatedSignIn };
+
+  dictionary NavigateAction {
+    long tabId;
+    DOMString url;
+  };
+
+  dictionary HistoryAction {
+    long tabId;
+  };
+
+  dictionary CreateTabAction {
+    // Target window for the new tab, per the requester's WebIDL
+    // (HwextCreateTabAction.windowId).
+    long? windowId;
+    // Defaults to true.
+    boolean? active;
+  };
+
+  dictionary CloseTabAction {
+    long tabId;
+  };
+
+  dictionary ActivateTabAction {
+    long tabId;
+  };
+
+  dictionary CreateWindowAction {
+    // Defaults to true.
+    boolean? focused;
+  };
+
+  dictionary CloseWindowAction {
+    long windowId;
+  };
+
+  dictionary ActivateWindowAction {
+    long windowId;
+  };
+
+  dictionary YieldToUserAction {};
+
+  dictionary ActorLoginTarget {
+    LoginTargetType type;
+    ActorTarget target;
+  };
+
+  dictionary AttemptLoginAction {
+    long tabId;
+    ActorLoginTarget[] loginTargets;
+  };
+
+  enum MediaCommand { play, pause, seek };
+
+  dictionary MediaControlAction {
+    long tabId;
+    MediaCommand command;
+    // Required only for seek; non-negative.
+    double? seekTimeMs;
+  };
+
+  enum OtpPurpose { signIn, other };
+  enum OtpPredictedSource { sms, email, authenticatorApp, unknown };
+
+  dictionary AttemptOtpFillingAction {
+    long tabId;
+    ActorTarget[] targetFields;
+    OtpPurpose purpose;
+    OtpPredictedSource predictedSource;
+  };
+
+  dictionary InvokePageToolAction {
+    long tabId;
+    DOMString documentId;
+    DOMString toolName;
+    // Must be a bounded JSON object/array (depth>32, nodes>10000 or
+    // >262144 bytes are rejected by the adapter).
+    object? input;
+  };
+
+  dictionary DetachedExtractionOptions {
+    object? innerText;
+    object? annotatedPageContent;
+    object? metadata;
+  };
+
+  dictionary LoadAndExtractContentAction {
+    long windowId;
+    DOMString[] urls;
+    DetachedExtractionOptions? extraction;
+  };
+
+  // Dispatching holder: exactly one action payload member below must be
+  // present per actions[] element; actionId does not count as a payload.
+  // The browser counts payload members and rejects zero or multiple
+  // before any effect, per the requester's WebIDL.
+  dictionary ActorAction {
+    DOMString? actionId;
+    ClickAction? click;
+    TypeAction? typeText;
+    ScrollAction? scroll;
+    MoveMouseAction? moveMouse;
+    ScrollToAction? scrollTo;
+    DragAndReleaseAction? dragAndRelease;
+    SelectAction? select;
+    NavigateAction? navigate;
+    HistoryAction? historyBack;
+    HistoryAction? historyForward;
+    WaitAction? wait;
+    CreateTabAction? createTab;
+    CloseTabAction? closeTab;
+    ActivateTabAction? activateTab;
+    CreateWindowAction? createWindow;
+    CloseWindowAction? closeWindow;
+    ActivateWindowAction? activateWindow;
+    YieldToUserAction? yieldToUser;
+    AttemptLoginAction? attemptLogin;
+    MediaControlAction? mediaControl;
+    AttemptFormFillingAction? attemptFormFilling;
+    AttemptOtpFillingAction? attemptOtpFilling;
+    InvokePageToolAction? invokePageTool;
+    LoadAndExtractContentAction? loadAndExtractContent;
+  };
+
+  // Result of an invokePageTool action: the tool's bounded JSON output,
+  // per spec_lite.
+  dictionary InvokePageToolResult {
+    // Echo of the invoked tool's name, per the requester's WebIDL.
+    DOMString? toolName;
+    object? output;
+  };
+
+  // A node bounding box in viewport coordinates, per spec_lite.
+  dictionary BoundsDict {
+    double x;
+    double y;
+    double width;
+    double height;
+  };
+
+  // Detached annotated page node (outside the live accessibility tree),
+  // per spec_lite's DetachedAnnotatedNode.
+  dictionary DetachedAnnotatedNode {
+    long nodeId;
+    DOMString? role;
+    DOMString? name;
+    DOMString? value;
+    DOMString? text;
+    DOMString[]? states;
+    DOMString[]? actions;
+    BoundsDict? bounds;
+    DetachedAnnotatedNode[]? children;
+  };
+
+  // Detached annotated page content (outside the live accessibility
+  // tree), mirroring the live ObservedAnnotatedPageContent wrapper,
+  // per the requester's WebIDL (HwextDetachedAnnotatedPageContent).
+  dictionary DetachedAnnotatedPageContent {
+    DetachedAnnotatedNode root;
+    // Number of nodes in the returned tree.
+    long nodeCount;
+    // True when the tree was clipped by node/depth limits.
+    boolean truncated;
+  };
+
+  // Status of a tab referenced by the extension, per the requester's
+  // WebIDL (HwextBrowserTabStatus). wentAway covers both closed
+  // (previously resolved then gone) and never-resolved tabs on this
+  // embedded (no TabStrip) platform; pageCrashed is reserved for
+  // renderer-crash reporting, not yet detected here.
+  enum BrowserTabStatus {
+    ok, wentAway, pageCrashed
+  };
+
+  // A lightweight tab snapshot entry (status of the referenced tab).
+  dictionary BrowserTabSnapshot {
+    long tabId;
+    BrowserTabStatus status;
+  };
+
+  // Tabs grouped by their owning window, per the requester's WebIDL
+  // (HwextBrowserWindowSnapshot). On this embedded platform (no
+  // TabStrip) |active| is always false and |activatedTabId| is not
+  // reported.
+  dictionary BrowserWindowSnapshot {
+    long windowId;
+    boolean active;
+    long? activatedTabId;
+    long[] tabIds;
+  };
+
+  // Lightweight snapshot of the browser state, two-part per the
+  // requester's WebIDL (HwextBrowserStateSnapshot): windows carry only
+  // tab ids, tabs carry per-tab status at the top level.
+  dictionary BrowserStateSnapshot {
+    BrowserWindowSnapshot[] windows;
+    BrowserTabSnapshot[] tabs;
+  };
+
+  // One annotated page node in an observation, per spec_lite's
+  // DetachedAnnotatedNode shape (reused here for live observations).
+  dictionary ObservedAnnotatedNode {
+    // Serialized document identifier of the owning document, pushed
+    // onto every node, per the requester's WebIDL
+    // (HwextAnnotatedNode.documentId).
+    DOMString? documentId;
+    long nodeId;
+    DOMString? role;
+    DOMString? name;
+    DOMString? value;
+    DOMString? text;
+    DOMString[]? states;
+    DOMString[]? actions;
+    BoundsDict? bounds;
+    ObservedAnnotatedNode[]? children;
+    // Fields truncated by limits, per the requester's WebIDL
+    // (HwextAnnotatedNode.truncatedFields). Always empty: the APC
+    // backend has no per-field truncation signal.
+    DOMString[]? truncatedFields;
+  };
+
+  // Annotated page content wrapper returned in observations, per the
+  // requester's WebIDL (HwextAnnotatedPageContent): the tree plus the
+  // node count and a truncation flag (set when the conversion-side
+  // clip dropped nodes; the APC backend has no collection-side
+  // maxNodes/maxDepth channel).
+  dictionary ObservedAnnotatedPageContent {
+    ObservedAnnotatedNode root;
+    long nodeCount;
+    boolean truncated;
+  };
+
+  // A meta tag extracted from the observed page.
+  dictionary ObservedMetaTag {
+    DOMString name;
+    DOMString content;
+  };
+
+  // One observed frame's metadata.
+  dictionary ObservedFrameMetadata {
+    DOMString url;
+    ObservedMetaTag[]? metaTags;
+  };
+
+  // One flattened metadata entry, per the requester's WebIDL
+  // (HwextPageMetadataEntry): |frameOrigin| is the serialized origin of
+  // the frame carrying the tag.
+  dictionary ObservedPageMetadataEntry {
+    DOMString name;
+    DOMString content;
+    DOMString frameOrigin;
+  };
+
+  // Flattened page metadata, per the requester's WebIDL
+  // (HwextPageMetadata). |truncated| stays false until the renderer
+  // reports its meta-element clipping; the current backend drops the
+  // excess silently.
+  dictionary ObservedPageMetadata {
+    ObservedPageMetadataEntry[] entries;
+    boolean truncated;
+  };
+
+  // Screenshot of the observed tab, per the requester's WebIDL
+  // (HwextPageScreenshot).
+  dictionary ObservedPageScreenshot {
+    // Raw capture bytes.
+    ArrayBuffer data;
+    DOMString mimeType;
+    long width;
+    long height;
+  };
+
+  // PDF content, per the requester's WebIDL (HwextPdfContent). When
+  // |sizeLimitExceeded| is true the |data| bytes were withheld but the
+  // |origin| is still reported.
+  dictionary ObservedPdfContent {
+    DOMString origin;
+    ArrayBuffer? data;
+    boolean sizeLimitExceeded;
+  };
+
+  // Extraction status of one URL of a loadAndExtractContent action,
+  // per the requester's WebIDL (HwextExtractedContentStatus).
+  enum ExtractionStatus {
+    success, permissionDenied, navigationFailed, pageNotStable,
+    extractionFailed, cancelled
+  };
+
+  // A page observation (PageContext), returned via
+  // PerformActionsResult.observations when requested via
+  // PerformActionsOptions.observation, per spec_lite.
+  // Why a requested observation field is missing from a PageContext,
+  // per the requester's WebIDL (HwextPageContextOmissionReason).
+  enum PageContextOmissionReason {
+    notRequested, unsupportedDocument, permissionDenied,
+    sizeLimitExceeded, collectionFailed, documentChanged
+  };
+
+  // One missing-field explanation: which field and why, per the
+  // requester's WebIDL (HwextPageContextOmission).
+  dictionary PageContextOmission {
+    DOMString field;
+    PageContextOmissionReason reason;
+  };
+
+  // The page's inner text plus its truncation flag, per the
+  // requester's WebIDL (HwextPageInnerText).
+  dictionary PageInnerText {
+    DOMString text;
+    boolean truncated;
+  };
+
+  // A page snapshot detached from the live document, output-only, per
+  // the requester's WebIDL (HwextDetachedPageSnapshot). |actionable| is
+  // always false: the adapter rejects any attempt to construct this
+  // from live actionable inputs.
+  dictionary DetachedPageSnapshot {
+    DOMString url;
+    DOMString origin;
+    // Wall-clock capture timestamp (seconds since epoch).
+    double capturedAt;
+    // Always false for detached snapshots (output-only).
+    boolean actionable;
+    // The detached page's inner text, with truncation flag.
+    PageInnerText? innerText;
+    DetachedAnnotatedPageContent? annotatedPageContent;
+    // Flattened page metadata, per the requester's WebIDL.
+    ObservedPageMetadata? metadata;
+    // Why requested content is missing from this snapshot.
+    PageContextOmission[] omissions;
+  };
+
+  // One URL's extraction outcome of a loadAndExtractContent action,
+  // per the requester's WebIDL: requestedUrl/finalUrl distinguish
+  // redirects.
+  dictionary ExtractedContentItem {
+    DOMString requestedUrl;
+    DOMString? finalUrl;
+    ExtractionStatus status;
+    DetachedPageSnapshot? snapshot;
+  };
+
+  // Result of a single action, per spec_lite. createdTabId/createdWindowId
+  // are populated by createTab/createWindow; pageToolResult by
+  // invokePageTool; extractedContent by loadAndExtractContent.
+  dictionary ActorActionResult {
+    DOMString? actionId;
+    ActorActionStatus status;
+    DOMString? message;
+    long? createdTabId;
+    long? createdWindowId;
+    InvokePageToolResult? pageToolResult;
+    ExtractedContentItem[]? extractedContent;
+  };
+
+
+  // Whether a page tool is read-only, per the requester's WebIDL
+  // (HwextPageToolAnnotations).
+  dictionary PageToolAnnotations {
+    boolean readOnlyHint;
+  };
+
+  // A page tool exposed by the observed page, per the requester's WebIDL
+  // (HwextPageTool). Not yet collected on this build; the field stays
+  // absent until the page tools collection chain lands.
+  dictionary PageTool {
+    DOMString documentId;
+    DOMString name;
+    DOMString description;
+    // Bounded JSON object/array when present.
+    any? inputSchema;
+    PageToolAnnotations? annotations;
+  };
+
+  dictionary PageContext {
+    // The observed tab's id.
+    long tabId;
+    // The observed tab's URL.
+    DOMString? url;
+    // Serialized document identifier of the main frame.
+    DOMString? documentId;
+    // The serialized origin of the observed tab's last committed URL.
+    DOMString? origin;
+    // Wall-clock capture timestamp (seconds since epoch).
+    double capturedAt;
+    // The page's inner text (bounded, per options), with truncation flag.
+    PageInnerText? innerText;
+    // The annotated page content tree rooted at the document node,
+    // with node count and truncation flag.
+    ObservedAnnotatedPageContent? annotatedPageContent;
+    // Flattened page metadata, per the requester's WebIDL
+    // (HwextPageMetadata).
+    ObservedPageMetadata? metadata;
+    // Page tools exposed by the observed page, per the requester's
+    // WebIDL (HwextPageContext.pageTools). Absent until the page tools
+    // collection chain is implemented.
+    PageTool[]? pageTools;
+    // Screenshot of the observed tab, present only when requested via
+    // PageContextOptions.screenshot, per spec_lite.
+    ObservedPageScreenshot? screenshot;
+    // PDF rendering of the observed tab, present only when requested
+    // via PageContextOptions.pdf, per spec_lite. Bytes withheld with
+    // sizeLimitExceeded=true when beyond the limit.
+    ObservedPdfContent? pdf;
+    // Structured explanations for every requested-but-missing field,
+    // per the requester's WebIDL (required HwextPageContext.omissions).
+    PageContextOmission[] omissions;
+  };
+
+  dictionary PerformActionsResult {
+    PerformActionsStatus status;
+    ActorActionResult[] results;
+    long? failedActionIndex;
+    BrowserStateSnapshot browserState;
+    // Optional post-action observations (PageContext[]), only present when
+    // requested via PerformActionsOptions.observation, per spec_lite.
+    PageContext[]? observations;
+  };
+
+  // Typed page observation options per spec_lite's PageContextOptions.
+  dictionary InnerTextOptions {
+    // 1..2097152, default 65536.
+    long? maxBytes;
+  };
+  dictionary AnnotatedPageContentOptions {
+    // 1..10000, default 5000.
+    long? maxNodes;
+    // 1..64, default 40.
+    long? maxDepth;
+    boolean? includeGeometry;
+  };
+  dictionary ScreenshotOptions {
+    long? maxWidth;
+    long? maxHeight;
+    DOMString? format;
+    long? quality;
+  };
+  dictionary PdfOptions {
+    boolean? includeBytes;
+    // 1..67108864, default 67108864.
+    long? maxBytes;
+  };
+  dictionary MetadataOptions {
+    DOMString[]? names;
+    long? maxTags;
+  };
+  dictionary PageToolOptions {
+    long? maxTools;
+    long? maxSchemaBytes;
+  };
+  dictionary PageContextOptions {
+    InnerTextOptions? innerText;
+    AnnotatedPageContentOptions? annotatedPageContent;
+    ScreenshotOptions? screenshot;
+    PdfOptions? pdf;
+    MetadataOptions? metadata;
+    PageToolOptions? pageTools;
+  };
+
+  // Optional third parameter of performActions, per spec_lite.
+  dictionary PerformActionsOptions {
+    PageContextOptions? observation;
+  };
+
+  // Status of a cancelActions call, per spec_lite.
+  enum CancelActionsStatus {
+    cancelled, noActionsInProgress
+  };
+
+  // Result of cancelActions: 'cancelled' when a batch was in flight and got
+  // cancelled, 'noActionsInProgress' when there was nothing to cancel
+  // (idempotent no-op), per spec_lite.
+  dictionary CancelActionsResult {
+    CancelActionsStatus status;
+  };
+
+  callback PerformActionsCallback = void(PerformActionsResult result);
+
+  // Implementation capabilities of the actor API, per spec_lite.
+  dictionary ActorCapabilities {
+    // API version.
+    long apiVersion;
+    // Typed action types this build supports.
+    DOMString[] supportedActions;
+    boolean supportsTaskTrace;
+    boolean supportsBrowserConfirmation;
+    long maxActionsPerBatch;
+    long maxConcurrentTasksPerExtension;
+    long maxActionTextBytes;
+    long maxBatchTextBytes;
+    long maxActionBatchBytes;
+    long maxWaitMs;
+    long maxBatchExecutionMs;
+    long maxPageToolInputBytes;
+    long maxPageToolOutputBytes;
+    long maxLoadAndExtractUrls;
+  };
+  callback TabObservationCallback = void(TabObservationResult result);
+  callback CapabilitiesCallback = void(ActorCapabilities capabilities);
+  callback CancelActionsCallback = void(CancelActionsResult result);
+
   interface Functions {
     // Creates an actor task and returns its task ID.
     // When no callback is provided, this returns a promise that resolves to
@@ -110,6 +762,13 @@ namespace hwext.actor {
     // an array of TaskInfo objects.
     static void getTasks(optional TaskListCallback callback);
 
+    // Validates and sequentially executes a bounded batch of typed Actor
+    // actions on the task, then returns per-action results.
+    static void performActions(long taskId,
+                               ActorAction[] actions,
+                               optional PerformActionsOptions options,
+                               optional PerformActionsCallback callback);
+
     // Cancels any in-progress action batch for the task. The task state is
     // not changed; the task remains active and the caller may issue a
     // subsequent performActions call. Cancelling a task that has no action
@@ -117,7 +776,19 @@ namespace hwext.actor {
     // When no callback is provided, this returns a promise that resolves to
     // undefined once the cancel request has been processed.
     static void cancelActions(long taskId,
-                              optional ClosureCallback callback);
+                              optional CancelActionsCallback callback);
+
+    // Requests a tab observation (page content). This populates internal
+    // observation data so subsequent performActions calls can use
+    // TimeOfUseValidation (needed for scroll, form filling, etc.).
+    static void requestTabObservation(long tabId,
+                                      optional TabObservationCallback callback);
+
+    // Gets the list of actor action types this extension is allowed to
+    // perform. The returned names match the ActorActionType enum values.
+    // When no callback is provided, this returns a promise that resolves to
+    // an array of action type name strings.
+    static void getCapabilities(optional CapabilitiesCallback callback);
   };
 
   interface Events {
