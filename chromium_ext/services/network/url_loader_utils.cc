@@ -458,12 +458,8 @@ void URLLoaderUtils::SetPrppLoaderCallbacks(std::shared_ptr<ohos_prp_preload::PR
 void URLLoaderUtils::ConfigureAndCreateURLRequest(
     const ResourceRequest& request,
     const net::NetworkTrafficAnnotationTag& traffic_annotation,
-    const bool shared_storage_writable_eligible,
     std::shared_ptr<ohos_prp_preload::PRRequestInfo>& preload_info)
 {
-  if (shared_storage_writable_eligible) {
-    preload_info->or_preload_flag(ohos_prp_preload::PRPP_FLAGS_UNSUPPORT);
-  }
   url_loader_->url_request_ = url_loader_->url_request_context_->CreateRequestForPrpp(
       request.url, request.priority, url_loader_, traffic_annotation,
       false, /*is_for_websockets=*/
@@ -583,8 +579,7 @@ bool URLLoaderUtils::HandlePrppLoaderStartReplay(
     const net::NetworkTrafficAnnotationTag& traffic_annotation,
     SharedDictionaryManager* shared_dictionary_manager,
     const std::string& org_main_url,
-    std::shared_ptr<ohos_prp_preload::PRRequestInfo> preload_info,
-    const bool shared_storage_writable_eligible)
+    std::shared_ptr<ohos_prp_preload::PRRequestInfo> preload_info)
   {
     if (prpp_loader.get()) {
       SetPrppLoaderCallbacks(prpp_loader);
@@ -597,8 +592,7 @@ bool URLLoaderUtils::HandlePrppLoaderStartReplay(
       prpp_loader_->SetRequestDelegate(nullptr);
       prpp_loader_ = nullptr;
     }
-    ConfigureAndCreateURLRequest(request, traffic_annotation,
-        shared_storage_writable_eligible, preload_info);
+    ConfigureAndCreateURLRequest(request, traffic_annotation, preload_info);
     return false;
   }
 
