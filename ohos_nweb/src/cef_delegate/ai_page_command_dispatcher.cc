@@ -422,9 +422,10 @@ void AIPageCommandDispatcher::Dispatch(const std::string& command,
     return;
   }
 
-  std::array<CommandEntry, 17> kCommandEntries = {{
+  std::array<CommandEntry, 18> kCommandEntries = {{
       {"getFullDom", &AIPageCommandDispatcher::HandleGetFullDomCommand},
       {"getLiteDom", &AIPageCommandDispatcher::HandleGetLiteDomCommand},
+      {"getExtractorDom", &AIPageCommandDispatcher::HandleGetExtractorDomCommand},
       {"scroll", &AIPageCommandDispatcher::HandleScrollCommand},
       {"select", &AIPageCommandDispatcher::HandleSelectCommand},
       {"uploadFile", &AIPageCommandDispatcher::HandleUploadFileCommand},
@@ -537,6 +538,22 @@ void AIPageCommandDispatcher::HandleGetLiteDomCommand(
       new AIPageCommandCallbackImpl(callback);
   browser->GetMainFrame()->AsArkWebFrame()->GetLiteDom(BuildParamsJson(command),
                                                        cefCallback);
+}
+
+void AIPageCommandDispatcher::HandleGetExtractorDomCommand(
+    CefRefPtr<ArkWebBrowserExt> browser,
+    const base::Value::Dict& command,
+    ResultCallback callback) {
+  if (browser == nullptr || browser->GetMainFrame() == nullptr ||
+      browser->GetMainFrame()->AsArkWebFrame() == nullptr) {
+    ResolveEmptyResult(callback);
+    return;
+  }
+
+  CefRefPtr<AIPageCommandCallbackImpl> cefCallback =
+      new AIPageCommandCallbackImpl(callback);
+  browser->GetMainFrame()->AsArkWebFrame()->GetExtractorDom(
+      BuildParamsJson(command), cefCallback);
 }
 
 // --- Scroll ---

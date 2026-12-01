@@ -62,6 +62,9 @@ class AIPageCommandDispatcher {
   void HandleGetLiteDomCommand(CefRefPtr<ArkWebBrowserExt> browser,
                                const base::Value::Dict& command,
                                ResultCallback callback);
+  void HandleGetExtractorDomCommand(CefRefPtr<ArkWebBrowserExt> browser,
+                                    const base::Value::Dict& command,
+                                    ResultCallback callback);
   void HandleScrollCommand(CefRefPtr<ArkWebBrowserExt> browser,
                            const base::Value::Dict& command,
                            ResultCallback callback);
