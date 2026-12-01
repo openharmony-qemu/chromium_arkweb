@@ -45,7 +45,7 @@ class VisitStringTableInfo : public i::RootVisitor {
       if (IsHeapObject(obj)) {
         i::Tagged<i::HeapObject> heap_object = Cast<i::HeapObject>(obj);
         i::Address object_address = heap_object->address();
-        int len = Cast<i::String>(*heap_object)->length();
+        int len = Cast<i::String>(heap_object)->length();
         total_object_size_ += sizeof(object_address) + sizeof(len);
         writer_->WriteBinBlock(reinterpret_cast<uint8_t*>(&object_address),
                                sizeof(object_address));
