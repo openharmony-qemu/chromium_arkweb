@@ -42,6 +42,11 @@ class NWebInputMethodHandler : public NWebInputMethodClient {
     FROM_CONTINUE,
     FROM_ONDRAG,
   };
+  struct PreviewTextUnderlineStyle {
+    bool has_underline_color_ = false;
+    cef_color_t underline_color_ = 0;
+    cef_composition_underline_style_t underline_style_ = CEF_CUS_NONE;
+  };
   NWebInputMethodHandler();
   ~NWebInputMethodHandler() override;
   NWebInputMethodHandler(const NWebInputMethodHandler&) = delete;
@@ -93,6 +98,11 @@ class NWebInputMethodHandler : public NWebInputMethodClient {
   int32_t SetPreviewText(const std::u16string& text,
                          int32_t start,
                          int32_t end);
+  int32_t SetPreviewTextWithStyle(const std::u16string& text,
+                                  int32_t start,
+                                  int32_t end,
+                                  std::shared_ptr<IMFPreviewTextStyleAdapter> style);
+  bool IsSupportPreviewTextWithStyle();
   void FinishTextPreview();
   void SetNeedUnderLine(bool is_need_underline);
   bool HasComposition() override;
@@ -166,6 +176,12 @@ class NWebInputMethodHandler : public NWebInputMethodClient {
   void PreviewTextHandlerOnUI(const std::u16string& text,
                               int32_t start,
                               int32_t end);
+  void PreviewTextWithStyleHandlerOnUI(const std::u16string& text,
+                                       int32_t start,
+                                       int32_t end,
+                                       PreviewTextUnderlineStyle style);
+  void GetUnderlineStyleFromAdapter(std::shared_ptr<IMFPreviewTextStyleAdapter> adapter,
+                                    PreviewTextUnderlineStyle& style);
   void FinishPreviewTextOnUI();
   void SetNeedUnderLineOnUI(bool is_need_underline);
   void ClearComposingStatus();

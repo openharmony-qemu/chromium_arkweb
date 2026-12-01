@@ -219,6 +219,7 @@ if (!enable_arkweb) {
   arkweb_prefs = false
   arkweb_print = false
   arkweb_prp_preload = false
+  arkweb_preview_text_style = false
   arkweb_render_remove_binder = true
   arkweb_renderer_anr_dump = false
   arkweb_render_process_mode = true
@@ -525,6 +526,7 @@ buildflag_header("features") {
     "ARKWEB_PREFS=$arkweb_prefs",
     "ARKWEB_PRINT=$arkweb_print",
     "ARKWEB_PRP_PRELOAD=$arkweb_prp_preload",
+    "ARKWEB_PREVIEW_TEXT_STYLE=$arkweb_preview_text_style",
     "ARKWEB_RENDER_REMOVE_BINDER=$arkweb_render_remove_binder",
     "ARKWEB_RENDERER_ANR_DUMP=$arkweb_renderer_anr_dump",
     "ARKWEB_RENDER_PROCESS_MODE=$arkweb_render_process_mode",

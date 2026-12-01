@@ -146,6 +146,7 @@ declare_args() {
   arkweb_prefs = true
   arkweb_print = true
   arkweb_prp_preload = true
+  arkweb_preview_text_style = true
   arkweb_render_remove_binder = true
   arkweb_renderer_anr_dump = true
   arkweb_render_process_mode = true

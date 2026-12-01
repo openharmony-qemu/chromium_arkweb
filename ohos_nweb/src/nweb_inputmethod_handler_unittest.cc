@@ -651,6 +651,16 @@ class MockIMFAdapterFunctionKeyAdapter : public IMFAdapterFunctionKeyAdapter {
   MOCK_METHOD(IMFAdapterEnterKeyType, GetEnterKeyType, (), (override));
 };
 
+class MockIMFPreviewTextStyleAdapter : public IMFPreviewTextStyleAdapter {
+ public:
+  MockIMFPreviewTextStyleAdapter() = default;
+  ~MockIMFPreviewTextStyleAdapter() override = default;
+
+  MOCK_METHOD(IMFAdapterUnderlineStyle, GetUnderlineStyle, (), (const, override));
+  MOCK_METHOD(uint32_t, GetUnderlineColor, (), (const, override));
+  MOCK_METHOD(bool, HasUnderlineColor, (), (const, override));
+};
+
 class MockNWebInputMethodHandler : public NWebInputMethodHandler {
  public:
   MockNWebInputMethodHandler() = default;
@@ -4723,4 +4733,234 @@ TEST_F(NWebInputMethodHandlerTest, QuickTranslateUsesExistingAdapter) {
   handler.RequestQuickTranslate();
 }
 #endif
+// ==================== PreviewTextWithStyle tests ====================
+
+#if BUILDFLAG(ARKWEB_PREVIEW_TEXT_STYLE)
+
+// IsSupportPreviewTextWithStyle - feature enabled returns true
+TEST_F(NWebInputMethodHandlerTest, IsSupportPreviewTextWithStyle_Enabled) {
+  bool result = inputmethod_handler_->IsSupportPreviewTextWithStyle();
+  EXPECT_TRUE(result);
+}
+
+// GetUnderlineStyleFromAdapter - null adapter, style unchanged (defaults)
+TEST_F(NWebInputMethodHandlerTest, GetUnderlineStyleFromAdapter_NullAdapter) {
+  NWebInputMethodHandler::PreviewTextUnderlineStyle style;
+  style.has_underline_color_ = false;
+  style.underline_color_ = 0;
+  style.underline_style_ = CEF_CUS_NONE;
+  inputmethod_handler_->GetUnderlineStyleFromAdapter(nullptr, style);
+  EXPECT_FALSE(style.has_underline_color_);
+  EXPECT_EQ(style.underline_color_, 0u);
+  EXPECT_EQ(style.underline_style_, CEF_CUS_NONE);
+}
+
+// GetUnderlineStyleFromAdapter - SOLID style with underline color
+TEST_F(NWebInputMethodHandlerTest, GetUnderlineStyleFromAdapter_Solid) {
+  auto adapter = std::make_shared<MockIMFPreviewTextStyleAdapter>();
+  EXPECT_CALL(*adapter, HasUnderlineColor()).WillOnce(testing::Return(true));
+  EXPECT_CALL(*adapter, GetUnderlineColor()).WillOnce(testing::Return(0xFFFF0000));
+  EXPECT_CALL(*adapter, GetUnderlineStyle())
+      .WillOnce(testing::Return(IMFAdapterUnderlineStyle::SOLID));
+  NWebInputMethodHandler::PreviewTextUnderlineStyle style;
+  inputmethod_handler_->GetUnderlineStyleFromAdapter(adapter, style);
+  EXPECT_TRUE(style.has_underline_color_);
+  EXPECT_EQ(style.underline_color_, 0xFFFF0000u);
+  EXPECT_EQ(style.underline_style_, CEF_CUS_SOLID);
+}
+
+// GetUnderlineStyleFromAdapter - WAVY style without underline color
+TEST_F(NWebInputMethodHandlerTest, GetUnderlineStyleFromAdapter_Wavy) {
+  auto adapter = std::make_shared<MockIMFPreviewTextStyleAdapter>();
+  EXPECT_CALL(*adapter, HasUnderlineColor()).WillOnce(testing::Return(false));
+  EXPECT_CALL(*adapter, GetUnderlineColor()).WillOnce(testing::Return(0));
+  EXPECT_CALL(*adapter, GetUnderlineStyle())
+      .WillOnce(testing::Return(IMFAdapterUnderlineStyle::WAVY));
+  NWebInputMethodHandler::PreviewTextUnderlineStyle style;
+  inputmethod_handler_->GetUnderlineStyleFromAdapter(adapter, style);
+  EXPECT_FALSE(style.has_underline_color_);
+  EXPECT_EQ(style.underline_style_, CEF_CUS_SQUIGGLE);
+}
+
+// GetUnderlineStyleFromAdapter - DASHED style
+TEST_F(NWebInputMethodHandlerTest, GetUnderlineStyleFromAdapter_Dashed) {
+  auto adapter = std::make_shared<MockIMFPreviewTextStyleAdapter>();
+  EXPECT_CALL(*adapter, HasUnderlineColor()).WillOnce(testing::Return(false));
+  EXPECT_CALL(*adapter, GetUnderlineColor()).WillOnce(testing::Return(0));
+  EXPECT_CALL(*adapter, GetUnderlineStyle())
+      .WillOnce(testing::Return(IMFAdapterUnderlineStyle::DASHED));
+  NWebInputMethodHandler::PreviewTextUnderlineStyle style;
+  inputmethod_handler_->GetUnderlineStyleFromAdapter(adapter, style);
+  EXPECT_EQ(style.underline_style_, CEF_CUS_DASH);
+}
+
+// GetUnderlineStyleFromAdapter - NONE style
+TEST_F(NWebInputMethodHandlerTest, GetUnderlineStyleFromAdapter_None) {
+  auto adapter = std::make_shared<MockIMFPreviewTextStyleAdapter>();
+  EXPECT_CALL(*adapter, HasUnderlineColor()).WillOnce(testing::Return(false));
+  EXPECT_CALL(*adapter, GetUnderlineColor()).WillOnce(testing::Return(0));
+  EXPECT_CALL(*adapter, GetUnderlineStyle())
+      .WillOnce(testing::Return(IMFAdapterUnderlineStyle::NONE));
+  NWebInputMethodHandler::PreviewTextUnderlineStyle style;
+  inputmethod_handler_->GetUnderlineStyleFromAdapter(adapter, style);
+  EXPECT_EQ(style.underline_style_, CEF_CUS_NONE);
+}
+
+// PreviewTextWithStyleHandlerOnUI - null browser, no crash
+TEST_F(NWebInputMethodHandlerTest, PreviewTextWithStyleHandlerOnUI_NullBrowser) {
+  inputmethod_handler_->browser_ = nullptr;
+  NWebInputMethodHandler::PreviewTextUnderlineStyle style;
+  style.has_underline_color_ = true;
+  style.underline_color_ = 0xFFFF0000;
+  style.underline_style_ = CEF_CUS_SOLID;
+  inputmethod_handler_->PreviewTextWithStyleHandlerOnUI(u"abc", 0, 3, style);
+}
+
+// PreviewTextWithStyleHandlerOnUI - with underline color, COMPOSITION_REPLACE
+TEST_F(NWebInputMethodHandlerTest, PreviewTextWithStyleHandlerOnUI_WithUnderlineColor) {
+  CefRefPtr<MockCefBrowserHost> mockHost = new MockCefBrowserHost();
+  testing::Mock::AllowLeak(mockHost.get());
+  auto mock_browser = std::make_unique<MockCefBrowser>(mockHost);
+  EXPECT_CALL(*mock_browser, GetHost()).Times(::testing::AtLeast(1)).WillRepeatedly(testing::Return(mockHost));
+  EXPECT_CALL(*mockHost, ImeSetComposition(testing::_, testing::_, testing::_, testing::_)).Times(1);
+  inputmethod_handler_->browser_ = mock_browser.release();
+  inputmethod_handler_->composition_type_ = COMPOSITION_REPLACE;
+  inputmethod_handler_->composition_cursor_index_ = 3;
+  NWebInputMethodHandler::PreviewTextUnderlineStyle style;
+  style.has_underline_color_ = true;
+  style.underline_color_ = 0xFF0000FF;
+  style.underline_style_ = CEF_CUS_SOLID;
+  inputmethod_handler_->PreviewTextWithStyleHandlerOnUI(u"abc", 0, 3, style);
+}
+
+// PreviewTextWithStyleHandlerOnUI - without underline color, COMPOSITION_CURRENT
+TEST_F(NWebInputMethodHandlerTest, PreviewTextWithStyleHandlerOnUI_WithoutUnderlineColor) {
+  CefRefPtr<MockCefBrowserHost> mockHost = new MockCefBrowserHost();
+  testing::Mock::AllowLeak(mockHost.get());
+  auto mock_browser = std::make_unique<MockCefBrowser>(mockHost);
+  EXPECT_CALL(*mock_browser, GetHost()).Times(::testing::AtLeast(1)).WillRepeatedly(testing::Return(mockHost));
+  EXPECT_CALL(*mockHost, ImeSetComposition(testing::_, testing::_, testing::_, testing::_)).Times(1);
+  inputmethod_handler_->browser_ = mock_browser.release();
+  inputmethod_handler_->composition_type_ = COMPOSITION_CURRENT;
+  inputmethod_handler_->composition_cursor_index_ = 2;
+  NWebInputMethodHandler::PreviewTextUnderlineStyle style;
+  style.has_underline_color_ = false;
+  style.underline_color_ = 0;
+  style.underline_style_ = CEF_CUS_DASH;
+  inputmethod_handler_->PreviewTextWithStyleHandlerOnUI(u"ab", -1, -1, style);
+}
+
+// SetPreviewTextWithStyle - normal composition (COMPOSITION_REPLACE) path
+TEST_F(NWebInputMethodHandlerTest, SetPreviewTextWithStyle_NormalComposition) {
+  inputmethod_handler_->whole_text_ = u"abcdefgh";
+  inputmethod_handler_->has_composition_ = false;
+  CefRefPtr<MockCefBrowserHost> mockHost = new MockCefBrowserHost();
+  testing::Mock::AllowLeak(mockHost.get());
+  auto mock_browser = std::make_unique<MockCefBrowser>(mockHost);
+  EXPECT_CALL(*mock_browser, GetHost()).Times(::testing::AtLeast(1)).WillRepeatedly(testing::Return(mockHost));
+  EXPECT_CALL(*mockHost, PostTaskToUIThread(testing::_)).Times(1);
+  inputmethod_handler_->browser_ = mock_browser.release();
+  auto style = std::make_shared<MockIMFPreviewTextStyleAdapter>();
+  EXPECT_CALL(*style, HasUnderlineColor()).WillOnce(testing::Return(true));
+  EXPECT_CALL(*style, GetUnderlineColor()).WillOnce(testing::Return(0xFF008000));
+  EXPECT_CALL(*style, GetUnderlineStyle())
+      .WillOnce(testing::Return(IMFAdapterUnderlineStyle::SOLID));
+  int32_t result = inputmethod_handler_->SetPreviewTextWithStyle(u"abc", 0, 3, style);
+  EXPECT_EQ(result, 0);
+}
+
+// SetPreviewTextWithStyle - COMPOSITION_CANCEL with null browser returns ERROR
+TEST_F(NWebInputMethodHandlerTest, SetPreviewTextWithStyle_CancelNullBrowser) {
+  inputmethod_handler_->has_composition_ = true;
+  inputmethod_handler_->browser_ = nullptr;
+  auto style = std::make_shared<MockIMFPreviewTextStyleAdapter>();
+  int32_t result = inputmethod_handler_->SetPreviewTextWithStyle(u"", -1, -1, style);
+  EXPECT_EQ(result, -1);
+}
+
+// SetPreviewTextWithStyle - COMPOSITION_CANCEL with null host returns ERROR
+TEST_F(NWebInputMethodHandlerTest, SetPreviewTextWithStyle_CancelNullHost) {
+  inputmethod_handler_->has_composition_ = true;
+  auto mock_browser = std::make_unique<MockCefBrowser>(nullptr);
+  EXPECT_CALL(*mock_browser, GetHost()).WillRepeatedly(testing::Return(nullptr));
+  inputmethod_handler_->browser_ = mock_browser.release();
+  auto style = std::make_shared<MockIMFPreviewTextStyleAdapter>();
+  int32_t result = inputmethod_handler_->SetPreviewTextWithStyle(u"", -1, -1, style);
+  EXPECT_EQ(result, -1);
+}
+
+// SetPreviewTextWithStyle - COMPOSITION_DELETE, start == selected_from_ (DeleteForward)
+TEST_F(NWebInputMethodHandlerTest, SetPreviewTextWithStyle_CompositionDeleteForward) {
+  inputmethod_handler_->has_composition_ = true;
+  inputmethod_handler_->preview_text_cache_ = u"a";
+  inputmethod_handler_->selected_from_ = 5;
+  inputmethod_handler_->composition_type_ = COMPOSITION_DELETE;
+  CefRefPtr<MockCefBrowserHost> mockHost = new MockCefBrowserHost();
+  testing::Mock::AllowLeak(mockHost.get());
+  auto mock_browser = std::make_unique<MockCefBrowser>(mockHost);
+  EXPECT_CALL(*mock_browser, GetHost()).Times(::testing::AtLeast(1)).WillRepeatedly(testing::Return(mockHost));
+  EXPECT_CALL(*mockHost, PostTaskToUIThread(testing::_)).Times(1);
+  inputmethod_handler_->browser_ = mock_browser.release();
+  auto style = std::make_shared<MockIMFPreviewTextStyleAdapter>();
+  int32_t result = inputmethod_handler_->SetPreviewTextWithStyle(u"", 5, 6, style);
+  EXPECT_EQ(result, 0);
+}
+
+// SetPreviewTextWithStyle - COMPOSITION_DELETE, end == selected_from_ (DeleteBackward)
+TEST_F(NWebInputMethodHandlerTest, SetPreviewTextWithStyle_CompositionDeleteBackward) {
+  inputmethod_handler_->has_composition_ = true;
+  inputmethod_handler_->preview_text_cache_ = u"a";
+  inputmethod_handler_->selected_from_ = 5;
+  inputmethod_handler_->composition_type_ = COMPOSITION_DELETE;
+  CefRefPtr<MockCefBrowserHost> mockHost = new MockCefBrowserHost();
+  testing::Mock::AllowLeak(mockHost.get());
+  auto mock_browser = std::make_unique<MockCefBrowser>(mockHost);
+  EXPECT_CALL(*mock_browser, GetHost()).Times(::testing::AtLeast(1)).WillRepeatedly(testing::Return(mockHost));
+  EXPECT_CALL(*mockHost, PostTaskToUIThread(testing::_)).Times(1);
+  inputmethod_handler_->browser_ = mock_browser.release();
+  auto style = std::make_shared<MockIMFPreviewTextStyleAdapter>();
+  int32_t result = inputmethod_handler_->SetPreviewTextWithStyle(u"", 3, 5, style);
+  EXPECT_EQ(result, 0);
+}
+
+// SetPreviewTextWithStyle - null style adapter in normal path
+TEST_F(NWebInputMethodHandlerTest, SetPreviewTextWithStyle_NullStyle) {
+  inputmethod_handler_->whole_text_ = u"abcdefgh";
+  inputmethod_handler_->has_composition_ = false;
+  CefRefPtr<MockCefBrowserHost> mockHost = new MockCefBrowserHost();
+  testing::Mock::AllowLeak(mockHost.get());
+  auto mock_browser = std::make_unique<MockCefBrowser>(mockHost);
+  EXPECT_CALL(*mock_browser, GetHost()).Times(::testing::AtLeast(1)).WillRepeatedly(testing::Return(mockHost));
+  EXPECT_CALL(*mockHost, PostTaskToUIThread(testing::_)).Times(1);
+  inputmethod_handler_->browser_ = mock_browser.release();
+  int32_t result = inputmethod_handler_->SetPreviewTextWithStyle(u"abc", 0, 3, nullptr);
+  EXPECT_EQ(result, 0);
+}
+
+// SetPreviewTextWithStyle - empty text without composition returns ERROR
+TEST_F(NWebInputMethodHandlerTest, SetPreviewTextWithStyle_EmptyNoComposition) {
+  inputmethod_handler_->has_composition_ = false;
+  inputmethod_handler_->browser_ = nullptr;
+  auto style = std::make_shared<MockIMFPreviewTextStyleAdapter>();
+  int32_t result = inputmethod_handler_->SetPreviewTextWithStyle(u"", 0, 1, style);
+  EXPECT_EQ(result, -1);
+}
+
+#else
+
+// IsSupportPreviewTextWithStyle - feature disabled returns false
+TEST_F(NWebInputMethodHandlerTest, IsSupportPreviewTextWithStyle_Disabled) {
+  bool result = inputmethod_handler_->IsSupportPreviewTextWithStyle();
+  EXPECT_FALSE(result);
+}
+
+// SetPreviewTextWithStyle - feature disabled returns ERROR
+TEST_F(NWebInputMethodHandlerTest, SetPreviewTextWithStyle_Disabled) {
+  auto style = std::make_shared<MockIMFPreviewTextStyleAdapter>();
+  int32_t result = inputmethod_handler_->SetPreviewTextWithStyle(u"abc", 0, 3, style);
+  EXPECT_EQ(result, -1);
+}
+
+#endif  // BUILDFLAG(ARKWEB_PREVIEW_TEXT_STYLE)
+
 }  // namespace OHOS::NWeb
