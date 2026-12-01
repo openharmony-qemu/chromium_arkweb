@@ -650,6 +650,11 @@ class NWebDelegateInterface
 
   virtual void SetWindowId(uint32_t window_id) = 0;
 
+  virtual bool GetWindowBounds(int32_t& x, int32_t& y, uint32_t& w,
+                               uint32_t& h, std::string& state) = 0;
+  virtual bool SetWindowBounds(int32_t x, int32_t y, uint32_t w, uint32_t h,
+                               const std::string& state) = 0;
+
 #if BUILDFLAG(ARKWEB_PRINT)
   virtual void SetToken(void* token) = 0;
   virtual void* CreateWebPrintDocumentAdapter(const std::string& jobName) = 0;

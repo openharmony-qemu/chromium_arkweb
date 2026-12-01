@@ -15,3 +15,8 @@ arkweb_devtools_manager_delegate = get_path_info([
     "devtools_manager_delegate.cc",
     "devtools_manager_delegate.h",
   ], "abspath")
+
+arkweb_devtools_browser_handler_ohos = get_path_info([
+    "protocol/browser_handler_ohos.cc",
+    "protocol/browser_handler_ohos.h",
+  ], "abspath")

@@ -400,6 +400,11 @@ class NWebDelegate : public NWebDelegateInterface, public virtual CefRefCount {
 
   void SetWindowId(uint32_t window_id) override;
 
+  bool GetWindowBounds(int32_t& x, int32_t& y, uint32_t& w, uint32_t& h,
+                       std::string& state) override;
+  bool SetWindowBounds(int32_t x, int32_t y, uint32_t w, uint32_t h,
+                       const std::string& state) override;
+
   void SuggestionSelected(int index) const override;
 
   bool SetZoomInFactor(float factor);

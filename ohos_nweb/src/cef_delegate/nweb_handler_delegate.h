@@ -895,6 +895,8 @@ class NWebHandlerDelegate : public ArkWebClientExt,
   void SetWindowId(uint32_t window_id) { window_id_ = window_id; }
   uint32_t GetWindowId() override { return window_id_; }
 
+  std::shared_ptr<NWebHandler> GetNWebHandler() const { return nweb_handler_; }
+
 #if BUILDFLAG(ARKWEB_BFCACHE)
   void UpdateFavicon(CefRefPtr<CefBrowser> browser) override;
   void SetMediaResumeFromBFCachePage(bool resume);

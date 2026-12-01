@@ -2192,6 +2192,24 @@ void NWebDelegate::SetWindowId(uint32_t window_id) {
   GetBrowser()->GetHost()->SetWindowId(window_id, nweb_id_);
 }
 
+bool NWebDelegate::GetWindowBounds(int32_t& x, int32_t& y, uint32_t& w,
+                                   uint32_t& h, std::string& state) {
+  if (!handler_delegate_ || !handler_delegate_->GetNWebHandler()) {
+    LOG(ERROR) << "GetWindowBounds failed, no handler delegate";
+    return false;
+  }
+  return handler_delegate_->GetNWebHandler()->OnGetWindowBounds(x, y, w, h, state);
+}
+
+bool NWebDelegate::SetWindowBounds(int32_t x, int32_t y, uint32_t w, uint32_t h,
+                                   const std::string& state) {
+  if (!handler_delegate_ || !handler_delegate_->GetNWebHandler()) {
+    LOG(ERROR) << "SetWindowBounds failed, no handler delegate";
+    return false;
+  }
+  return handler_delegate_->GetNWebHandler()->OnSetWindowBounds(x, y, w, h, state);
+}
+
 void NWebDelegate::StoreWebArchive(
     const std::string& base_name,
     bool auto_name,
