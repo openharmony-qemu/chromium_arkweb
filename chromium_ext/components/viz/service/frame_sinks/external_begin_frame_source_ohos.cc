@@ -108,7 +108,8 @@ void ExternalBeginFrameSourceOHOS::SendInternalBeginFrame() {
   base::TimeDelta vsync_period(base::Nanoseconds(vsync_period_));
   base::TimeTicks frame_time = base::TimeTicks::Now();
   auto begin_frame_args = begin_frame_args_generator_.GenerateBeginFrameArgs(
-      source_id(), frame_time, last_dead_line_, vsync_period);
+      source_id(), frame_time, last_dead_line_, vsync_period,
+      GetMinimumFrameInterval());
 
   begin_frame_args.internal_frame = true;
   OnBeginFrame(begin_frame_args);
@@ -259,7 +260,8 @@ if (last_dvsync_state_ != currentDysyncState) {
   } else {
     TRACE_EVENT0("viz", "vsync not skip");
     auto begin_frame_args = begin_frame_args_generator_.GenerateBeginFrameArgs(
-        source_id(), frame_time, deadline, vsync_period);
+        source_id(), frame_time, deadline, vsync_period,
+        GetMinimumFrameInterval());
     begin_frame_args.draw_rect = draw_rect_;
     OnBeginFrame(begin_frame_args);
 
