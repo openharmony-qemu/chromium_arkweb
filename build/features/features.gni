@@ -172,6 +172,7 @@ declare_args() {
   arkweb_theme_font = true
   arkweb_unittests = true
   arkweb_url_trust_list = true
+  arkweb_url_block_list = true
   arkweb_useragent = true
   arkweb_video_ltpo = !is_component_build
   arkweb_video_assistant = !is_component_build
