@@ -24,7 +24,6 @@
 #include "net/base/proxy_delegate.h"
 #include "net/dns/host_resolver.h"
 #include "net/url_request/url_request_context.h"
-#include "services/network/attribution/attribution_request_helper.h"
 #include "services/network/public/cpp/header_util.h"
 #include "services/network/public/cpp/resource_request.h"
 #include "services/network/public/mojom/url_response_head.mojom.h"
@@ -303,7 +302,6 @@ void URLLoaderUtils::InitUrlRequestForRollback(
   // They are non-empty when the values are given by the UA code, therefore
   // they should be ignored by CORS checks.
   net::HttpRequestHeaders merged_headers = request.headers;
-  merged_headers.MergeFrom(ComputeAttributionReportingHeaders(request));
   merged_headers.MergeFrom(request.cors_exempt_headers);
 
   // This should be ensured by the CorsURLLoaderFactory(), which is called
