@@ -129,6 +129,8 @@ class NWebPreferenceDelegate : public NWebPreference {
   bool NightSchemeEnabled();
 #endif
   void PutDarkSchemeEnabled(int darkScheme) override;
+  void PutVisitedLinkPersistEnabled(bool enabled) override;
+  bool IsVisitedLinkPersistEnabled() override;
   int DarkSchemeEnabled() override;
   void PutForceDarkModeEnabled(int forceDark) override;
   uint32_t GetScrollBarColor() override;
@@ -576,6 +578,12 @@ class NWebPreferenceDelegate : public NWebPreference {
   bool dark_scheme_force_dark_{false};
 #endif // #if BUILDFLAG(ARKWEB_INCOGNITO_MODE)
 
+  bool visited_link_persist_enabled_{false};
+  // Cached ContextID of the last registered persist switch; used to remove
+  // the stale entry when the WebContents is destroyed or replaced.
+  std::uintptr_t visited_link_persist_context_id_{0};
+
+  void RegisterVisitedLinkPersistSwitch();
 };
 }  // namespace OHOS::NWeb
 

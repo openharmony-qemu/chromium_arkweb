@@ -28,6 +28,12 @@
 #include "arkweb/chromium_ext/base/ohos/sys_info_utils_ext.h"
 #include "base/command_line.h"
 #include "base/feature_list.h"
+#include "cef/libcef/browser/alloy/alloy_browser_host_impl.h"
+#include "cef/ohos_cef_ext/libcef/browser/arkweb_browser_host_ext.h"
+#include "components/history/content/browser/history_context_helper.h"
+#include "content/public/browser/browser_context.h"
+#include "content/public/browser/web_contents.h"
+#include "ohos_nweb/src/nweb_visited_link_coordinator.h"
 #include "cef/include/cef_command_line.h"
 #include "cef/include/internal/cef_string.h"
 #include "cef/include/internal/cef_string_types.h"
@@ -110,11 +116,64 @@ NWebPreferenceDelegate::NWebPreferenceDelegate() {
 NWebPreferenceDelegate::~NWebPreferenceDelegate() {}
 
 void NWebPreferenceDelegate::OnDestroy() {
+  // Remove the stale persist switch entry to prevent ContextID address reuse
+  // from inheriting the old state.
+  if (visited_link_persist_context_id_ != 0) {
+    NWebVisitedLinkCoordinator::Instance().RemoveInstancePersist(
+        static_cast<history::ContextID>(visited_link_persist_context_id_));
+    visited_link_persist_context_id_ = 0;
+  }
   browser_ = nullptr;
 }
 
 void NWebPreferenceDelegate::SetBrowser(CefRefPtr<CefBrowser> browser) {
   this->browser_ = browser;
+  RegisterVisitedLinkPersistSwitch();
+}
+
+void NWebPreferenceDelegate::RegisterVisitedLinkPersistSwitch() {
+  if (!browser_.get() || !browser_->GetHost()) {
+    return;
+  }
+  auto* arkweb_host_ext =
+      static_cast<ArkWebBrowserHostExtImpl*>(browser_->GetHost().get());
+  if (!arkweb_host_ext) {
+    return;
+  }
+  auto alloy_host = arkweb_host_ext->AsAlloyBrowserHostImpl();
+  if (!alloy_host) {
+    return;
+  }
+  content::WebContents* web_contents = alloy_host->GetWebContents();
+  if (!web_contents) {
+    return;
+  }
+  auto context_id =
+      reinterpret_cast<std::uintptr_t>(history::ContextIDForWebContents(web_contents));
+  // Remove the stale entry when the ContextID changes (e.g., WebContents
+  // replaced after crash recovery).
+  if (visited_link_persist_context_id_ != 0 &&
+      visited_link_persist_context_id_ != context_id) {
+    NWebVisitedLinkCoordinator::Instance().RemoveInstancePersist(
+        static_cast<history::ContextID>(visited_link_persist_context_id_));
+  }
+  visited_link_persist_context_id_ = context_id;
+  bool incognito = alloy_host->GetBrowserContext() &&
+                   alloy_host->GetBrowserContext()->IsOffTheRecord();
+  NWebVisitedLinkCoordinator::Instance().SetInstancePersist(
+      static_cast<history::ContextID>(context_id),
+      visited_link_persist_enabled_, incognito);
+}
+
+void NWebPreferenceDelegate::PutVisitedLinkPersistEnabled(bool enabled) {
+  LOG(INFO) << "NWebPreferenceDelegate::PutVisitedLinkPersistEnabled: "
+            << enabled;
+  visited_link_persist_enabled_ = enabled;
+  RegisterVisitedLinkPersistSwitch();
+}
+
+bool NWebPreferenceDelegate::IsVisitedLinkPersistEnabled() {
+  return visited_link_persist_enabled_;
 }
 
 void NWebPreferenceDelegate::WebPreferencesChanged() {
