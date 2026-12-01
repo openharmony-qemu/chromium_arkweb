@@ -822,6 +822,30 @@ void NWebHandlerDelegate::RegisterWebExtensionListener(
 }
 #endif  // BUILDFLAG(ARKWEB_NWEB_EX)
 
+#if BUILDFLAG(ARKWEB_DRAG_DROP)
+void NWebHandlerDelegate::NotifyDragCancelFromChromium() {
+  // Clearing is_drag_enter_ does not depend on render_handler_; run it before the
+  // null check (mirrors the upstream RAII idea of covering every exit path).
+  SetDragEnter(false);
+  if (render_handler_ == nullptr) {
+    LOG(ERROR) << "NotifyDragCancelFromChromium: render_handler_ is nullptr";
+    return;
+  }
+  // Clear CefDragData: same three steps as NWebDelegate::ClearDragData()
+  // (FreePixlMapData + GetDragData + SetXxx("")); both operate on the same CefDragData.
+  render_handler_->FreePixlMapData();
+  auto drag_data = render_handler_->GetDragData();
+  if (drag_data) {
+    drag_data->SetFragmentText("");
+    drag_data->SetLinkURL("");
+    drag_data->SetFragmentHtml("");
+  }
+  render_handler_->OnDragCancel(main_browser_);
+  LOG(INFO) << "CDPCancelDrag: nweb cleanup done, is_drag_enter_="
+            << IsDragEnter() << ", forwarded to render handler";
+}
+#endif  // BUILDFLAG(ARKWEB_DRAG_DROP)
+
 void NWebHandlerDelegate::RegisterNWebHandler(
     std::shared_ptr<NWebHandler> handler) {
   LOG(INFO) << "RegisterNWebHandler";

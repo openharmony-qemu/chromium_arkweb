@@ -1211,6 +1211,32 @@ TEST_F(NWebHandlerDelegateTest, ColorChooserCallback_ContinueMultipleTimes) {
 }
 #endif  // BUILDFLAG(ARKWEB_COLOR_CHOOSER)
 
+#if BUILDFLAG(ARKWEB_DRAG_DROP)
+// FR-08 open-question 3 (in-place approach): with a null render_handler_ the
+// method early-returns, but is_drag_enter_ must already be cleared
+// (SetDragEnter(false) runs before the null check).
+TEST_F(NWebHandlerDelegateTest, NotifyDragCancelFromChromium_NullRenderHandler) {
+  delegate->SetDragEnter(true);
+  ASSERT_TRUE(delegate->IsDragEnter());
+  delegate->render_handler_ = nullptr;
+  delegate->NotifyDragCancelFromChromium();
+  EXPECT_FALSE(delegate->IsDragEnter());
+}
+
+// FR-08 open-question 3 (in-place approach), normal path: with render_handler_
+// in place, clears is_drag_enter_ + FreePixlMapData + the three CefDragData
+// fields, then forwards OnDragCancel.
+TEST_F(NWebHandlerDelegateTest, NotifyDragCancelFromChromium_ClearsDragState) {
+  // CefRefPtr = scoped_refptr; construct with new per repo convention
+  // (IMPLEMENT_REFCOUNTING).
+  delegate->render_handler_ = new OHOS::NWeb::NWebRenderHandler();
+  delegate->SetDragEnter(true);
+  ASSERT_TRUE(delegate->IsDragEnter());
+  delegate->NotifyDragCancelFromChromium();
+  EXPECT_FALSE(delegate->IsDragEnter());
+}
+#endif  // BUILDFLAG(ARKWEB_DRAG_DROP)
+
 #if BUILDFLAG(ARKWEB_QUICK_TRANSLATE)
 namespace {
 class CountingQuickTranslateHandler final : public NWebInputMethodHandler {

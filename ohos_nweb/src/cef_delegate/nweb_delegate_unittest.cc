@@ -294,7 +294,46 @@ TEST_F(NWebDelegateTest, OnBlur) {
   nweb_delegate_->OnBlur();
 }
 
-TEST_F(NWebDelegateTest, SendDragEvent) {}
+#if BUILDFLAG(ARKWEB_DRAG_DROP)
+// FR-08 forwarding-chain middle layer: parameter-boundary validation of
+// SendDragEvent for each action (this was previously an empty test).
+// The delegate built by SetUp() has no browser/host/render_handler, so the
+// early-return branch must not crash; on a non-UIT thread it PostTasks first
+// and then early-returns — neither ordering may crash.
+TEST_F(NWebDelegateTest, SendDragEvent_NoBrowserEarlyReturn) {
+  ASSERT_NE(nweb_delegate_, nullptr);
+  DelegateDragEvent drag_event;
+  drag_event.x = 0.0;
+  drag_event.y = 0.0;
+  drag_event.action = DelegateDragAction::DRAG_CANCEL;
+  nweb_delegate_->SendDragEvent(drag_event);
+}
+
+TEST_F(NWebDelegateTest, SendDragEvent_AllActionsNoCrash) {
+  ASSERT_NE(nweb_delegate_, nullptr);
+  const std::vector<DelegateDragAction> actions = {
+      DelegateDragAction::DRAG_START,  DelegateDragAction::DRAG_ENTER,
+      DelegateDragAction::DRAG_LEAVE,  DelegateDragAction::DRAG_OVER,
+      DelegateDragAction::DRAG_DROP,   DelegateDragAction::DRAG_END,
+      DelegateDragAction::DRAG_CANCEL,
+  };
+  for (const auto action : actions) {
+    DelegateDragEvent drag_event;
+    drag_event.x = 100.0;
+    drag_event.y = 100.0;
+    drag_event.action = action;
+    nweb_delegate_->SendDragEvent(drag_event);
+  }
+}
+
+// FR-08 open-question-3 fix (in-place approach), three-step cleanup: with a
+// null render_handler_, ClearDragData early-returns without crashing
+// (nweb_delegate.cc:3718-3729).
+TEST_F(NWebDelegateTest, ClearDragData_NullRenderHandler) {
+  ASSERT_NE(nweb_delegate_, nullptr);
+  nweb_delegate_->ClearDragData();
+}
+#endif  // BUILDFLAG(ARKWEB_DRAG_DROP)
 
 #if BUILDFLAG(ARKWEB_INPUT_EVENTS)
 TEST_F(NWebDelegateTest, ScrollTo) {

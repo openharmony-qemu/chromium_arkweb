@@ -1419,6 +1419,19 @@ void NWebRenderHandler::UpdateDragCursor(CefRefPtr<CefBrowser> browser,
       static_cast<NWebDragData::DragOperation>(operation));
 }
 
+void NWebRenderHandler::OnDragCancel(CefRefPtr<CefBrowser> browser) {
+  auto handler = handler_.lock();
+  if (handler == nullptr) {
+    LOG(ERROR) << "DragDrop can't get strong ptr with handler on cancel";
+    return;
+  }
+  LOG(INFO) << "CDPCancelDrag: got NWebHandler, calling OnDragCancel";
+  handler->OnDragCancel();
+  // If ArkUI has not overridden OnDragCancel, this returns from the base no-op
+  // body; reaching this line proves the reverse-notify chain completed.
+  LOG(INFO) << "CDPCancelDrag: OnDragCancel returned (terminal of reverse chain)";
+}
+
 #if BUILDFLAG(ARKWEB_COMPOSITE_RENDER)
 void NWebRenderHandler::OnCompleteSwapWithNewSize() {
   if (auto handler = handler_.lock()) {
