@@ -35,7 +35,8 @@ RootCompositorFrameSinkImplExt::RootCompositorFrameSinkImplExt(
     std::unique_ptr<SyntheticBeginFrameSource> synthetic_begin_frame_source,
     std::unique_ptr<ExternalBeginFrameSource> external_begin_frame_source,
     std::unique_ptr<Display> display,
-    bool hw_support_for_multiple_refresh_rates)
+    bool hw_support_for_multiple_refresh_rates,
+    bool enable_video_conference_matcher)
     : RootCompositorFrameSinkImpl(frame_sink_manager,
                                   frame_sink_id,
                                   std::move(frame_sink_receiver),
@@ -45,7 +46,8 @@ RootCompositorFrameSinkImplExt::RootCompositorFrameSinkImplExt(
                                   std::move(synthetic_begin_frame_source),
                                   std::move(external_begin_frame_source),
                                   std::move(display),
-                                  hw_support_for_multiple_refresh_rates) {
+                                  hw_support_for_multiple_refresh_rates,
+                                  enable_video_conference_matcher) {
 #if BUILDFLAG(ARKWEB_BLANK_OPTIMIZE)
   if (display_ && display_->display_utils() && managerImplUtils.get()) {
     display_->display_utils()->SetGpuServiceImpl(managerImplUtils->gpu_service());

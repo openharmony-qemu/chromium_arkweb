@@ -35,7 +35,7 @@ int GetInitialRequestID() {
   // to something higher like 2^31).
   const int kMin = 1 << 26;
   const int kMax = 1 << 28;
-  return base::RandInt(kMin + 1, kMax);
+  return base::RandIntInclusive(kMin + 1, kMax);
 }
 
 int GenerateRequestId() {
