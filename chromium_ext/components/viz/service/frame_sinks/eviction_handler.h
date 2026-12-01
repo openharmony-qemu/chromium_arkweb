@@ -13,45 +13,42 @@
 #include "components/viz/common/resources/resource_id.h"
 #include "components/viz/common/surfaces/local_surface_id.h"
 #include "components/viz/common/surfaces/surface_id.h"
-#include "components/viz/service/frame_sinks/surface_resource_holder.h"
 #include "third_party/abseil-cpp/absl/types/variant.h"
 
 namespace viz {
 class CompositorFrameSinkSupport;
 class Display;
 
-// Handles eviction of `RootCompositorFrameSinkImpl` by either pushing empty
-// solid color content or taking a snapshot then pushing that through the
-// graphics pipeline to deref all surfaces.
-class EvictionHandler : public ReservedResourceDelegate {
+// Submits a solid color placeholder before evicting the root surface.
+class EvictionHandler {
  public:
-  EvictionHandler(Display* display,
-                  CompositorFrameSinkSupport* support,
-                  ReservedResourceIdTracker* id_tracker);
+  EvictionHandler(Display* display, CompositorFrameSinkSupport* support);
 
   EvictionHandler(const EvictionHandler&) = delete;
   EvictionHandler& operator=(const EvictionHandler&) = delete;
 
-  ~EvictionHandler() override;
+  ~EvictionHandler();
 
   bool WillEvictSurface(const SurfaceId& surface_id);
   void MaybeFinishEvictionProcess();
   void DisplayDidDrawAndSwap();
 
+// TODO: Reassess the old delegate callbacks if snapshot resources return.
+#if 0
   // ReservedResourceDelegate:
   void ReceiveFromChild(
       const std::vector<TransferableResource>& resources) override;
   void RefResources(
       const std::vector<TransferableResource>& resources) override;
   void UnrefResources(const std::vector<ReturnedResource>& resources) override;
+#endif
 
     LocalSurfaceId GetNextEvictLocalSurfaceId() const;
     void SetNextEvictLocalSurfaceId(LocalSurfaceId surfaceId);
 
  private:
 
-  // Submits a compositor frame with either no content (solid color) if
-  // `copy_result` is null, or the copied content if `copy_result` is non-null.
+  // Submits a solid color compositor frame before eviction.
   void SubmitPlaceholderContentForEviction(SurfaceId to_evict);
 
   // `RootCompositorFrameSinkImpl` owns `Display` and
@@ -64,12 +61,15 @@ class EvictionHandler : public ReservedResourceDelegate {
   // and swap to complete to actually unref.
   LocalSurfaceId to_evict_on_next_draw_and_swap_;
 
+// State used only by the old snapshot resource callbacks.
+#if 0
   raw_ptr<ReservedResourceIdTracker> id_tracker_;
 
   base::flat_map<ResourceId,
                  absl::variant<scoped_refptr<gpu::ClientSharedImage>,
                                std::unique_ptr<CopyOutputResult>>>
       copy_output_results_;
+#endif
 
   // True if we are currently doing the eviction process.
   bool in_progress_ = false;

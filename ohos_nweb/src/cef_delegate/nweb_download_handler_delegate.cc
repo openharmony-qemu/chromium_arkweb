@@ -228,7 +228,8 @@ std::string NWebDownloadHandlerDelegate::GenerateSuggestedFilename(
                                                           default_charset);
   GURL gurl = GURL();
   CefString url = download_item->GetURL();
-  if (!(IsDataScheme(url) && url.length() > content::kMaxLengthOfDataURLStringPub.InBytesUnsigned())) {
+  if (!(IsDataScheme(url) &&
+        url.length() > content::kMaxLengthOfDataURLStringPub.InBytes())) {
     gurl = GURL(url.ToString());
   }
   base::FilePath generated_filename = net::GenerateFileName(
