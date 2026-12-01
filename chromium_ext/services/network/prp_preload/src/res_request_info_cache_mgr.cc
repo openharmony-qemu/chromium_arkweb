@@ -30,7 +30,7 @@ bool DoNotNeedToStore(const std::shared_ptr<PRRequestInfo>& info, int64_t page_i
 }
 
 bool ParseResReqInfoList(LinkedHashMap& info_list,
-    base::Value::List& list, PRPPreloadMode mode, int64_t page_index, bool is_preconnect_limit_list)
+    base::ListValue& list, PRPPreloadMode mode, int64_t page_index, bool is_preconnect_limit_list)
 {
   bool need_store = false;
   if (is_preconnect_limit_list) {
@@ -38,7 +38,7 @@ bool ParseResReqInfoList(LinkedHashMap& info_list,
       if (precommect_limit_info.second->limit_num() <= 0) {
         continue;
       }
-      base::Value::Dict dict;
+      base::DictValue dict;
       list.Append(std::move(dict));
       DiskCacheInfoParser::ParseResReqPreloadInfoForPreconnectLimit(precommect_limit_info.second,
           list.back().GetDict());
@@ -53,7 +53,7 @@ bool ParseResReqInfoList(LinkedHashMap& info_list,
         (DoNotNeedToStore(info.second, page_index)))) {
       continue;
     }
-    base::Value::Dict dict;
+    base::DictValue dict;
     list.Append(std::move(dict));
     DiskCacheInfoParser::ParseResReqPreloadInfoForPreconnect(info.second, list.back().GetDict());
     if (mode == PRPPreloadMode::PRELOAD) {
@@ -71,14 +71,14 @@ bool ResReqPreloadInfoListToJson(const std::string& page_origin,
     int64_t page_index,
     std::string& entry_content) {
   bool need_store = false;
-  base::Value::List list;
+  base::ListValue list;
   PRPPreloadMode mode =
     ohos_prp_preload::PRParallelPreloadMgr::GetInstance().GetPRParallelPreloadMode();
   if (mode == PRPPreloadMode::PRELOAD && page_origin.empty()) {
     LOG(DEBUG) << "PRPPreload.ResReqPreloadInfoListToJson, page_origin empty";
     return false;
   }
-  base::Value::Dict dict;
+  base::DictValue dict;
   dict.Set(PARAM_REQUEST_INFO_TYPE, static_cast<int>(PRRequestInfoType::TYPE_PAGE_ORIGIN));
   dict.Set(PARAM_PAGE_INDEX, std::to_string(page_index));
   if (mode == PRPPreloadMode::PRELOAD) {
@@ -104,7 +104,7 @@ JSONParseResult ParseJson(base::Value& json_value,
     LinkedHashMap& preconnect_limit_info_list,
     int64_t& page_index)
 {
-  base::Value::List::iterator it = json_value.GetList().begin();
+  base::ListValue::iterator it = json_value.GetList().begin();
   if (it == json_value.GetList().end()) {
     return JSONParseResult::kValueInvalid;
   }
@@ -128,7 +128,7 @@ JSONParseResult ParseJson(base::Value& json_value,
   }
   bool is_info_broken = false;
   prelaod_info_list.insert({origin_info->url().spec(), origin_info});
-  for (base::Value::List::iterator json_item = it++; json_item != json_value.GetList().end(); ++json_item) {
+  for (base::ListValue::iterator json_item = it++; json_item != json_value.GetList().end(); ++json_item) {
     std::shared_ptr<PRRequestInfo> info = std::make_shared<PRRequestInfo>();
     if (!DiskCacheInfoParser::GetRequestInfoTypeFromJson(*json_item, PARAM_REQUEST_INFO_TYPE, info)) {
       continue;
