@@ -16,12 +16,16 @@
 #ifndef COMPONENTS_METRICS_ARKWEB_HISTOGRAM_FILTER_H_
 #define COMPONENTS_METRICS_ARKWEB_HISTOGRAM_FILTER_H_
 
-#include "base/metrics/histogram_flattener.h"
+#include <string_view>
+
+#include "base/memory/raw_ptr.h"
 #include "base/metrics/histogram_snapshot_manager.h"
 
 namespace metrics {
 
-class ArkWebHistogramFilter : public base::HistogramFlattener {
+class MetricsLog;
+
+class ArkWebHistogramFilter : public base::HistogramSnapshotManager {
  public:
   explicit ArkWebHistogramFilter(MetricsLog* log);
 
@@ -30,7 +34,7 @@ class ArkWebHistogramFilter : public base::HistogramFlattener {
 
   ~ArkWebHistogramFilter() override = default;
 
-  // base::HistogramFlattener:
+  // base::HistogramSnapshotManager:
   void RecordDelta(const base::HistogramBase& histogram,
                    const base::HistogramSamples& snapshot) override;
 
