@@ -11,10 +11,10 @@ namespace media {
 #if BUILDFLAG(ARKWEB_CUSTOM_VIDEO_PLAYER)
 void PipelineImpl::RendererWrapper::SetMediaPlayerState(
     bool is_suspend, int suspend_type) {
-  DCHECK(media_task_runner_->RunsTasksInCurrentSequence());
+  DCHECK_CALLED_ON_VALID_SEQUENCE(shared_state_.media_sequence_checker);
 
-  if (shared_state_.renderer) {
-    shared_state_.renderer->SetMediaPlayerState(is_suspend, suspend_type);
+  if (shared_state_.media().renderer) {
+    shared_state_.media().renderer->SetMediaPlayerState(is_suspend, suspend_type);
   }
 }
 
@@ -30,11 +30,11 @@ void PipelineImpl::SetMediaPlayerState(bool is_suspend,
 
 void PipelineImpl::RendererWrapper::SetPlaybackRateWithReason(
     double playback_rate, ActionReason reason) {
-  DCHECK(media_task_runner_->RunsTasksInCurrentSequence());
+  DCHECK_CALLED_ON_VALID_SEQUENCE(shared_state_.media_sequence_checker);
 
   playback_rate_ = playback_rate;
   if (state_ == State::kPlaying)
-    shared_state_.renderer->SetPlaybackRateWithReason(playback_rate_, reason);
+    shared_state_.media().renderer->SetPlaybackRateWithReason(playback_rate_, reason);
 
   if (state_ != State::kCreated && state_ != State::kStopping && state_ != State::kStopped) {
     DCHECK(demuxer_);
@@ -64,10 +64,10 @@ void PipelineImpl::SetPlaybackRateWithReason(
 
 #if BUILDFLAG(ARKWEB_PIP)
 void PipelineImpl::RendererWrapper::PipEnable(bool enable) {
-  DCHECK(media_task_runner_->RunsTasksInCurrentSequence());
+  DCHECK_CALLED_ON_VALID_SEQUENCE(shared_state_.media_sequence_checker);
 
-  if (shared_state_.renderer) {
-    shared_state_.renderer->PipEnable(enable);
+  if (shared_state_.media().renderer) {
+    shared_state_.media().renderer->PipEnable(enable);
   }
 }
 
@@ -100,11 +100,11 @@ void PipelineImpl::SetPreciseSeekTarget(int64_t target_timestamp) {
 #if BUILDFLAG(ARKWEB_MEDIA_DMABUF)
 // LCOV_EXCL_START
 void PipelineImpl::RendererWrapper::RecycleDmaBuffer() {
-  DCHECK(media_task_runner_->RunsTasksInCurrentSequence());
+  DCHECK_CALLED_ON_VALID_SEQUENCE(shared_state_.media_sequence_checker);
 
-  if (shared_state_.renderer) {
+  if (shared_state_.media().renderer) {
     LOG(INFO) << "DMABUF::PipelineImpl::RendererWrapper, RecycleDmaBuffer";
-    shared_state_.renderer->RecycleDmaBuffer();
+    shared_state_.media().renderer->RecycleDmaBuffer();
   } else {
     LOG(WARNING) << "DMABUF::PipelineImpl::RecycleDmaBuffer, no video renderer";
   }
@@ -120,11 +120,11 @@ void PipelineImpl::RecycleDmaBuffer() {
 }
 
 void PipelineImpl::RendererWrapper::ResumeDmaBuffer() {
-  DCHECK(media_task_runner_->RunsTasksInCurrentSequence());
+  DCHECK_CALLED_ON_VALID_SEQUENCE(shared_state_.media_sequence_checker);
 
-  if (shared_state_.renderer) {
+  if (shared_state_.media().renderer) {
     LOG(INFO) << "DMABUF::PipelineImpl::RendererWrapper, ResumeDmaBuffer";
-    shared_state_.renderer->ResumeDmaBuffer();
+    shared_state_.media().renderer->ResumeDmaBuffer();
   } else {
     LOG(WARNING) << "DMABUF::PipelineImpl::ResumeDmaBuffer, no video renderer";
   }

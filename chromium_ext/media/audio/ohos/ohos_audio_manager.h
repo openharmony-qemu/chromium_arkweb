@@ -43,9 +43,9 @@ class MEDIA_EXPORT OHOSAudioManager : public AudioManagerBase {
   // Implementation of AudioManager.
   bool HasAudioOutputDevices() override;
   bool HasAudioInputDevices() override;
-  void GetAudioOutputDeviceNames(AudioDeviceNames* device_names) override;
+  bool GetAudioOutputDeviceNames(AudioDeviceNames* device_names) override;
 #if BUILDFLAG(ARKWEB_WEBRTC)
-  void GetAudioInputDeviceNames(AudioDeviceNames* device_names) override;
+  bool GetAudioInputDeviceNames(AudioDeviceNames* device_names) override;
   void ReleaseInputStream(AudioInputStream* stream) override;
   std::string GetSelectAudioDeviceId() override;
 #endif  // BUILDFLAG(ARKWEB_WEBRTC)
