@@ -20,7 +20,7 @@
 #include "arkweb/build/features/features.h"
 #include "third_party/ohos_ndk/includes/ohos_adapter/aafwk_app_mgr_client_adapter.h"
 #include "third_party/ohos_ndk/includes/ohos_adapter/access_token_adapter.h"
-#include "third_party/ohos_ndk/includes/ohos_adapter/audio_capturer_adapter.h"
+#include "arkweb/ohos_adapter_ndk/interfaces/audio_capturer_adapter.h"
 #include "third_party/ohos_ndk/includes/ohos_adapter/audio_renderer_adapter.h"
 #include "third_party/ohos_ndk/includes/ohos_adapter/audio_system_manager_adapter.h"
 #include "third_party/ohos_ndk/includes/ohos_adapter/battery_mgr_client_adapter.h"

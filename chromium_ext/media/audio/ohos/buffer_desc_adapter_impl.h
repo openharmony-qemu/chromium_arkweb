@@ -16,8 +16,8 @@
 #ifndef BUFFER_DESC_ADAPTER_IMPL_H
 #define BUFFER_DESC_ADAPTER_IMPL_H
 
+#include "arkweb/ohos_adapter_ndk/interfaces/audio_capturer_adapter.h"
 #include "base/memory/raw_ptr.h"
-#include "third_party/ohos_ndk/includes/ohos_adapter/audio_capturer_adapter.h"
 
 namespace OHOS::NWeb {
 

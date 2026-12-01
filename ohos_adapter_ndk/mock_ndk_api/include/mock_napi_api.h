@@ -64,6 +64,14 @@ public:
     MOCK_METHOD(napi_status, napi_get_value_string_utf8, 
                 (napi_env, napi_value, char*, size_t, size_t*));
     MOCK_METHOD(napi_status, napi_run_event_loop, (napi_env, napi_event_mode));
+    MOCK_METHOD(napi_status, napi_get_property_names,
+                (napi_env, napi_value, napi_value*));
+    MOCK_METHOD(napi_status, napi_create_arraybuffer,
+                (napi_env, size_t, void**, napi_value*));
+    MOCK_METHOD(napi_status, napi_create_typedarray,
+                (napi_env, napi_typedarray_type, size_t, napi_value, size_t,
+                 napi_value*));
+    MOCK_METHOD(napi_status, napi_get_value_bool, (napi_env, napi_value, bool*));
 };
 
 extern MockNapiFunctions* g_MockNapiFunctions;
@@ -139,6 +147,15 @@ extern "C" {
                                            size_t bufsize,
                                            size_t* result);
     napi_status napi_run_event_loop(napi_env env, napi_event_mode mode);
+    napi_status napi_get_property_names(napi_env env, napi_value object,
+                                        napi_value* result);
+    napi_status napi_create_arraybuffer(napi_env env, size_t byte_length,
+                                        void** data, napi_value* result);
+    napi_status napi_create_typedarray(napi_env env,
+                                       napi_typedarray_type type,
+                                       size_t length, napi_value arraybuffer,
+                                       size_t byte_offset, napi_value* result);
+    napi_status napi_get_value_bool(napi_env env, napi_value value, bool* result);
     }
 }   // namespace NWeb
 }   // namespace OHOS

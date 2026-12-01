@@ -16,7 +16,7 @@
 #ifndef AUDIO_CAPTURER_ADAPTER_IMPL_H
 #define AUDIO_CAPTURER_ADAPTER_IMPL_H
 
-#include "audio_capturer_adapter.h"
+#include "arkweb/ohos_adapter_ndk/interfaces/audio_capturer_adapter.h"
 #include <ohaudio/native_audiocapturer.h>
 #include <ohaudio/native_audiostream_base.h>
 #include <ohaudio/native_audiostreambuilder.h>

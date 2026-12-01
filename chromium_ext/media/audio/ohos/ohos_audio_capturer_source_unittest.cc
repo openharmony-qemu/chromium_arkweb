@@ -18,7 +18,7 @@
 #include "base/task/single_thread_task_runner.h"
 #include "media/audio/ohos/ohos_audio_capturer_source.h"
 #undef private
-#include "audio_capturer_adapter.h"
+#include "arkweb/ohos_adapter_ndk/interfaces/audio_capturer_adapter.h"
 #include "base/logging.h"
 #include "buffer_desc_adapter_impl.h"
 #include "base/memory/scoped_refptr.h"
@@ -29,6 +29,7 @@
 #include "base/test/gtest_util.h"
 #include "base/test/task_environment.h"
 #include "base/test/test_simple_task_runner.h"
+#include "media/audio/ohos/ohos_audio_capturer_callback.h"
 #include "ohos_adapter_helper.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
@@ -113,39 +114,80 @@ class MockAudioCapturerAdapter : public OHOS::NWeb::AudioCapturerAdapter {
   MOCK_METHOD(bool, Pause, (), (override));
 };
 
-class MockReadDataCallback {
+class OHOSAudioCapturerCallbackTest : public ::testing::Test {
  public:
-  MOCK_METHOD(void, Run, (), ());
-};
-
-class AudioCapturerReadCallbackTest : public ::testing::Test {
- public:
-  AudioCapturerReadCallbackTest()
-      : mock_callback(),
-        read_callback(base::BindRepeating(&MockReadDataCallback::Run,
-                                          base::Unretained(&mock_callback))) {}
+  void SetUp() override {
+    source_ = std::make_unique<OHOSAudioCapturerSource>(task_runner_);
+    auto mock_capturer = std::make_unique<MockAudioCapturerAdapter>();
+    mock_capturer_ = mock_capturer.get();
+    source_->capturer_ = std::move(mock_capturer);
+    source_->main_task_runner_ =
+        base::SingleThreadTaskRunner::GetCurrentDefault();
+    callback_ = std::make_shared<OHOSAudioCapturerCallback>(
+        source_->weak_factory_.GetWeakPtr(), source_->main_task_runner_);
+  }
 
  protected:
-  MockReadDataCallback mock_callback;
-  AudioCapturerReadCallback read_callback;
+  scoped_refptr<base::TestSimpleTaskRunner> task_runner_ =
+      base::MakeRefCounted<base::TestSimpleTaskRunner>();
+  base::SingleThreadTaskRunner::CurrentDefaultHandle default_handle_{
+      task_runner_};
+  std::unique_ptr<OHOSAudioCapturerSource> source_;
+  MockAudioCapturerAdapter* mock_capturer_ = nullptr;
+  std::shared_ptr<OHOSAudioCapturerCallback> callback_;
 };
 
-TEST_F(AudioCapturerReadCallbackTest, OnReadDataTest) {
-  size_t length = 10;
-  bool result = read_callback.readDataCallback_.is_null();
-  EXPECT_CALL(mock_callback, Run()).Times(1);
-  read_callback.OnReadData(length);
-  EXPECT_FALSE(result);
+TEST_F(OHOSAudioCapturerCallbackTest, OnReadDataForwardsToSource) {
+  source_->params_ =
+      AudioParameters(AudioParameters::AUDIO_PCM_LOW_LATENCY,
+                      ChannelLayoutConfig::Guess(kDefaultChannelCount),
+                      kDefaultSampleRate, kMinimumInputBufferSize);
+  source_->frameCount_ = 1;
+  source_->is_stopped_ = false;
+
+  static std::vector<int16_t> small_buffer(kDefaultChannelCount, 0);
+  EXPECT_CALL(*mock_capturer_, GetBufferDesc(testing::_))
+      .Times(1)
+      .WillOnce(testing::Invoke([](std::shared_ptr<BufferDescAdapter> desc) {
+        auto* impl =
+            static_cast<OHOS::NWeb::BufferDescAdapterImpl*>(desc.get());
+        impl->SetBuffer(reinterpret_cast<uint8_t*>(small_buffer.data()));
+        impl->SetBufLength(small_buffer.size() * sizeof(int16_t));
+        return 0;
+      }));
+  EXPECT_CALL(*mock_capturer_, GetAudioTime()).Times(1).WillOnce(Return(0));
+  EXPECT_CALL(*mock_capturer_, Enqueue(testing::_)).Times(1);
+
+  callback_->OnReadData(10);
 }
 
-TEST_F(AudioCapturerReadCallbackTest, OnReadDataNoCallbackTest) {
-  size_t length = 10;
-  read_callback.readDataCallback_ = base::RepeatingCallback<void()>();
-  bool result = read_callback.readDataCallback_.is_null();
-  EXPECT_CALL(mock_callback, Run()).Times(0);
-  read_callback = AudioCapturerReadCallback(base::RepeatingCallback<void()>());
-  read_callback.OnReadData(length);
-  EXPECT_TRUE(result);
+TEST_F(OHOSAudioCapturerCallbackTest, OnReadDataDestroyedSourceNoop) {
+  source_.reset();
+  EXPECT_NO_FATAL_FAILURE(callback_->OnReadData(10));
+}
+
+TEST_F(OHOSAudioCapturerCallbackTest, OnInterruptStopReportsError) {
+  MockCaptureCallback mock_capture_callback;
+  source_->callback_ = &mock_capture_callback;
+  EXPECT_CALL(mock_capture_callback,
+              OnCaptureError(media::AudioCapturerSource::ErrorCode::kUnknown,
+                             "Audio capturer stopped by system"))
+      .Times(1);
+
+  callback_->OnInterruptEvent(
+      AudioCapturerInterruptHint::INTERRUPT_HINT_STOP);
+  task_runner_->RunUntilIdle();
+}
+
+TEST_F(OHOSAudioCapturerCallbackTest, OnInterruptPauseIsIgnored) {
+  MockCaptureCallback mock_capture_callback;
+  source_->callback_ = &mock_capture_callback;
+  EXPECT_CALL(mock_capture_callback, OnCaptureError(testing::_, testing::_))
+      .Times(0);
+
+  callback_->OnInterruptEvent(
+      AudioCapturerInterruptHint::INTERRUPT_HINT_PAUSE);
+  task_runner_->RunUntilIdle();
 }
 
 namespace base {
@@ -219,6 +261,10 @@ TEST_F(OHOSAudioCapturerSourceTest, Start01) {
   audio_capturer_source_->capturer_ = std::move(mock_capturer);
   audio_capturer_source_->main_task_runner_ =
       base::SingleThreadTaskRunner::GetCurrentDefault();
+  audio_capturer_source_->capturer_callback_ =
+      std::make_shared<OHOSAudioCapturerCallback>(
+          audio_capturer_source_->weak_factory_.GetWeakPtr(),
+          base::SingleThreadTaskRunner::GetCurrentDefault());
 
   EXPECT_CALL(*mock_capturer_ptr, Start()).Times(1).WillOnce(Return(true));
   audio_capturer_source_->Start();
@@ -235,6 +281,10 @@ TEST_F(OHOSAudioCapturerSourceTest, Start02) {
   audio_capturer_source_->capturer_ = std::move(mock_capturer);
   audio_capturer_source_->main_task_runner_ =
       base::SingleThreadTaskRunner::GetCurrentDefault();
+  audio_capturer_source_->capturer_callback_ =
+      std::make_shared<OHOSAudioCapturerCallback>(
+          audio_capturer_source_->weak_factory_.GetWeakPtr(),
+          base::SingleThreadTaskRunner::GetCurrentDefault());
 
   EXPECT_CALL(*mock_capturer_ptr, Start()).Times(1).WillOnce(Return(false));
   audio_capturer_source_->Start();
@@ -600,7 +650,7 @@ TEST_F(OHOSAudioCapturerSourceTest, Resume_NullCapturer) {
   SingleThreadTaskRunner::CurrentDefaultHandle sttcd1(task_runner_1);
 
   audio_capturer_source_->capturer_ = nullptr;
-  audio_capturer_source_->audioCapturerReadCallback_ = nullptr;
+  audio_capturer_source_->capturer_callback_ = nullptr;
   audio_capturer_source_->callback_ = mock_callback_.get();
   audio_capturer_source_->main_task_runner_ =
       base::SingleThreadTaskRunner::GetCurrentDefault();
@@ -616,8 +666,10 @@ TEST_F(OHOSAudioCapturerSourceTest, Resume_Failed) {
   auto mock_capturer = std::make_unique<MockAudioCapturerAdapter>();
   MockAudioCapturerAdapter* mock_capturer_ptr = mock_capturer.get();
   audio_capturer_source_->capturer_ = std::move(mock_capturer);
-  audio_capturer_source_->audioCapturerReadCallback_ =
-      std::make_shared<AudioCapturerReadCallback>(base::BindRepeating([]() {}));
+  audio_capturer_source_->capturer_callback_ =
+      std::make_shared<OHOSAudioCapturerCallback>(
+          audio_capturer_source_->weak_factory_.GetWeakPtr(),
+          base::SingleThreadTaskRunner::GetCurrentDefault());
   audio_capturer_source_->callback_ = mock_callback_.get();
   audio_capturer_source_->main_task_runner_ =
       base::SingleThreadTaskRunner::GetCurrentDefault();
@@ -636,8 +688,10 @@ TEST_F(OHOSAudioCapturerSourceTest, Resume_Success) {
   MockCaptureCallback* mock_callback_ptr = mock_callback_.get();
   MockAudioCapturerAdapter* mock_capturer_ptr = mock_capturer.get();
   audio_capturer_source_->capturer_ = std::move(mock_capturer);
-  audio_capturer_source_->audioCapturerReadCallback_ =
-      std::make_shared<AudioCapturerReadCallback>(base::BindRepeating([]() {}));
+  audio_capturer_source_->capturer_callback_ =
+      std::make_shared<OHOSAudioCapturerCallback>(
+          audio_capturer_source_->weak_factory_.GetWeakPtr(),
+          base::SingleThreadTaskRunner::GetCurrentDefault());
   audio_capturer_source_->callback_ = mock_callback_ptr;
   audio_capturer_source_->main_task_runner_ =
       base::SingleThreadTaskRunner::GetCurrentDefault();
@@ -679,19 +733,19 @@ TEST_F(OHOSAudioCapturerSourceTest, Stop_NullCapturer) {
   EXPECT_TRUE(audio_capturer_source_->is_stopped_.load());
 }
 
-// Start with null audioCapturerReadCallback_ but non-null capturer
+// Start with null capturer_callback_ but non-null capturer
 TEST_F(OHOSAudioCapturerSourceTest, Start_NullReadCallback) {
   scoped_refptr<SingleThreadTaskRunner> task_runner_1(
       MakeRefCounted<TestSimpleTaskRunner>());
   SingleThreadTaskRunner::CurrentDefaultHandle sttcd1(task_runner_1);
 
   audio_capturer_source_->capturer_ = nullptr;
-  audio_capturer_source_->audioCapturerReadCallback_ = nullptr;
+  audio_capturer_source_->capturer_callback_ = nullptr;
   audio_capturer_source_->main_task_runner_ =
       base::SingleThreadTaskRunner::GetCurrentDefault();
   audio_capturer_source_->callback_ = mock_callback_.get();
 
-  // Both capturer_ and audioCapturerReadCallback_ are null, should return early
+  // Both capturer_ and capturer_callback_ are null, should return early
   audio_capturer_source_->Start();
 }
 
@@ -723,8 +777,10 @@ TEST_F(OHOSAudioCapturerSourceTest, Resume_NullCallback) {
   auto mock_capturer = std::make_unique<MockAudioCapturerAdapter>();
   MockAudioCapturerAdapter* mock_capturer_ptr = mock_capturer.get();
   audio_capturer_source_->capturer_ = std::move(mock_capturer);
-  audio_capturer_source_->audioCapturerReadCallback_ =
-      std::make_shared<AudioCapturerReadCallback>(base::BindRepeating([]() {}));
+  audio_capturer_source_->capturer_callback_ =
+      std::make_shared<OHOSAudioCapturerCallback>(
+          audio_capturer_source_->weak_factory_.GetWeakPtr(),
+          base::SingleThreadTaskRunner::GetCurrentDefault());
   audio_capturer_source_->main_task_runner_ =
       base::SingleThreadTaskRunner::GetCurrentDefault();
   audio_capturer_source_->callback_ = nullptr;
