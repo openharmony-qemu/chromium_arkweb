@@ -418,6 +418,13 @@ NWebQuickMenuCallbackImpl::NWebQuickMenuCallbackImpl(
     CefRefPtr<CefRunQuickMenuCallback> callback)
     : callback_(callback) {}
 
+#if BUILDFLAG(ARKWEB_QUICK_TRANSLATE)
+void NWebQuickMenuParamsImpl::EnableQuickTranslate() {
+  edit_flags_ |= kQuickTranslateCommandId;
+}
+
+#endif
+
 void NWebQuickMenuCallbackImpl::Continue(int32_t commandId,
                                          MenuEventFlags flag) {
   if (callback_ != nullptr) {

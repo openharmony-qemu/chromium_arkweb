@@ -136,12 +136,19 @@ class NWebInputMethodHandler : public NWebInputMethodClient {
   }
 
   void HandleExtendAction(int32_t action);
+#if BUILDFLAG(ARKWEB_QUICK_TRANSLATE)
+  bool CanQuickTranslate() override;
+  void RequestQuickTranslate() override;
+#endif
   bool GetFocusRect(int& x, int& y, int& width, int& height);
 
 #if BUILDFLAG(ARKWEB_KEYBOARD_APPEARANCE)
   void SetKeyboardImmersiveMode(int32_t mode);
 #endif // ARKWEB_KEYBOARD_APPEARANCE
  private:
+#if BUILDFLAG(ARKWEB_QUICK_TRANSLATE)
+  bool IsQuickTranslateEditorEligible() const;
+#endif
   void SetIMEStatusOnUI(bool status);
   void WebBlurKeyboardHideOnUI();
   void HandleSecurityLayerHandlerOnUI();

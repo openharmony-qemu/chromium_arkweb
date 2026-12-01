@@ -888,6 +888,12 @@ source_set("unittests") {
     sources += [ "src/cef_delegate/nweb_extension_content_settings_cef_delegate_unittest.cc" ]
   }
 
+  if (arkweb_quick_translate) {
+    sources += [
+      "src/cef_delegate/nweb_quick_translate_callback_unittest.cpp",
+    ]
+  }
+
   if (defined(arkweb_unittests) && arkweb_unittests) {
     sources += [
       "//arkweb/ohos_adapter_ndk/arkts_adapter/arkts_hilog_adapter_unittest.cpp",

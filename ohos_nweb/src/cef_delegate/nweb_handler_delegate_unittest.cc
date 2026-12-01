@@ -22,6 +22,9 @@
 #include <vector>
 
 #include "arkweb/build/features/features.h"
+#if BUILDFLAG(ARKWEB_QUICK_TRANSLATE)
+#include "nweb_inputmethod_handler.h"
+#endif
 #include "base/functional/bind.h"
 #if BUILDFLAG(ARKWEB_AI)
 #include "nweb_agent_handler.h"
@@ -41,6 +44,7 @@
 
 #define private public
 #include "nweb_handler_delegate.h"
+#include "nweb_context_menu_params_impl.h"
 
 using namespace testing;
 using namespace OHOS::NWeb;
@@ -1206,3 +1210,28 @@ TEST_F(NWebHandlerDelegateTest, ColorChooserCallback_ContinueMultipleTimes) {
   captured->Continue("#00ff00");
 }
 #endif  // BUILDFLAG(ARKWEB_COLOR_CHOOSER)
+
+#if BUILDFLAG(ARKWEB_QUICK_TRANSLATE)
+namespace {
+class CountingQuickTranslateHandler final : public NWebInputMethodHandler {
+ public:
+  void RequestQuickTranslate() override { ++requests_; }
+  int requests_ = 0;
+};
+}  // namespace
+
+TEST_F(NWebHandlerDelegateTest, QuickTranslateUsesExistingQuickMenuCommandRoute) {
+  CefRefPtr<CountingQuickTranslateHandler> client = new CountingQuickTranslateHandler;
+  delegate->SetQuickTranslateInputMethodClient(client);
+  EXPECT_TRUE(delegate->OnQuickMenuCommand(nullptr, nullptr,
+      kQuickTranslateCommandId, EVENTFLAG_LEFT_MOUSE_BUTTON));
+  EXPECT_EQ(client->requests_, 1);
+  EXPECT_FALSE(delegate->OnQuickMenuCommand(nullptr, nullptr,
+      NWebQuickMenuParams::QM_EF_CAN_PASTE, EVENTFLAG_LEFT_MOUSE_BUTTON));
+  EXPECT_EQ(client->requests_, 1);
+  delegate->SetQuickTranslateInputMethodClient(nullptr);
+  EXPECT_TRUE(delegate->OnQuickMenuCommand(nullptr, nullptr,
+      kQuickTranslateCommandId, EVENTFLAG_LEFT_MOUSE_BUTTON));
+  EXPECT_EQ(client->requests_, 1);
+}
+#endif

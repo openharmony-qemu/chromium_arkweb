@@ -112,6 +112,7 @@ declare_args() {
   arkweb_media_interaction = true
   arkweb_mem = true
   arkweb_menu = true
+  arkweb_quick_translate = true
   arkweb_menu_handle = true
   arkweb_mixed_content = true
   arkweb_msgport = true

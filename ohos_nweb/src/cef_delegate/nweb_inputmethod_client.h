@@ -69,6 +69,11 @@ class NWebInputMethodClient : public virtual CefBaseRefCounted {
   virtual bool IsFocusSwitch() = 0;
   virtual bool IsKeyboardShow() = 0;
 
+#if BUILDFLAG(ARKWEB_QUICK_TRANSLATE)
+  virtual bool CanQuickTranslate() { return false; }
+  virtual void RequestQuickTranslate() {}
+#endif
+
 #if BUILDFLAG(ARKWEB_PASSWORD_AUTOFILL)
   virtual void SetFillContent(const std::string& content, int32_t node_id) = 0;
   virtual void SetPendingFillContent(const std::string& content) = 0;

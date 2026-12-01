@@ -1777,4 +1777,23 @@ void NWebInputMethodHandler::HandleExtendActionOnUI(int32_t action) {
   LOG(DEBUG) << __FUNCTION__ << " action is " << action;
   host->HandleInputMethodExtendAction(action);
 }
+#if BUILDFLAG(ARKWEB_QUICK_TRANSLATE)
+bool NWebInputMethodHandler::IsQuickTranslateEditorEligible() const {
+  return focus_status_ && is_editable_node_ && isAttached_ &&
+         selected_from_ >= 0 && selected_from_ == selected_to_ &&
+         !has_composition_ && !input_is_password_;
+}
+
+bool NWebInputMethodHandler::CanQuickTranslate() {
+  return IsQuickTranslateEditorEligible() && inputmethod_adapter_ &&
+         inputmethod_adapter_->IsQuickTranslateAvailable();
+}
+
+void NWebInputMethodHandler::RequestQuickTranslate() {
+  if (IsQuickTranslateEditorEligible() && inputmethod_adapter_) {
+    inputmethod_adapter_->RequestQuickTranslate();
+  }
+}
+#endif  // BUILDFLAG(ARKWEB_QUICK_TRANSLATE)
+
 }  // namespace OHOS::NWeb
