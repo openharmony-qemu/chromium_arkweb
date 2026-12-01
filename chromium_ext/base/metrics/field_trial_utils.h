@@ -26,6 +26,11 @@ class BASE_EXPORT FieldTrialListUtils {
   // initialized properly. The current process remains the onwer of the passed
   // descriptor.
   static int GetFieldTrialDescriptor();
+
+  // Test-only: invalidates the global FieldTrialList's readonly allocator
+  // region so that GetFieldTrialDescriptor() reports -1. FieldTrialListUtils
+  // is a friend of FieldTrialList, which grants access to the private member.
+  static void InvalidateReadOnlyRegionForTesting();
 #endif  // BUILDFLAG(IS_ARKWEB)
 };
 }

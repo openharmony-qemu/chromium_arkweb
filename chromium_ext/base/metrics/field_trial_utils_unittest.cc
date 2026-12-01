@@ -17,6 +17,8 @@
 
 #include "testing/gtest/include/gtest/gtest.h"
 
+extern "C" __attribute__((weak)) int __llvm_profile_write_file(void);
+
 namespace base {
 
 #if BUILDFLAG(IS_ARKWEB)
@@ -31,9 +33,28 @@ TEST(FieldTrialListUtilsTest, GetFieldTrialDescriptor_WithGlobal) {
     auto old_instance = FieldTrialList::BackupInstanceForTesting();
 
     auto instance = std::make_shared<FieldTrialList>();
-    FieldTrialListUtils::GetFieldTrialDescriptor();
+    int result = FieldTrialListUtils::GetFieldTrialDescriptor();
+    EXPECT_GE(result, 0);
 
     FieldTrialList::RestoreInstanceForTesting(old_instance);
+}
+
+TEST(FieldTrialListUtilsTest, GetFieldTrialDescriptor_InvalidRegion) {
+    auto old_instance = FieldTrialList::BackupInstanceForTesting();
+
+    {
+        auto instance = std::make_shared<FieldTrialList>();
+        // First call creates the allocator and a valid region; then simulate
+        // the region becoming invalid while the FieldTrialList is alive.
+        FieldTrialListUtils::GetFieldTrialDescriptor();
+        FieldTrialListUtils::InvalidateReadOnlyRegionForTesting();
+        EXPECT_EQ(FieldTrialListUtils::GetFieldTrialDescriptor(), -1);
+    }
+
+    FieldTrialList::RestoreInstanceForTesting(old_instance);
+    if (__llvm_profile_write_file) {
+      __llvm_profile_write_file();
+    }
 }
 
 #endif // BUILDFALG(IS_ARKWEB)
