@@ -106,6 +106,8 @@ TEST_F(TypeConversionsTest, FidoTransportProtocolTest_001)
     EXPECT_EQ(ret, FIDO2_HYBRID);
     ret = Convert<FIDO2_AuthenticatorTransport>(FidoTransportProtocol::kInternal);
     EXPECT_EQ(ret, FIDO2_INTERNAL);
+    ret = Convert<FIDO2_AuthenticatorTransport>(FidoTransportProtocol::kSmartCard);
+    EXPECT_EQ(ret, FIDO2_SMART_CARD);
     ret = Convert<FIDO2_AuthenticatorTransport>(FidoTransportProtocol::kDeprecatedAoa);
     EXPECT_EQ(ret, FIDO2_INTERNAL);
 }
@@ -119,7 +121,7 @@ TEST_F(TypeConversionsTest, FIDO2_AuthenticatorTransportTest_001)
     ret = Convert<FidoTransportProtocol>(FIDO2_BLE);
     EXPECT_EQ(ret, FidoTransportProtocol::kBluetoothLowEnergy);
     ret = Convert<FidoTransportProtocol>(FIDO2_SMART_CARD);
-    EXPECT_EQ(ret, FidoTransportProtocol::kHybrid);
+    EXPECT_EQ(ret, FidoTransportProtocol::kSmartCard);
     ret = Convert<FidoTransportProtocol>(FIDO2_HYBRID);
     EXPECT_EQ(ret, FidoTransportProtocol::kHybrid);
     ret = Convert<FidoTransportProtocol>(FIDO2_INTERNAL);
