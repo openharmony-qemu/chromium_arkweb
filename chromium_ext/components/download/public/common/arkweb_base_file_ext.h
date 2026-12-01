@@ -71,6 +71,63 @@ class COMPONENTS_DOWNLOAD_EXPORT ArkWebBaseFileExt : public BaseFile {
                         size_t data_len,
                         const base::FilePath& file_path);
   base::FilePath GetSaveDirectory(const base::FilePath& default_directory);
+
+  // Renames the file to |new_path|. Parallel downloads
+  // leave a sparse intermediate file (slices writing at far-apart offsets);
+  // a cross-volume move would materialize the holes as tens of seconds of
+  // zero-page copying, so only the real data segments are copied and the
+  // destination is ftruncate()d to the full size. Same-volume renames and
+  // sparse-copy failures keep the original BaseFile::Rename() behavior.
+  DownloadInterruptReason RenameSparseAware(const base::FilePath& new_path);
+
+ private:
+  enum class SparseMoveResult {
+    kSucceeded,
+    // The sparse path cannot run (probe/open stage); the full-copy fallback
+    // is safe because nothing has been written to the destination yet.
+    kFallback,
+    // The copy failed after data was already written. The caller reports
+    // FILE_FAILED: the download is interrupted and a manual resume
+    // re-opens the target with O_TRUNC and re-runs the sparse copy.
+    kFailed,
+  };
+
+  // Returns true if the sparse segment copy is worth taking for |file|:
+  // the filesystem must support SEEK_HOLE/SEEK_DATA queries and the file
+  // must actually contain at least one hole. Dense files gain nothing from
+  // the sparse path and fall back to the original copy.
+  static bool SparseQueriesSupported(const base::File& file, int64_t size);
+
+  // Copies [offset, offset + length) from |src| to |dst| in 64KB chunks.
+  // Returns false on the first IO error.
+  static bool CopyRange(base::File& src,
+                        base::File& dst,
+                        int64_t offset,
+                        int64_t length);
+
+  // Copies only the real data segments of the |size|-byte file on |src|
+  // (skipping holes via SEEK_DATA/SEEK_HOLE), then ftruncate()s |dst| to
+  // |size| and fsync()s it. On success reports the copied byte count and
+  // segment count through |copied_bytes| / |segments|. Returns false on
+  // any failure.
+  static bool CopyDataSegments(base::File& src,
+                               base::File& dst,
+                               int64_t size,
+                               int64_t* copied_bytes,
+                               int64_t* segments);
+
+  // Sparse-aware copy using SEEK_HOLE/SEEK_DATA. kFallback is returned when
+  // the probe/open stage fails (nothing written yet); kFailed when the
+  // segment copy fails mid-way. The caller only falls back to the full move
+  // path for kFallback.
+  static SparseMoveResult MoveFileSparse(const base::FilePath& from,
+                                         const base::FilePath& to);
+
+  // Moves |from| to |to|, probing rename() first: same-mount renames stay
+  // atomic, EXDEV takes the sparse segment copy for sparse files, and any
+  // other error goes through the original move for accurate error mapping.
+  DownloadInterruptReason MoveWithRenameProbe(const base::FilePath& from,
+                                              const base::FilePath& to);
 #endif
 };
 
