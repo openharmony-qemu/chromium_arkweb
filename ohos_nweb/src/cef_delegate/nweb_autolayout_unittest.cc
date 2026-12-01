@@ -517,6 +517,10 @@ class MockCefBrowserHost : public ArkWebBrowserHostExt {
 #if BUILDFLAG(ARKWEB_DFX_DUMP)
   void SetAsyncStackId(uint64_t stackId) override {}
 #endif
+  void GetSecurityHitTestResult(
+      double x,
+      double y,
+      CefRefPtr<CefElementInfoCallback> callback) override {}
 };
 
 class MockCefBrowser : public CefBrowser {
