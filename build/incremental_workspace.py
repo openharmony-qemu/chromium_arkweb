@@ -17,29 +17,27 @@ output timestamps are never rewritten. Every checkout gets a private mount
 namespace and its own transferable Hvigor dependencies under out/.
 """
 import argparse
+from functools import partial
 import hashlib
 import json
+import mmap
 import os
 from pathlib import Path
 import re
 import shlex
 import shutil
+import stat
 import subprocess
+import struct
 import sys
+import tempfile
 import time
+
+from incremental_io import DigestCache, parallel_map, process_batches
 
 NAME = '.incremental-workspace.json'
 SCRIPT = 'src/arkweb/build/incremental_workspace.py'
-HAP_TARGETS = ['arkweb_prebuild_buildflags', 'arkweb_prebuild_mojom', 'ohos_nweb_hap']
-# The group expands to every unit test target, so one seal covers coreut,
-# allut, smokeut, preciseut and testtools.
-UT_TARGETS = ['arkweb/build:arkweb_test_targets']
-CAPTURE_TARGETS = {'w', 'p', 'ohos_nweb_hap'}
-CAPTURE_UT_TARGETS = {'coreut', 'allut', 'smokeut', 'preciseut', 'testtools',
-                      'arkweb/build/unittests:oh_core_unittests',
-                      'arkweb/build/unittests:oh_base_unittests',
-                      'arkweb/build/unittests:oh_smoke_unittests',
-                      'arkweb/build/tools:arkweb_test_tools'}
+TARGETS = ['arkweb_prebuild_buildflags', 'arkweb_prebuild_mojom', 'ohos_nweb_hap']
 
 
 def write_json(path, data):
@@ -101,12 +99,62 @@ def request(arguments):
 
 def graph_identity(build):
     result = {}
-    for name in ('build.ninja', 'build.ninja.d', 'toolchain.ninja', '.ninja_deps', 'args.gn'):
+    for name in ('build.ninja', 'build.ninja.d', 'build.ninja.stamp',
+                 'toolchain.ninja', '.ninja_deps', 'args.gn'):
         p = build / name
         if p.exists():
             st = p.stat()
             result[name] = [st.st_size, st.st_mtime_ns]
     return result
+
+
+def recorded_dependency_paths(build):
+    """Read v4 path records without loading/dumping the whole Ninja graph.
+
+    Keep every recorded path, including stale records, as a conservative
+    superset. Unsupported or malformed databases use Ninja's own deps tool.
+    """
+    paths = set()
+    try:
+        with (build / '.ninja_deps').open('rb') as stream, mmap.mmap(
+                stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            if data[:16] != b'# ninjadeps\n\x04\0\0\0':
+                return None
+            offset, nodes = 16, 0
+            while offset < len(data):
+                header = struct.unpack_from('<I', data, offset)[0]
+                size = header & 0x7fffffff
+                end = offset + 4 + size
+                if size < 4 or size % 4 or end > len(data):
+                    return None
+                if header & 0x80000000:
+                    if size < 12 or struct.unpack_from('<I', data, offset + 4)[0] >= nodes:
+                        return None
+                else:
+                    checksum = struct.unpack_from('<I', data, end - 4)[0]
+                    if (~checksum & 0xffffffff) != nodes:
+                        return None
+                    paths.add(os.fsdecode(data[offset + 4:end - 4].rstrip(b'\0')))
+                    nodes += 1
+                offset = end
+    except (OSError, ValueError, struct.error):
+        return None
+    return paths
+
+
+def retained_dependency_paths(build):
+    """Include dynamic ACTION inputs, whose depfiles are not in .ninja_deps."""
+    files = [Path(directory) / name for directory, _, names in os.walk(build)
+             for name in names if name.endswith('.d')]
+
+    def parse(path):
+        text = path.read_text().replace('\\\n', '')
+        _, separator, dependencies = text.partition(': ')
+        if not separator:
+            return set()
+        return set(shlex.split(dependencies))
+
+    return set().union(*parallel_map(parse, files))
 
 
 def legacy_workspace(root, build):
@@ -148,15 +196,9 @@ def tool_identities(root):
              'src/third_party/node/linux/node-linux-x64/bin/node',
              'src/ohos_sdk/openharmony/native/llvm/bin/clang',
              'src/ohos_sdk/openharmony/native/llvm/bin/ld.lld']
-    result, hashes = {}, {}
-    for name in paths:
-        p = root / name
-        if p.is_file():
-            resolved = p.resolve()
-            if resolved not in hashes:
-                hashes[resolved] = digest(p)
-            result[name] = hashes[resolved]
-    return result
+    hashes = DigestCache(digest)
+    paths = [name for name in paths if (root / name).is_file()]
+    return dict(parallel_map(lambda name: (name, hashes(root / name)), paths))
 
 
 def checked_path(root, name, parents=None):
@@ -182,40 +224,78 @@ def checked_path(root, name, parents=None):
     return path
 
 
-def restore(root, data):
-    state = root / data['build_dir'] / '.incremental-restore.json'
-    key = [data['baseline_id'], identity(root)]
-    if data.get('origin_instance') == identity(root):
-        return
-    if state.exists() and json.loads(state.read_text()).get('key') == key:
-        return
-    for name, expected in data['tools'].items():
-        path = root / name
-        if not path.is_file() or digest(path) != expected:
-            raise RuntimeError('Toolchain differs from warmed snapshot: %s' % name)
-    counts = {'restored': 0, 'changed': 0, 'missing': 0}
-    parents = {}
-    for name, record in data['files'].items():
+def restore_input_batch(root, mtime_ceiling_ns, items):
+    hashes, parents, results = DigestCache(digest), {}, []
+    for item in items:
+        name, record = item
         p = checked_path(root, name, parents)
         if not p.exists():
-            counts['missing'] += 1
+            results.append('missing')
             continue
         is_directory = record['kind'] == 'directory'
-        content = directory_digest(p) if p.is_dir() else digest(p)
+        content = directory_digest(p) if p.is_dir() else hashes(p)
         same = (p.is_dir() == is_directory and content == record['sha256'] and
                 bool(p.stat().st_mode & 0o111) == record['executable'] and
                 (os.readlink(p) if p.is_symlink() else None) == record.get('link'))
         if not same:
-            if data['mtime_ceiling_ns'] >= time.time_ns():
+            if mtime_ceiling_ns >= time.time_ns():
                 raise RuntimeError('Snapshot is ahead of the host clock; synchronize clocks first')
             os.utime(p, None)
-            counts['changed'] += 1
+            results.append('changed')
+            continue
         elif p.stat().st_mtime_ns != record['mtime_ns']:
             st = p.stat()
             os.utime(p, ns=(st.st_atime_ns, record['mtime_ns']))
-            counts['restored'] += 1
+            results.append('restored')
+            continue
+        results.append('unchanged')
+    return results
+
+
+def restoration_needed(root, data):
+    state = root / data['build_dir'] / '.incremental-restore.json'
+    key = [data['baseline_id'], identity(root)]
+    if data.get('origin_instance') == identity(root):
+        return False
+    if state.exists() and json.loads(state.read_text()).get('key') == key:
+        return False
+    return True
+
+
+def verify_tools(root, data):
+    started = time.monotonic()
+    hashes = DigestCache(digest)
+
+    def check_tool(item):
+        name, expected = item
+        path = root / name
+        if not path.is_file() or hashes(path) != expected:
+            raise RuntimeError('Toolchain differs from warmed snapshot: %s' % name)
+
+    list(parallel_map(check_tool, data['tools'].items()))
+    print('incremental workspace: tools verified elapsed_s=%.3f' %
+          (time.monotonic() - started), flush=True)
+
+
+def restore(root, data):
+    if not restoration_needed(root, data):
+        return
+    started = time.monotonic()
+    verify_tools(root, data)
+    state = root / data['build_dir'] / '.incremental-restore.json'
+    key = [data['baseline_id'], identity(root)]
+    counts = {'restored': 0, 'changed': 0, 'missing': 0, 'unchanged': 0}
+    print('incremental workspace: checking %d transferred inputs in parallel' %
+          len(data['files']), flush=True)
+    for index, result in enumerate(process_batches(partial(restore_input_batch, root, data['mtime_ceiling_ns']),
+                                                    data['files'].items()), 1):
+        counts[result] += 1
+        if index % 25000 == 0:
+            print('incremental workspace: checked %d transferred inputs elapsed_s=%.3f' %
+                  (index, time.monotonic() - started), flush=True)
     write_json(state, {'key': key, 'counts': counts})
-    print('incremental workspace: transferred inputs ' + json.dumps(counts), flush=True)
+    print('incremental workspace: transferred inputs %s elapsed_s=%.3f' %
+          (json.dumps(counts), time.monotonic() - started), flush=True)
 
 
 NINJA_LOG_GENERATOR_TARGETS = ('args.gn',)
@@ -278,29 +358,58 @@ def portable_hvigor(root):
         temporary.replace(target)
 
 
-def ninja_inputs(ninja, build, targets, paths):
-    result = subprocess.run([str(ninja), '-C', str(build), '-t', 'inputs', *targets],
-                            capture_output=True, text=True)
-    if result.returncode:
-        return False
-    paths.update(line.strip() for line in result.stdout.splitlines())
-    return True
+def fingerprint_input_batch(root, names):
+    hashes, parents, records = DigestCache(digest), {}, []
+    for name in names:
+        try:
+            p = checked_path(root, name, parents)
+            st = p.stat()
+        except FileNotFoundError:
+            continue
+        except ValueError:
+            continue  # External system dependencies are pinned separately.
+        kind = 'directory' if stat.S_ISDIR(st.st_mode) else 'file'
+        if kind == 'directory':
+            hashed = directory_digest(p)
+        else:
+            hashed = hashes(p)
+        records.append((name, {'kind': kind, 'sha256': hashed,
+                               'mtime_ns': st.st_mtime_ns,
+                               'executable': bool(st.st_mode & 0o111),
+                               'link': os.readlink(p) if p.is_symlink() else None}))
+    return records
+
+
+def unchanged_input_batch(root, items):
+    results = []
+    for name, record in items:
+        path = root / name
+        if not path.exists():
+            results.append(False)
+            continue
+        info = path.stat()
+        results.append(info.st_mtime_ns == record['mtime_ns'] and
+                       bool(info.st_mode & 0o111) == record['executable'] and
+                       (os.readlink(path) if path.is_symlink() else None) == record.get('link'))
+    return results
 
 
 def capture(root, build, entry, targets=None):
+    started = time.monotonic()
+    targets = targets or TARGETS
+    if 'ohos_nweb_hap' in targets:
+        targets = list(dict.fromkeys(TARGETS[:2] + targets))
     portable_hvigor(root)
-    targets = list(targets or HAP_TARGETS + UT_TARGETS)
+    # Seal the same generator metadata that the next entry will observe;
+    # otherwise rewinding args.gn at startup invalidates an unchanged graph.
+    restore_generator_timestamps(build)
     manifest = build / NAME
     previous = json.loads(manifest.read_text()) if manifest.exists() else None
     current_graph = graph_identity(build)
-    if previous and previous['graph'] == current_graph and \
-            previous.get('targets') == targets:
-        unchanged = all((root / name).exists() and
-                        (root / name).stat().st_mtime_ns == record['mtime_ns'] and
-                        bool((root / name).stat().st_mode & 0o111) == record['executable'] and
-                        (os.readlink(root / name) if (root / name).is_symlink() else None)
-                        == record.get('link')
-                        for name, record in previous['files'].items())
+    if (previous and previous['graph'] == current_graph and
+            previous.get('targets', TARGETS) == targets):
+        unchanged = all(process_batches(partial(unchanged_input_batch, root),
+                                        previous['files'].items()))
         if unchanged:
             if previous.get('origin_instance') != identity(root):
                 previous['origin_instance'] = identity(root)
@@ -308,23 +417,36 @@ def capture(root, build, entry, targets=None):
             print('incremental workspace: successful baseline unchanged', flush=True)
             return
     ninja = root / 'src/third_party/ninja/ninja'
-    paths = set()
-    if not ninja_inputs(ninja, build, targets, paths):
-        # An older graph may not define the unit-test group; capture the
-        # targets this graph actually has instead of failing the whole seal.
-        for name in targets:
-            if not ninja_inputs(ninja, build, [name], paths) and name in HAP_TARGETS:
-                raise RuntimeError('Cannot capture Ninja inputs: %s' % name)
-    # Stream the dependency listing: it is much larger than the input list.
-    with subprocess.Popen([str(ninja), '-C', str(build), '-t', 'deps'],
-                          stdout=subprocess.PIPE, text=True,
-                          stderr=subprocess.PIPE) as child:
-        for line in child.stdout:
-            if line.startswith('    '):
+    def collect_paths(tool):
+        if tool == 'depfiles':
+            paths = retained_dependency_paths(build)
+            print('incremental workspace: retained action dependencies read paths=%d elapsed_s=%.3f' %
+                  (len(paths), time.monotonic() - started), flush=True)
+            return paths
+        if tool == 'deps':
+            recorded = recorded_dependency_paths(build)
+            if recorded is not None:
+                print('incremental workspace: Ninja deps database read paths=%d elapsed_s=%.3f' %
+                      (len(recorded), time.monotonic() - started), flush=True)
+                return recorded
+        paths = set()
+        command = [str(ninja), '-C', str(build), '-t', tool]
+        if tool == 'inputs':
+            command.extend(targets)
+        with tempfile.TemporaryFile(mode='w+') as errors, subprocess.Popen(
+                command, stdout=subprocess.PIPE, text=True, stderr=errors) as child:
+            for line in child.stdout:
+                if tool == 'deps' and not line.startswith('    '):
+                    continue
                 paths.add(line.strip())
-        error = child.stderr.read()
-        if child.wait():
-            raise RuntimeError('Cannot capture Ninja deps: %s' % error)
+            if child.wait():
+                errors.seek(0)
+                raise RuntimeError('Cannot capture Ninja %s: %s' % (tool, errors.read()))
+        print('incremental workspace: Ninja %s collected paths=%d elapsed_s=%.3f' %
+              (tool, len(paths), time.monotonic() - started), flush=True)
+        return paths
+
+    paths = set().union(*parallel_map(collect_paths, ('inputs', 'deps', 'depfiles')))
     depfile = build / 'build.ninja.d'
     paths.update(shlex.split(depfile.read_text().replace('\\\n', '').split(': ', 1)[1]))
     paths.add(str(root / SCRIPT))
@@ -332,31 +454,24 @@ def capture(root, build, entry, targets=None):
     paths.add(str(root / 'src/arkweb/build/incremental_gn.py'))
     paths.add(str(root / 'src/arkweb/build/sync_hap_dependencies.py'))
     paths.add(str(root / 'src/arkweb/build' / entry))
-    records, hashes, parents = {}, {}, {}
-    for name in sorted(paths):
-        p = Path(os.path.abspath(build / name))
-        if not p.is_relative_to(root):
+    for script in ('prepare.sh', 'copy_ndk_files.py', 'incremental_io.py'):
+        paths.add(str(root / 'src/arkweb/build' / script))
+    # Collapse duplicate absolute/relative spellings before scheduling work.
+    # Ignore output paths here without constructing/statting a Path per edge.
+    prefix = str(root) + os.sep
+    normalized = {os.path.abspath(os.path.join(str(build), name)) for name in paths}
+    names = sorted(name[len(prefix):] for name in normalized
+                   if name.startswith(prefix) and
+                   name != prefix + 'src/out' and not name.startswith(prefix + 'src/out/'))
+
+    records = {}
+    print('incremental workspace: fingerprinting %d input paths in parallel' % len(names),
+          flush=True)
+    for result in process_batches(partial(fingerprint_input_batch, root), names):
+        if result is None:
             continue
-        relative = p.relative_to(root)
-        if relative.parts[:2] == ('src', 'out') or not p.exists():
-            continue
-        try:
-            checked_path(root, str(relative), parents)
-        except ValueError:
-            continue  # External system dependencies are pinned separately.
-        st = p.stat()
-        kind = 'directory' if p.is_dir() else 'file'
-        cache_key = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
-        if kind == 'directory':
-            hashed = directory_digest(p)
-        else:
-            if cache_key not in hashes:
-                hashes[cache_key] = digest(p)
-            hashed = hashes[cache_key]
-        records[str(relative)] = {'kind': kind, 'sha256': hashed,
-                                  'mtime_ns': st.st_mtime_ns,
-                                  'executable': bool(st.st_mode & 0o111),
-                                  'link': os.readlink(p) if p.is_symlink() else None}
+        name, record = result
+        records[name] = record
         if len(records) % 25000 == 0:
             print('incremental workspace: fingerprinted %d inputs' % len(records), flush=True)
     ceiling = 0
@@ -371,7 +486,8 @@ def capture(root, build, entry, targets=None):
             'origin_instance': identity(root), 'mtime_ceiling_ns': ceiling,
             'baseline_id': hashlib.sha256(os.urandom(32)).hexdigest()}
     write_json(manifest, data)
-    print('incremental workspace: sealed %d inputs from both Ninja stages' % len(records), flush=True)
+    print('incremental workspace: sealed %d inputs from both Ninja stages elapsed_s=%.3f' %
+          (len(records), time.monotonic() - started), flush=True)
 
 
 def private_mountpoint(path):
@@ -441,9 +557,10 @@ def enter(root, data, command, entry='build_tpc.sh'):
     env['PWD'] = str(canonical)
     cache = root / 'src/out/.incremental-hvigor'
     if root == canonical and not cache.is_dir():
-        restore(root, data)
         os.chdir(root)
-        os.execvpe(command[0], command, env)
+        checked = ['python3', SCRIPT, '--root', str(root), 'restore-enter',
+                   '--build-dir', data['build_dir'], '--entry', entry, '--', *command]
+        os.execvpe(checked[0], checked, env)
     bwrap = usable_bwrap()
     if not bwrap:
         print('incremental workspace: bubblewrap cannot create a namespace; '
@@ -472,8 +589,10 @@ def main():
     for mode in ('prepare', 'finish'):
         p = sub.add_parser(mode)
         p.add_argument('--entry', default='build_tpc.sh', choices=['build_tpc.sh', 'build.sh'])
+        if mode == 'finish':
+            p.add_argument('--targets', help='Actual successfully built Ninja targets')
         p.add_argument('arguments', nargs=argparse.REMAINDER)
-    for mode in ('enter', 'restore-enter'):
+    for mode in ('enter', 'restore-enter', 'restore-inputs'):
         p = sub.add_parser(mode)
         p.add_argument('--build-dir', default='src/out/rk3568_64')
         p.add_argument('--entry', default='build_tpc.sh', choices=['build_tpc.sh', 'build.sh'])
@@ -485,11 +604,10 @@ def main():
         build_relative, target = request(arguments)
         build = root / build_relative if build_relative else None
         if options.mode == 'finish':
-            # A unit-test build seals the same union as a HAP build so that a
-            # transferred workspace can reuse either command, in any order.
-            if build and (target in CAPTURE_TARGETS or target in CAPTURE_UT_TARGETS) \
-                    and (build / 'build.ninja').is_file():
-                capture(root, build, options.entry)
+            if (build and (options.targets or target in ('w', 'p', 'ohos_nweb_hap')) and
+                    (build / 'build.ninja').is_file()):
+                capture(root, build, options.entry,
+                        shlex.split(options.targets) if options.targets else None)
             return 0
         command = ['bash', 'src/arkweb/build/' + options.entry, *arguments]
         if build and not (build / NAME).exists():
@@ -508,6 +626,10 @@ def main():
         os.execvpe(command[0], command, env)
     else:
         build = checked_path(root, options.build_dir)
+        if options.mode == 'restore-inputs':
+            if (build / NAME).is_file():
+                restore(root, json.loads((build / NAME).read_text()))
+            return 0
         data = json.loads((build / NAME).read_text())
         command = options.command[1:] if options.command[:1] == ['--'] else options.command
         if not command:
@@ -521,7 +643,10 @@ def main():
             # input timestamps. Identical archive content preserves its identity.
             subprocess.run(['python3', str(sdk_helper), str(root / 'src'),
                             '--entry', options.entry], check=True)
-        restore(root, data)
+        # Input files may be created/replaced by prepare.sh and the CEF
+        # translator. Both entries restore them after preparation, before GN.
+        if restoration_needed(root, data):
+            verify_tools(root, data)
         restore_generator_timestamps(build)
         os.chdir(root)
         os.execvp(command[0], command)

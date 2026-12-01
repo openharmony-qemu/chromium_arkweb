@@ -218,8 +218,10 @@ handle_copy_files() {
 handle_copy_include() {
   echo "begin to copy ohos interface files" >> ${OHOS_GLUE_LOG_DIR}/prepare.log
 
-  cp ${INTERFACE_INCLUDE_DIR}/ohos_nweb/* ${WORK_SPACE}/ohos_nweb/include
-  cp ${INTERFACE_INCLUDE_DIR}/ohos_adapter/* ${WORK_SPACE}/third_party/ohos_ndk/includes/ohos_adapter
+  python3 "${WORK_SPACE}/arkweb/build/incremental_io.py" copy \
+    "${INTERFACE_INCLUDE_DIR}"/ohos_nweb/* "${WORK_SPACE}/ohos_nweb/include"
+  python3 "${WORK_SPACE}/arkweb/build/incremental_io.py" copy \
+    "${INTERFACE_INCLUDE_DIR}"/ohos_adapter/* "${WORK_SPACE}/third_party/ohos_ndk/includes/ohos_adapter"
 }
 
 handle_copy_commond() {
@@ -246,20 +248,21 @@ handle_translate_commond() {
   echo "begin to translate ohos glue file,module name is ${OHOS_GLUE_MODULE}" >> ${OHOS_GLUE_LOG_DIR}/prepare.log
 
   local dir_name=ohos_${OHOS_GLUE_MODULE}
-  local file_list=$(find ${OHOS_GLUE_DIR}/${dir_name}/include -name "*.h")
-  for file in $file_list
-  do
-    ${CLANG_FORMAT_DIR}/clang-format -style="{PointerAlignment: Right}" -i $file
-  done
+  local format_jobs=${buildcount:-$(nproc)}
+  find "${OHOS_GLUE_DIR}/${dir_name}/include" -name "*.h" -print0 |
+    xargs -0 -r -P "$format_jobs" -n 32 "${CLANG_FORMAT_DIR}/clang-format" \
+      -style="{PointerAlignment: Right}" -i
 
   python3 ${OHOS_GLUE_DIR}/scripts/translator.py webcore $dir_name >> ${OHOS_GLUE_LOG_DIR}/prepare.log
 
   cp ${WORK_SPACE}/.clang-format ${OHOS_GLUE_DIR}
-  file_list=$(find ${OHOS_GLUE_DIR}/${dir_name} -type f \( -name "*.h" -o -name "*.cpp" \))
-  for file in $file_list
-  do
-    ${CLANG_FORMAT_DIR}/clang-format -style=file -i $file
-  done
+  find "${OHOS_GLUE_DIR}/${dir_name}" -type f \( -name "*.h" -o -name "*.cpp" \) -print0 |
+    xargs -0 -r -P "$format_jobs" -n 32 "${CLANG_FORMAT_DIR}/clang-format" -style=file -i
+}
+
+# Normalize an existing declaration without introducing another PR's GN target.
+update_glue_build_dependencies() {
+  python3 "${WORK_SPACE}/arkweb/build/incremental_io.py" glue-deps "${OHOS_GLUE_DIR}/BUILD.gn" --existing-only
 }
 
 handle_patch_apply() {
@@ -273,6 +276,11 @@ need_processed
 #临时遍历引用的头文件，添加#include <vector>
 python3 ${WORK_SPACE}/arkweb/build/include_vector_patch.py ${INTERFACE_DIR}
 if [ "$NEED_PROCESS" -eq 1 ]; then
+  # Generators and formatters can replace identical glue files. Compare their
+  # final contents so a restored workspace keeps its original input times.
+  prepare_timestamps=$(mktemp "${OHOS_GLUE_LOG_DIR}/.prepare-timestamps.XXXXXX")
+  python3 "${WORK_SPACE}/arkweb/build/incremental_io.py" save \
+    "$prepare_timestamps" "${OHOS_GLUE_DIR}"
   #胶水层代码支持配置化自动生成impl文件和wrapper文件
   ${INTERFACE_OHOS_GLUE_DIR}/scripts/bridge_gen.sh --log-dir ${OHOS_GLUE_LOG_DIR}
   handle_copy_commond
@@ -280,4 +288,8 @@ if [ "$NEED_PROCESS" -eq 1 ]; then
   handle_translate_commond adapter
 
   update_local_revision
+  update_glue_build_dependencies
+  python3 "${WORK_SPACE}/arkweb/build/incremental_io.py" restore "$prepare_timestamps"
 fi
+
+update_glue_build_dependencies

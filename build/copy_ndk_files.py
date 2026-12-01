@@ -14,8 +14,9 @@
 # limitations under the License.
 
 import os
-import shutil
 import sys
+
+from incremental_io import copy_if_changed
 
 
 def main():
@@ -73,8 +74,7 @@ def main():
             try:
                 dest_dir = os.path.dirname(destination_file)
                 os.makedirs(dest_dir, exist_ok=True)
-                shutil.copy2(source_file, destination_file)
-                copied_count = copied_count + 1
+                copied_count += int(copy_if_changed(source_file, destination_file))
             except OSError as e:
                 print("Error copying {0} to {1}: {2}".format(source_file, destination_file, e), file=sys.stderr)
                 return 1
