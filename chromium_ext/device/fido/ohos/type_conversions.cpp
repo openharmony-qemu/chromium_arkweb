@@ -109,10 +109,11 @@ FIDO2_AuthenticatorTransport Convert(const FidoTransportProtocol& transport)
             return FIDO2_HYBRID;
         case FidoTransportProtocol::kInternal:
             return FIDO2_INTERNAL;
+        case FidoTransportProtocol::kSmartCard:
+            return FIDO2_SMART_CARD;
         case FidoTransportProtocol::kDeprecatedAoa:
             LOG(INFO) << "Unsupported transport";
     }
-    // how to handle FIDO_SMART_CARD case ?
     return FIDO2_INTERNAL;
 }
 
@@ -126,8 +127,8 @@ FidoTransportProtocol Convert(const FIDO2_AuthenticatorTransport& transport)
             return FidoTransportProtocol::kNearFieldCommunication;
         case FIDO2_BLE:
             return FidoTransportProtocol::kBluetoothLowEnergy;
-        case FIDO2_SMART_CARD: // how to handle FIDO2_SMART_CARD ?
-            return FidoTransportProtocol::kHybrid;
+        case FIDO2_SMART_CARD:
+            return FidoTransportProtocol::kSmartCard;
         case FIDO2_HYBRID:
             return FidoTransportProtocol::kHybrid;
         case FIDO2_INTERNAL:
