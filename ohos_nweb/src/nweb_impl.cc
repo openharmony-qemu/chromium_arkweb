@@ -373,10 +373,12 @@ OnArkWebStaticRequestOpenDevToolsFunc
     OHOS::NWeb::NWebImpl::on_request_open_dev_tools_callback_ = nullptr;
 #endif // ARKWEB_DEVTOOLS
 
-#if BUILDFLAG(ARKWEB_COOKIE)
+#if BUILDFLAG(ARKWEB_COOKIE) || BUILDFLAG(ARKWEB_USERAGENT)
 base::Lock OHOS::NWeb::NWebImpl::save_initargs_lock_;
 std::shared_ptr<OHOS::NWeb::NWebEngineInitArgs>
     OHOS::NWeb::NWebImpl::save_initargs_ = nullptr;
+#endif
+#if BUILDFLAG(ARKWEB_COOKIE)
 std::atomic<bool> OHOS::NWeb::NWebImpl::should_lazy_init_web_engine_{false};
 #endif
 #if BUILDFLAG(ARKWEB_NETWORK_LOAD)
@@ -1543,6 +1545,37 @@ void InitialWebEngineArgs(
   web_engine_args.emplace_back("--ukm-server-url=://ukm");
   // when Advanced Security Mode is enabled, the function call must be scheduled as the last step.
   HandleAdvancedSecurityMode(web_engine_args);
+}
+
+// Ensures the process-wide CommandLine singleton is initialized from the
+// saved engine init args before it is first dereferenced (e.g. by the ICU
+// init path or by embedder_support::GetUserAgent). No-op when the command
+// line is already initialized: base::CommandLine::Init silently returns
+// false without touching the existing singleton, so only the first caller
+// populates it. This is the single entry point that assembles and installs
+// the process command line; do not call base::CommandLine::Init directly
+// from engine code.
+void EnsureCommandLineInitialized() {
+  if (base::CommandLine::InitializedForCurrentProcess()) {
+    return;
+  }
+  std::shared_ptr<NWebEngineInitArgsForArgs> init_args;
+#if BUILDFLAG(ARKWEB_COOKIE) || BUILDFLAG(ARKWEB_USERAGENT)
+  init_args = OHOS::NWeb::NWebImpl::GetSaveInitargs();
+#endif
+  if (!init_args) {
+    LOG(WARNING) << "EnsureCommandLineInitialized: no saved init args, "
+                 << "engine library not loaded yet";
+    return;
+  }
+  std::list<std::string> web_engine_args;
+  InitialWebEngineArgs(web_engine_args, init_args);
+  std::vector<const char*> argv;
+  argv.reserve(web_engine_args.size());
+  for (const auto& arg : web_engine_args) {
+    argv.push_back(arg.c_str());
+  }
+  base::CommandLine::Init(static_cast<int>(argv.size()), argv.data());
 }
 #endif  // BUILDFLAG(ARKWEB_API_INIT_WEB_ENGINE)
 
@@ -7605,6 +7638,22 @@ std::string NWebImpl::GetDefaultUserAgent() {
   }
   return embedder_support::GetUserAgent();
 }
+
+// static
+std::string NWebImpl::GetDefaultUserAgentLite() {
+  // The engine library has been loaded (LibraryLoaded) but the engine is not
+  // initialized, so the init args are already saved. EnsureCommandLine-
+  // Initialized assembles the command line from the very same args as
+  // InitializeWebEngine, otherwise embedder_support::GetUserAgent() would
+  // dereference an uninitialized CommandLine singleton.
+  EnsureCommandLineInitialized();
+  if (!base::CommandLine::InitializedForCurrentProcess()) {
+    WVLOG_E("GetDefaultUserAgentLite: init args not saved, engine not loaded");
+    return "";
+  }
+  // Same assembly path as GetDefaultUserAgent to keep the result identical.
+  return embedder_support::GetUserAgent();
+}
 #endif
 
 std::string NWebImpl::GetLastJavascriptProxyCallingFrameUrl() {
@@ -9801,7 +9850,7 @@ int32_t NWebImpl::GetLastCommittedEntryPageTransition() {
 }
 #endif
 
-#if BUILDFLAG(ARKWEB_COOKIE)
+#if BUILDFLAG(ARKWEB_COOKIE) || BUILDFLAG(ARKWEB_USERAGENT)
 void NWebImpl::LibraryLoaded(std::shared_ptr<NWebEngineInitArgs> init_args,
                              bool lazy) {
   if (NWebApplication::GetDefault()->HasInitializedCef()) {
@@ -9811,12 +9860,16 @@ void NWebImpl::LibraryLoaded(std::shared_ptr<NWebEngineInitArgs> init_args,
     base::AutoLock lock(save_initargs_lock_);
     save_initargs_ = init_args;
   }
+#if BUILDFLAG(ARKWEB_COOKIE)
   should_lazy_init_web_engine_.store(lazy, std::memory_order_release);
   if (lazy) {
     NWebEngine::GetInstance()->GetCookieManager();
   }
+#endif
 }
+#endif
 
+#if BUILDFLAG(ARKWEB_COOKIE)
 bool NWebImpl::ShouldLazyInitWebEngine() {
   return should_lazy_init_web_engine_.load(std::memory_order_acquire);
 }
@@ -9843,12 +9896,14 @@ std::string NWebImpl::GetDataDirSuffixFromCommandLine() {
   LOG(INFO) << "ArkWeb data dir suffix from command line: [" << suffix << "]";
   return suffix;
 }
+#endif  // BUILDFLAG(ARKWEB_COOKIE)
 
+#if BUILDFLAG(ARKWEB_COOKIE) || BUILDFLAG(ARKWEB_USERAGENT)
 std::shared_ptr<NWebEngineInitArgs> NWebImpl::GetSaveInitargs() {
   base::AutoLock lock(save_initargs_lock_);
   return save_initargs_;
 }
-#endif
+#endif  // BUILDFLAG(ARKWEB_COOKIE) || BUILDFLAG(ARKWEB_USERAGENT)
 
 void NWebImpl::ReloadIgnoreCache() {
   if (nweb_delegate_ == nullptr) {
