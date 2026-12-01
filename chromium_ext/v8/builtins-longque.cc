@@ -200,7 +200,7 @@ static void GetterForDelegate(v8::Local<v8::Name> name,
     return;
   }
   Handle<JSObject> holder = handle(
-      Cast<JSObject>(*Utils::OpenDirectHandle(*info.HolderV2())), isolate);
+      Cast<JSObject>(*Utils::OpenDirectHandle(*info.Holder())), isolate);
   auto symbol_key = GetDelegateKey(isolate);
   Handle<Object> target =
       JSReceiver::GetDataProperty(isolate, holder, symbol_key);
@@ -240,7 +240,7 @@ static void SetterForDelegate(Local<v8::Name> property, Local<v8::Value> value,
     return;
   }
   Handle<JSObject> holder = handle(
-      Cast<JSObject>(*Utils::OpenDirectHandle(*info.HolderV2())), isolate);
+      Cast<JSObject>(*Utils::OpenDirectHandle(*info.Holder())), isolate);
   auto symbol_key = GetDelegateKey(isolate);
   Handle<Object> target =
       JSReceiver::GetDataProperty(isolate, holder, symbol_key);
