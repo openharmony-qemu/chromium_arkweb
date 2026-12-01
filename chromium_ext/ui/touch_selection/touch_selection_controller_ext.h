@@ -68,7 +68,10 @@ class UI_TOUCH_SELECTION_EXPORT TouchSelectionControllerExt : public TouchSelect
   void ResetPositionAfterDragEnd(const TouchSelectionDraggable& draggable);
   void OnInsertionChangedExt(const gfx::SelectionBound& start,
                              const gfx::SelectionBound& end);
-  bool IsTapEvent() { return response_pending_input_event_ = TAP; }
+  bool IsTapEvent() {
+    response_pending_input_event_ = InputEventType::kTap;
+    return false;
+  }
 #endif
 
   bool SelectOverImg();
