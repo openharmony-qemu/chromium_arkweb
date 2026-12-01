@@ -52,7 +52,7 @@ void GpuChannelMessageFilter::CreateNativeTexture(int32_t native_id,
                                           mojom::GpuChannel::CreateNativeTextureCallback callback) {
   base::AutoLock auto_lock(gpu_channel_lock_);
   if (!gpu_channel_) {
-    receiver_.reset();
+    std::visit([](auto& receiver) { receiver.reset(); }, receiver_);
     return;
   }
 
@@ -92,7 +92,7 @@ void GpuChannelMessageFilter::DecodeHeif(
                   DecodeHeifCallback callback) {
   base::AutoLock auto_lock(gpu_channel_lock_);
   if (!gpu_channel_) {
-    receiver_.reset();
+    std::visit([](auto& receiver) { receiver.reset(); }, receiver_);
     return;
   }
 

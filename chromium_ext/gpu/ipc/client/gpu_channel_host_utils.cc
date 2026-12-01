@@ -14,6 +14,9 @@
  */
 
 #include "arkweb/chromium_ext/gpu/ipc/client/gpu_channel_host_utils.h"
+
+#include <variant>
+
 #include "gpu/ipc/client/gpu_channel_host.h"
 
 namespace gpu {
@@ -26,9 +29,14 @@ GpuChannelHostUtils::GpuChannelHostUtils(GpuChannelHost* gpu_channel_Host) {
 #if BUILDFLAG(ARKWEB_BLANK_OPTIMIZE)
 void GpuChannelHostUtils::SetBlanklessDumpInfo(uint32_t nweb_id, uint64_t blankless_key,
                                                uint64_t frame_sink_id, int32_t lcp_time, int64_t pref_hash) {
-  if (gpu_channel_Host_->gpu_channel_) {
-    gpu_channel_Host_->gpu_channel_->SetBlanklessDumpInfo(nweb_id, blankless_key, frame_sink_id, lcp_time, pref_hash);
-  }
+  std::visit(
+      [&](auto& remote) {
+        if (remote) {
+          remote->SetBlanklessDumpInfo(nweb_id, blankless_key, frame_sink_id,
+                                       lcp_time, pref_hash);
+        }
+      },
+      gpu_channel_Host_->gpu_channel_);
 }
 #endif
 

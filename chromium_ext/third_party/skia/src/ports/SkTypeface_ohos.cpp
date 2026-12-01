@@ -7,7 +7,6 @@
 #include "arkweb/build/features/features.h"
 #include "base/logging.h"
 #include "base/ohos/sys_info_utils_ext.h"
-#include "include/private/base/SkTArray.h"
 #include "src/core/SkFontDescriptor.h"
 #include "src/ports/SkFontScanner_FreeType_priv.h"
 
