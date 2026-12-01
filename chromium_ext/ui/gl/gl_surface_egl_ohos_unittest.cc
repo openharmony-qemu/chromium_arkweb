@@ -167,9 +167,8 @@ TEST_F(GlSurfaceEglOhosTest, SwapBuffers_FirstSwapBuffers) {
 
   EXPECT_TRUE(surface->is_first_swapbuffers_);
 
-  gfx::FrameData frame_data;
   auto result = surface->SwapBuffers(base::BindOnce(&DummyPresentationCallback),
-                                     frame_data);
+                                     gfx::FrameData());
 
   EXPECT_TRUE(result == gfx::SwapResult::SWAP_ACK ||
               result == gfx::SwapResult::SWAP_FAILED);
@@ -181,12 +180,11 @@ TEST_F(GlSurfaceEglOhosTest, SwapBuffers_NotFirstSwapBuffers) {
       display_.get(), kMockAcceleratedWidget);
   ASSERT_TRUE(surface != nullptr);
 
-  gfx::FrameData frame_data;
-  surface->SwapBuffers(base::BindOnce(&DummyPresentationCallback), frame_data);
+  surface->SwapBuffers(base::BindOnce(&DummyPresentationCallback), gfx::FrameData());
   ASSERT_FALSE(surface->is_first_swapbuffers_);
 
   auto result2 = surface->SwapBuffers(
-      base::BindOnce(&DummyPresentationCallback), frame_data);
+      base::BindOnce(&DummyPresentationCallback), gfx::FrameData());
   EXPECT_TRUE(result2 == gfx::SwapResult::SWAP_ACK ||
               result2 == gfx::SwapResult::SWAP_FAILED);
 }
@@ -198,9 +196,8 @@ TEST_F(GlSurfaceEglOhosTest, SwapBuffers_ExplicitNotFirst) {
 
   surface->is_first_swapbuffers_ = false;
 
-  gfx::FrameData frame_data;
   auto result = surface->SwapBuffers(base::BindOnce(&DummyPresentationCallback),
-                                     frame_data);
+                                     gfx::FrameData());
   EXPECT_TRUE(result == gfx::SwapResult::SWAP_ACK ||
               result == gfx::SwapResult::SWAP_FAILED);
 }
@@ -212,9 +209,8 @@ TEST_F(GlSurfaceEglOhosTest, SwapBuffers_EnableReplaceBufferOutput) {
 
   surface->enable_replace_swap_buffer_output_ = true;
 
-  gfx::FrameData frame_data;
   auto result = surface->SwapBuffers(base::BindOnce(&DummyPresentationCallback),
-                                     frame_data);
+                                     gfx::FrameData());
   EXPECT_TRUE(result == gfx::SwapResult::SWAP_ACK ||
               result == gfx::SwapResult::SWAP_FAILED);
 }
@@ -227,9 +223,8 @@ TEST_F(GlSurfaceEglOhosTest, SwapBuffers_EnableReplace_NotFirst) {
   surface->enable_replace_swap_buffer_output_ = true;
   surface->is_first_swapbuffers_ = false;
 
-  gfx::FrameData frame_data;
   auto result = surface->SwapBuffers(base::BindOnce(&DummyPresentationCallback),
-                                     frame_data);
+                                     gfx::FrameData());
   EXPECT_TRUE(result == gfx::SwapResult::SWAP_ACK ||
               result == gfx::SwapResult::SWAP_FAILED);
 }
@@ -239,15 +234,14 @@ TEST_F(GlSurfaceEglOhosTest, SwapBuffers_MultipleCalls) {
       display_.get(), kMockAcceleratedWidget);
   ASSERT_TRUE(surface != nullptr);
 
-  gfx::FrameData frame_data;
 
   auto result1 = surface->SwapBuffers(
-      base::BindOnce(&DummyPresentationCallback), frame_data);
+      base::BindOnce(&DummyPresentationCallback), gfx::FrameData());
   EXPECT_TRUE(result1 == gfx::SwapResult::SWAP_ACK ||
               result1 == gfx::SwapResult::SWAP_FAILED);
 
   auto result2 = surface->SwapBuffers(
-      base::BindOnce(&DummyPresentationCallback), frame_data);
+      base::BindOnce(&DummyPresentationCallback), gfx::FrameData());
   EXPECT_TRUE(result2 == gfx::SwapResult::SWAP_ACK ||
               result2 == gfx::SwapResult::SWAP_FAILED);
 }
@@ -374,9 +368,8 @@ TEST_F(GlSurfaceEglOhosTest, SwapBuffers_AfterResize) {
   surface->Resize(size, 1.0f, gfx::ColorSpace(), false);
   RestoreContext();
 
-  gfx::FrameData frame_data;
   auto result = surface->SwapBuffers(base::BindOnce(&DummyPresentationCallback),
-                                     frame_data);
+                                     gfx::FrameData());
   EXPECT_TRUE(result == gfx::SwapResult::SWAP_ACK ||
               result == gfx::SwapResult::SWAP_FAILED);
 }
@@ -560,8 +553,7 @@ TEST_F(GlSurfaceEglOhosTest, Destructor_AfterOperations) {
       display_.get(), kMockAcceleratedWidget);
   ASSERT_TRUE(surface != nullptr);
 
-  gfx::FrameData frame_data;
-  surface->SwapBuffers(base::BindOnce(&DummyPresentationCallback), frame_data);
+  surface->SwapBuffers(base::BindOnce(&DummyPresentationCallback), gfx::FrameData());
 
   if (SetUpSurfaceForResize(surface.get())) {
     gfx::Size size(100, 100);
@@ -632,9 +624,8 @@ TEST_F(GlSurfaceEglOhosTest, Combined_ResizeSwapBuffersSetBackbuffer) {
     RestoreContext();
   }
 
-  gfx::FrameData frame_data;
   auto result = surface->SwapBuffers(base::BindOnce(&DummyPresentationCallback),
-                                     frame_data);
+                                     gfx::FrameData());
   EXPECT_TRUE(result == gfx::SwapResult::SWAP_ACK ||
               result == gfx::SwapResult::SWAP_FAILED);
 
@@ -977,8 +968,7 @@ TEST_F(GlSurfaceEglOhosTest, SwapBuffers_EnableReplaceOutput) {
       display_, kMockAcceleratedWidget);
   ASSERT_TRUE(surface);
   surface->enable_replace_swap_buffer_output_ = true;
-  gfx::FrameData frame_data;
-  surface->SwapBuffers(base::DoNothing(), frame_data);
+  surface->SwapBuffers(base::DoNothing(), gfx::FrameData());
 }
 
 TEST_F(GlSurfaceEglOhosTest, SwapBuffers_NotFirstSwap) {
@@ -988,8 +978,7 @@ TEST_F(GlSurfaceEglOhosTest, SwapBuffers_NotFirstSwap) {
       display_, kMockAcceleratedWidget);
   ASSERT_TRUE(surface);
   surface->is_first_swapbuffers_ = false;
-  gfx::FrameData frame_data;
-  surface->SwapBuffers(base::DoNothing(), frame_data);
+  surface->SwapBuffers(base::DoNothing(), gfx::FrameData());
 }
 
 TEST_F(GlSurfaceEglOhosTest, SetBackbufferAllocation_AllocatedTrue002) {

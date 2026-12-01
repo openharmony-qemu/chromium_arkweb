@@ -4,6 +4,8 @@
 
 #include "ui/gl/gl_surface_egl_ohos.h"
 
+#include <utility>
+
 #include "arkweb/build/features/features.h"
 #include "arkweb/chromium_ext/base/ohos/sys_info_utils_ext.h"
 #include "arkweb/chromium_ext/content/public/common/content_switches_ext.h"
@@ -90,7 +92,8 @@ gfx::SwapResult NativeViewGLSurfaceEGLOhos::SwapBuffers(
 
   auto start = std::chrono::high_resolution_clock::now();
 
-  auto result = NativeViewGLSurfaceEGL::SwapBuffers(std::move(callback), data);
+  auto result =
+      NativeViewGLSurfaceEGL::SwapBuffers(std::move(callback), std::move(data));
 
   auto end = std::chrono::high_resolution_clock::now();
   auto duration =

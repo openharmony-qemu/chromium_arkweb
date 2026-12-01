@@ -47,10 +47,9 @@ SkiaOutputDeviceGLUtils::SkiaOutputDeviceGLUtils(SkiaOutputDeviceGL* impl)
 gfx::SwapResult SkiaOutputDeviceGLUtils::SwapBuffers(
     const std::optional<gfx::Rect>& update_rect,
     SkiaOutputDevice::BufferPresentedCallback& feedback,
-    OutputSurfaceFrame& frame)
+    gfx::FrameData data)
 {
   gfx::SwapResult result;
-  auto data = frame.data;
   if (!base::ohos::IsPageScale() && supports_damage_region_) {
     std::vector<int> damage_rect(4);
     if (skiaOutPutDeviceGl_->gl_surface_->SupportsPostSubBuffer()) {

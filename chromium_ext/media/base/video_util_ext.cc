@@ -41,7 +41,7 @@ EncoderStatus ConvertAndScaleFrame(const VideoFrame& src_frame,
                VideoPixelFormatToString(src_frame.format()), "dst_format",
                VideoPixelFormatToString(dst_frame.format()));
   constexpr auto kDefaultFiltering = libyuv::kFilterBox;
-  if (!src_frame.IsMappable() || !dst_frame.IsMappable()) {
+  if (!src_frame.HasDirectCpuAccess() || !dst_frame.HasDirectCpuAccess()) {
     return EncoderStatus::Codes::kUnsupportedFrameFormat;
   }
 
