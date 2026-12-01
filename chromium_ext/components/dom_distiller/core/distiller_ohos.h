@@ -23,7 +23,6 @@
 #include "base/timer/timer.h"
 #include "components/dom_distiller/core/article_distillation_update.h"
 #include "components/dom_distiller/core/distiller_page.h"
-#include "components/dom_distiller/core/distiller_url_fetcher.h"
 #include "components/dom_distiller/core/proto/distilled_article.pb.h"
 #include "url/gurl.h"
 #if BUILDFLAG(IS_ARKWEB_EXT)
