@@ -90,7 +90,6 @@ class URLLoaderUtils {
   void ConfigureAndCreateURLRequest(
       const ResourceRequest& request,
       const net::NetworkTrafficAnnotationTag& traffic_annotation,
-      const bool shared_storage_writable_eligible,
       std::shared_ptr<ohos_prp_preload::PRRequestInfo>& preload_info);
   void UpdatePreconnectInfo();
   void SetPreloadFlagUnSupport();
@@ -114,8 +113,7 @@ class URLLoaderUtils {
     const net::NetworkTrafficAnnotationTag& traffic_annotation,
     SharedDictionaryManager* shared_dictionary_manager,
     const std::string& org_main_url,
-    std::shared_ptr<ohos_prp_preload::PRRequestInfo> preload_info,
-    const bool shared_storage_writable_eligible);
+    std::shared_ptr<ohos_prp_preload::PRRequestInfo> preload_info);
 
   void CleanupAndRollback();
   void GetLoadTimeInfo(net::LoadTimingInfo* load_timing_info);
