@@ -5,6 +5,7 @@
 #include "arkweb/chromium_ext/services/network/prp_preload/src/res_parallel_preload_ctrler.h"
 
 #include "base/logging.h"
+#include "base/task/single_thread_task_runner.h"
 
 namespace {
 static constexpr base::TimeDelta MAX_CHECK_FLUSH_TO_DISK_TIME = base::Seconds(5);

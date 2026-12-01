@@ -10,6 +10,7 @@ if (arkweb_prp_preload) {
     "//arkweb/chromium_ext/net/base/net_helpers.h",
     "//arkweb/chromium_ext/net/base/page_res_request_info.cc",
     "//arkweb/chromium_ext/net/base/page_res_request_info.h",
+    "//arkweb/chromium_ext/net/base/prpp_request_callback.h",
   ]
 
   arkweb_net_base_ext_unittest_sources +=

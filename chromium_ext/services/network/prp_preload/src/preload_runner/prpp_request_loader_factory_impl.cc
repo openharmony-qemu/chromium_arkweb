@@ -6,6 +6,7 @@
 
 #include "arkweb/chromium_ext/services/network/prp_preload/include/page_res_parallel_preload_mgr.h"
 #include "base/logging.h"
+#include "base/task/single_thread_task_runner.h"
 #include "net/http/http_util.h"
 #include "services/network/public/cpp/resource_request.h"
 

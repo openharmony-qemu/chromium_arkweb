@@ -14,7 +14,8 @@ std::vector<IPEndPoint> HostCache::LookupByHost(
   DnsQueryType query_type = DnsQueryType::UNSPECIFIED;
   HostResolverFlags flags = HOST_RESOLVER_DEFAULT_FAMILY_SET_DUE_TO_NO_IPV6;
   HostResolverSource source = HostResolverSource::ANY;
-  Key key(destination, query_type, flags, source, NetworkAnonymizationKey());
+  Key key(destination, query_type, flags, source, NetworkAnonymizationKey(),
+          handles::kInvalidNetworkHandle);
   const std::pair<const HostCache::Key, HostCache::Entry>* cache_result =
       Lookup(key, base::TimeTicks::Now(), true);
   if (!cache_result || cache_result->second.ip_endpoints().empty()) {
