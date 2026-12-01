@@ -179,10 +179,14 @@ void WebNativeBridgeImpl::StartPipeline() {
   native_pipeline_controller_->Start(this, std::move(create_texture_cb),
                                      std::move(destroy_texture_cb));
 #if BUILDFLAG(ARKWEB_PERFORMANCE_SCHEDULING)
-  vfc_task_runner_->PostTask(
-      FROM_HERE,
-      base::BindOnce(&content::ChildProcess::ReportCompositorKeyThread,
-          base::Unretained(content::ChildProcess::current()), true));
+  // ChildProcess::current() is null in processes that are not a child process
+  // (e.g. unit tests); guard the unretained pointer against that.
+  if (auto* child_process = content::ChildProcess::current()) {
+    vfc_task_runner_->PostTask(
+        FROM_HERE,
+        base::BindOnce(&content::ChildProcess::ReportCompositorKeyThread,
+                       base::Unretained(child_process), true));
+  }
 #endif
 }
 

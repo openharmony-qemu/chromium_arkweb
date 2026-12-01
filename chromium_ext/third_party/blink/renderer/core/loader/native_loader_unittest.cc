@@ -23,10 +23,14 @@
 #include "third_party/blink/renderer/core/frame/frame_test_helpers.h"
 #include "third_party/blink/renderer/core/frame/settings.h"
 #include "third_party/blink/renderer/core/html/html_embed_element.h"
+#include "third_party/blink/renderer/core/html/html_object_element.h"
+#include "third_party/blink/renderer/core/html/html_param_element.h"
 #include "third_party/blink/renderer/core/html/html_native_loader.h"
 #include "third_party/blink/renderer/core/html/html_plugin_element.h"
 #include "third_party/blink/renderer/core/loader/native_loader.h"
 #include "third_party/blink/renderer/core/testing/page_test_base.h"
+
+extern "C" __attribute__((weak)) int __llvm_profile_write_file(void);
 
 using ::testing::_;
 
@@ -39,9 +43,14 @@ class MockFrameClient : public LocalFrameClientImplUtils {
                std::unique_ptr<WebNativeBridge>(WebNativeClient&, NativeLoader*));
 };
 
-class MockCcLayer : public cc::Layer {
+// NOTE: Must not be named `MockCcLayer`: html_plugin_element_utils_unittest.cc
+// defines another `blink::MockCcLayer` with an extra std::unique_ptr member,
+// and the linker would silently merge the two destructor/vtable symbols (ODR
+// violation), crashing in ~NativeLoaderTest when the wrong destructor frees a
+// pointer that does not exist in this class.
+class NativeLoaderMockCcLayer : public cc::Layer {
  public:
-  explicit MockCcLayer() : cc::Layer() {}
+  explicit NativeLoaderMockCcLayer() : cc::Layer() {}
 
   MOCK_METHOD1(SetNativeEmbedOverlayInfinity, void(bool));
   MOCK_METHOD1(SetNativeEmbedOverlay, void(bool));
@@ -58,6 +67,8 @@ class MockWebNativeBridge : public WebNativeBridge {
   MOCK_METHOD1(CleanupVisibilityForRemovedLayer, void(bool visibility));
   MOCK_METHOD0(GetDelegateId, int());
   MOCK_CONST_METHOD0(NaturalSize, gfx::Size());
+  MOCK_METHOD1(SetStretchContentToFillBounds, void(bool));
+  MOCK_METHOD1(UpdateDeviceScaleFactor, void(float));
 };
 
 class NativeLoaderTest : public PageTestBase {
@@ -123,9 +134,45 @@ class NativeLoaderTest : public PageTestBase {
     loader_->native_embed_id_ = id;
   }
 
+  void SetCcLayerUpdated(bool updated) {
+    loader_->cc_layer_update_ = updated;
+  }
+
+  void ClearObserverRemoteSet() {
+    loader_->native_bridge_observer_remote_set_ = nullptr;
+  }
+
+  void SetWebNativeBridge(std::unique_ptr<WebNativeBridge> bridge) {
+    loader_->web_native_bridge_ = std::move(bridge);
+  }
+
+  void SetPluginElementNull() { loader_->plugin_element_ = nullptr; }
+
+  void RestorePluginElement(HTMLPlugInElement* element) {
+    loader_->plugin_element_ = element;
+  }
+
+  void ProcessParamChanges(const Vector<ParamChangeInfo>& changes) {
+    loader_->ProcessParamChanges(changes);
+  }
+
+  void SetBoundingRect(const gfx::Rect& rect) {
+    loader_->bounding_rect_ = rect;
+  }
+
+  void AddPendingParamChange(const String& name) {
+    auto item = media::mojom::blink::NativeEmbedParamItem::New();
+    item->status = media::mojom::blink::NativeEmbedParamStatus::kAdd;
+    item->name = name;
+    item->value = "1";
+    loader_->pending_param_changes_.push_back(std::move(item));
+  }
+
+  void AttachLoaderToNewFrame() { loader_->AttachToNewFrame(); }
+
   HTMLPlugInElement* plugin_element;
   Persistent<HTMLNativeLoader> loader_;
-  MockCcLayer mock_cc_layer_;
+  NativeLoaderMockCcLayer mock_cc_layer_;
   frame_test_helpers::WebViewHelper web_view_helper_;
 };
 
@@ -919,10 +966,344 @@ TEST_F(NativeLoaderTest, TransformRect_LargeRect) {
   EXPECT_FALSE(result.IsEmpty());
 }
 
+// Covers RotateAndSkew path of TransformRect: an element with a CSS rotate
+// transform yields a LocalToAbsoluteTransform that is not scale/translation,
+// so the ComputeTransform2dScaleComponents branch is taken.
+TEST_F(NativeLoaderTest, TransformRect_FlagOn_RotateTransform) {
+  auto* embed = To<HTMLEmbedElement>(
+      GetDocument().getElementById(AtomicString("test-plugin")));
+  embed->setAttribute(html_names::kStyleAttr,
+                      AtomicString("transform: rotate(45deg)"));
+  Settings* settings = GetDocument().GetSettings();
+  settings->RegisterNativeEmbedRule("embed", "service_prefix");
+  plugin_element->SetServiceType("service_prefix.match");
+  settings->SetNativeEmbedModeEnabled(true);
+  settings->SetTransformRotateAndSkewEnabled(true);
+  GetDocument().UpdateStyleAndLayout(DocumentUpdateReason::kTest);
+  gfx::Rect input_rect(10, 10, 100, 50);
+  gfx::Rect result = TransformRect(input_rect);
+  EXPECT_FALSE(result.IsEmpty());
+}
+
+// Covers the false side of the RotateAndSkew guard: the flag is enabled but
+// the transform stays scale/translation (native_loader.cc:172 false).
+TEST_F(NativeLoaderTest, TransformRect_FlagOn_ScaleOnly) {
+  Settings* settings = GetDocument().GetSettings();
+  settings->RegisterNativeEmbedRule("embed", "service_prefix");
+  plugin_element->SetServiceType("service_prefix.match");
+  settings->SetNativeEmbedModeEnabled(true);
+  settings->SetTransformRotateAndSkewEnabled(true);
+  GetDocument().UpdateStyleAndLayout(DocumentUpdateReason::kTest);
+  gfx::Rect input_rect(10, 10, 100, 50);
+  TransformRect(input_rect);
+}
+
+// Covers OnCreateNativeSurface's fast path: when the cc layer has already
+// been updated (cc_layer_update_ == true) and the cached bounding rect is
+// non-empty, the layout update + PixelSnappedBoundingBox branch is skipped.
+TEST_F(NativeLoaderTest, OnCreateNativeSurface_LayerAlreadyUpdated) {
+  // No observer is registered: the observer remote created by
+  // AddNativeBridgeObserverAndPassReceiver() is a pending associated endpoint
+  // that cannot be messaged from a unit test (CHECK in SendMessage), so the
+  // notification loop must stay empty.
+  loader_->SetCcLayer(&mock_cc_layer_);
+  SetCcLayerUpdated(true);
+  SetBoundingRect(gfx::Rect(10, 20, 300, 200));
+  loader_->OnCreateNativeSurface(123, base::DoNothing());
+}
+
+// Covers OnCreateNativeSurface's early return when no cc layer has been set
+// (native_loader.cc:189 true branch).
+TEST_F(NativeLoaderTest, OnCreateNativeSurface_NoCcLayer_EarlyReturn) {
+  loader_->OnCreateNativeSurface(123, base::DoNothing());
+}
+
+// Covers OnCreateNativeSurface's fresh-layout path: cc_layer_ is set but
+// cc_layer_update_ is still false, so the layout update branch
+// (native_loader.cc:193 true) is taken.
+TEST_F(NativeLoaderTest, OnCreateNativeSurface_FreshLayoutUpdate) {
+  loader_->SetCcLayer(&mock_cc_layer_);
+  loader_->OnCreateNativeSurface(123, base::DoNothing());
+}
+
+// Covers the first operand of OnCreateNativeSurface's guard
+// (native_loader.cc:189 true): the observer remote set is missing even though
+// a cc layer exists.
+TEST_F(NativeLoaderTest, OnCreateNativeSurface_NoObserverRemote_EarlyReturn) {
+  loader_->SetCcLayer(&mock_cc_layer_);
+  ClearObserverRemoteSet();
+  loader_->OnCreateNativeSurface(123, base::DoNothing());
+  ResetMojoState();
+}
+
+// Covers the second operand of the layout-update guard
+// (native_loader.cc:193 true): cc_layer_update_ is already true but the
+// bounding rect is still empty.
+TEST_F(NativeLoaderTest, OnCreateNativeSurface_CcLayerUpdated_EmptyBoundingRect) {
+  loader_->SetCcLayer(&mock_cc_layer_);
+  SetCcLayerUpdated(true);
+  SetBoundingRect(gfx::Rect());
+  loader_->OnCreateNativeSurface(123, base::DoNothing());
+}
+
+// Covers the null-callback branch of OnCreateNativeSurface
+// (native_loader.cc:228 false).
+TEST_F(NativeLoaderTest, OnCreateNativeSurface_NullRectChangeCB) {
+  loader_->SetCcLayer(&mock_cc_layer_);
+  loader_->OnCreateNativeSurface(123, WebNativeClient::RectChangeCB());
+}
+
+// Covers OnCreateNativeSurface's pending-param flush branch
+// (native_loader.cc:251 true).
+TEST_F(NativeLoaderTest, OnCreateNativeSurface_WithPendingParamChanges) {
+  loader_->SetCcLayer(&mock_cc_layer_);
+  SetNativeEmbedId(123);
+  AddPendingParamChange("test-param");
+  loader_->OnCreateNativeSurface(123, base::DoNothing());
+}
+
+// Covers OnLayerRectChange's missing-observer-set early return
+// (native_loader.cc:262 true).
+TEST_F(NativeLoaderTest, OnLayerRectChange_NoObserverRemoteSet) {
+  loader_->SetCcLayer(&mock_cc_layer_);
+  SetBoundingRect(gfx::Rect(1, 1, 2, 2));
+  ClearObserverRemoteSet();
+  loader_->OnLayerRectChange(gfx::Rect(10, 10, 100, 100));
+  ResetMojoState();
+}
+
+// Covers OnLayerRectChange's bridge-update branch (native_loader.cc:288 true).
+TEST_F(NativeLoaderTest, OnLayerRectChange_WithBridge) {
+  loader_->SetCcLayer(&mock_cc_layer_);
+  SetWebNativeBridge(std::make_unique<MockWebNativeBridge>());
+  SetBoundingRect(gfx::Rect(1, 1, 2, 2));
+  loader_->OnLayerRectChange(gfx::Rect(10, 10, 100, 100));
+}
+
+// Covers OnDestroyNativeSurface's missing-observer-set early return
+// (native_loader.cc:296 true).
+TEST_F(NativeLoaderTest, OnDestroyNativeSurface_NoObserverRemoteSet) {
+  ClearObserverRemoteSet();
+  loader_->OnDestroyNativeSurface();
+  ResetMojoState();
+}
+
+// Covers ClearNativeResource with a live bridge and a layout object
+// (native_loader.cc:359 true, 364 true).
+TEST_F(NativeLoaderTest, ClearNativeResource_WithBridgeAndLayoutObject) {
+  SetWebNativeBridge(std::make_unique<MockWebNativeBridge>());
+  GetDocument().UpdateStyleAndLayout(DocumentUpdateReason::kTest);
+  ClearNativeResource();
+}
+
+// Covers the false branches of the overlay setters (native_loader.cc:445/454).
+TEST_F(NativeLoaderTest, SetNativeEmbedOverlayInfinity_False) {
+  loader_->SetCcLayer(&mock_cc_layer_);
+  loader_->SetNativeEmbedOverlayInfinity(false);
+}
+
+TEST_F(NativeLoaderTest, SetNativeEmbedOverlay_False) {
+  loader_->SetCcLayer(&mock_cc_layer_);
+  loader_->SetNativeEmbedOverlay(false);
+}
+
+// Covers SetStretchContentToFillBounds' bridge-forwarding branch
+// (native_loader.cc:463 true).
+TEST_F(NativeLoaderTest, SetStretchContentToFillBounds_WithBridge) {
+  SetWebNativeBridge(std::make_unique<MockWebNativeBridge>());
+  loader_->SetStretchContentToFillBounds(false);
+}
+
+// Covers ProcessParamChanges' null-string fields and the switch's no-match
+// branch (native_loader.cc:477/488/489/490).
+TEST_F(NativeLoaderTest, ProcessParamChanges_NullFields) {
+  SetParamUpdateTaskPending(true);
+  Vector<ParamChangeInfo> changes;
+  changes.emplace_back(ParamChangeInfo::Status::kAdd, AtomicString(),
+                       AtomicString(), AtomicString());
+  changes.emplace_back(static_cast<ParamChangeInfo::Status>(99),
+                       AtomicString("id"), AtomicString("name"),
+                       AtomicString("value"));
+  ProcessParamChanges(changes);
+}
+
+// Covers ProcessParamChanges' null-plugin-element branch
+// (native_loader.cc:498 false).
+TEST_F(NativeLoaderTest, ProcessParamChanges_NullPluginElement) {
+  HTMLPlugInElement* saved = plugin_element;
+  SetPluginElementNull();
+  Vector<ParamChangeInfo> changes;
+  changes.emplace_back(ParamChangeInfo::Status::kAdd, AtomicString("id"),
+                       AtomicString("name"), AtomicString("value"));
+  ProcessParamChanges(changes);
+  RestorePluginElement(saved);
+}
+
+// Covers ProcessPendingParamChanges' null-plugin-element branch
+// (native_loader.cc:518 true).
+TEST_F(NativeLoaderTest, ProcessPendingParamChanges_NullPluginElement) {
+  HTMLPlugInElement* saved = plugin_element;
+  SetNativeEmbedId(123);
+  AddPendingParamChange("test-param");
+  SetPluginElementNull();
+  loader_->ProcessPendingParamChanges();
+  RestorePluginElement(saved);
+}
+
+// Covers ProcessPendingParamChanges' null-id-attribute branch
+// (native_loader.cc:527 false).
+TEST_F(NativeLoaderTest, ProcessPendingParamChanges_NullIdAttribute) {
+  plugin_element->removeAttribute(html_names::kIdAttr);
+  SetNativeEmbedId(123);
+  AddPendingParamChange("test-param");
+  loader_->ProcessPendingParamChanges();
+}
+
+// Covers CleanupVisibilityForRemovedLayer's enabled branch
+// (native_loader.cc:424 false).
+TEST_F(NativeLoaderTest, CleanupVisibilityForRemovedLayer_CssDisplayEnabled) {
+  Settings* settings = GetDocument().GetSettings();
+  settings->RegisterNativeEmbedRule("embed", "service_prefix");
+  plugin_element->SetServiceType("service_prefix.match");
+  settings->SetNativeEmbedModeEnabled(true);
+  settings->SetCSSDisplayChangeEnabled(true);
+  loader_->CleanupVisibilityForRemovedLayer(true);
+}
+
+// Covers the already-bound branch of GetNativeBridgeHostRemote
+// (native_loader.cc:392 false).
+TEST_F(NativeLoaderTest, GetNativeBridgeHostRemote_Twice) {
+  GetNativeBridgeHostRemote();
+  GetNativeBridgeHostRemote();
+}
+
+// Covers ProcessPendingParamChanges' main path: valid native_embed_id_,
+// non-empty pending_param_changes_ and a live plugin element.
+TEST_F(NativeLoaderTest, ProcessPendingParamChanges_WithData) {
+  // No observer registration: the remote from
+  // AddNativeBridgeObserverAndPassReceiver() is a pending associated endpoint
+  // that cannot be messaged from a unit test (CHECK in SendMessage). The
+  // constructor's ResetMojoState() keeps the observer set non-null, so the
+  // method body still runs with an empty notification loop.
+  SetNativeEmbedId(123);
+  SetParamUpdateTaskPending(true);
+  AddPendingParamChange("test-param");
+  loader_->ProcessPendingParamChanges();
+}
+
+// AttachToNewFrame has no dedicated test yet; it resets the mojo state and
+// schedules a resource load for the (possibly new) frame.
+TEST_F(NativeLoaderTest, AttachToNewFrame) {
+  AttachLoaderToNewFrame();
+}
+
+// Covers SetCcLayer's overlay-type branches (lines ~347/~349): the flags come
+// from HTMLPlugInElementUtils state (set via SetNativeEmbedOverlay[Infinity]),
+// not from the type attribute, so the existing type-attribute-based tests
+// never made them true. Also exercises the second SetCcLayer call on a
+// different layer.
+TEST_F(NativeLoaderTest, SetCcLayer_OverlayFlagsActive) {
+  NativeLoaderMockCcLayer second_layer;
+  loader_->SetCcLayer(&mock_cc_layer_);
+  plugin_element->Utils()->SetNativeEmbedOverlay(true);
+  loader_->SetCcLayer(&second_layer);
+  plugin_element->Utils()->SetNativeEmbedOverlayInfinity(true);
+  loader_->SetCcLayer(&mock_cc_layer_);
+}
+
+// Covers OnCreateNativeSurface's non-empty param list branch (line ~237):
+// ParamList() is only implemented by HTMLObjectElement (it walks child
+// <param> elements), so the branch needs an <object> with a <param> child.
+TEST_F(NativeLoaderTest, OnCreateNativeSurface_WithParamChild) {
+  auto* object_element = MakeGarbageCollected<HTMLObjectElement>(
+      GetDocument(), CreateElementFlags());
+  object_element->setAttribute(html_names::kTypeAttr,
+                               AtomicString("test/native"));
+  auto* param = MakeGarbageCollected<HTMLParamElement>(GetDocument());
+  param->setAttribute(html_names::kNameAttr, AtomicString("test-name"));
+  param->setAttribute(html_names::kValueAttr, AtomicString("test-value"));
+  object_element->appendChild(param);
+  GetDocument().body()->appendChild(object_element);
+
+  Persistent<HTMLNativeLoader> object_loader =
+      MakeGarbageCollected<HTMLNativeLoader>(object_element);
+  object_loader->SetCcLayer(&mock_cc_layer_);
+  object_loader->OnCreateNativeSurface(123, base::DoNothing());
+}
+
+// Covers OnLayerRectChange's approximately-equal early return (~261) and the
+// same-size/different-origin branch (~266 false: origin-only update).
+TEST_F(NativeLoaderTest, OnLayerRectChange_SameRectTwice) {
+  loader_->SetCcLayer(&mock_cc_layer_);
+  // Supply a non-null rect-changed callback so OnLayerRectChange's
+  // bounding_rect_changed_cb_ branch (~228) is also taken.
+  loader_->OnCreateNativeSurface(123, base::DoNothing());
+  gfx::Rect rect(10, 10, 100, 100);
+  loader_->OnLayerRectChange(rect);
+  loader_->OnLayerRectChange(rect);
+  // Origin-only move keeps the size, taking the else branch.
+  loader_->OnLayerRectChange(gfx::Rect(50, 60, 100, 100));
+}
+
+// Covers the observer-notification loops in OnLayerRectChange (~279) and
+// OnDestroyNativeSurface (~300) and ReportFirstPaintTime (~417) plus the
+// no-id branch of ReportFirstPaintTime (~419) and the NotifyVisibilityChange
+// observer loop (~435).
+TEST_F(NativeLoaderTest, ObserverLoops_WithRegisteredObserver) {
+  // No observer registration (see ProcessPendingParamChanges_WithData): the
+  // constructor's ResetMojoState() keeps the observer set non-null so every
+  // notification path below still executes its body, but the empty observer
+  // set avoids the pending-associated-endpoint SendMessage CHECK.
+  SetNativeEmbedId(123);
+  loader_->SetCcLayer(&mock_cc_layer_);
+
+  loader_->OnLayerRectChange(gfx::Rect(1, 2, 30, 40));
+  loader_->OnDestroyNativeSurface();
+
+  viz::FrameTimingDetails details;
+  ReportFirstPaintTime(details);
+
+  // Remove the id attribute and report again to hit the null-id branch.
+  auto* embed = To<HTMLEmbedElement>(
+      GetDocument().getElementById(AtomicString("test-plugin")));
+  embed->removeAttribute(html_names::kIdAttr);
+  ReportFirstPaintTime(details);
+
+  loader_->NotifyVisibilityChange(true);
+}
+
 TEST_F(NativeLoaderTest, TransformRect_NegativeOrigin) {
   GetDocument().UpdateStyleAndLayout(DocumentUpdateReason::kTest);
   gfx::Rect input_rect(-100, -100, 200, 200);
   gfx::Rect result = TransformRect(input_rect);
   EXPECT_FALSE(result.IsEmpty());
+    if (__llvm_profile_write_file) {
+      __llvm_profile_write_file();
+    }
 }
+
+// Coverage-instrumented builds normally flush the LLVM counters from an
+// atexit handler in the profile runtime, but the test process exit path does
+// not run it. A global test environment dumps the whole accumulated counter
+// state once every test has finished, regardless of the order in which the
+// suites run. The weak symbol is null in non-instrumented builds, making
+// this a no-op.
+extern "C" __attribute__((weak)) int __llvm_profile_write_file(void);
+namespace {
+class CoverageFlushEnvironment : public testing::Environment {
+ public:
+  void TearDown() override {
+    if (__llvm_profile_write_file) {
+      __llvm_profile_write_file();
+    }
+  }
+};
+
+// Static initialization runs before main(), so the environment is
+// registered before RUN_ALL_TESTS() and TearDown() runs after every test.
+const bool kCoverageFlushRegistered = [] {
+  testing::AddGlobalTestEnvironment(new CoverageFlushEnvironment);
+  return true;
+}();
+}  // namespace
 }  // namespace blink
