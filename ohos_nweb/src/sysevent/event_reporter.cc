@@ -31,6 +31,7 @@
 #include "base/logging.h"
 #include "base/no_destructor.h"
 #include "base/rand_util.h"
+#include "base/strings/string_util.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/synchronization/lock.h"
 #if BUILDFLAG(ARKWEB_NWEB_EX)
@@ -374,10 +375,12 @@ void ReportRenderJsFreeze(int32_t pid, const std::string& packageName, const std
       });
 #if BUILDFLAG(ARKWEB_NWEB_EX)
   if (ShouldReportByProcessSampleRate()) {
+    std::string cleanProcessName;
+    base::RemoveChars(processName, std::string_view("\0", 1), &cleanProcessName);
     std::ostringstream ostr;
     ostr << "pid: " << pid
          << ", package_name: " << packageName
-         << ", process_name: " << processName
+         << ", process_name: " << cleanProcessName
          << ", msg: " << freezeMsg
          << ", uid: " << uid;
     base::ohos::ReportEngineEvent(base::ohos::kModuleContentRender,
