@@ -696,6 +696,7 @@ void BlankScreenMonitor::TrackFailedResource(
 void BlankScreenMonitor::ResourceLoadComplete(
     content::RenderFrameHost* render_frame_host,
     const content::GlobalRequestID& request_id,
+    const GURL& original_url,
     const blink::mojom::ResourceLoadInfo& resource_load_info) {
   if (state_ == State::kFinished || state_ == State::kIdle) {
     return;
@@ -806,7 +807,8 @@ void BlankScreenMonitor::OnJsExceptionReceived(int source,
             << " score=" << attribution_ctx_.js_exception_weighted_score;
 }
 
-void BlankScreenMonitor::OnFirstContentfulPaintInPrimaryMainFrame() {
+void BlankScreenMonitor::OnFirstContentfulPaintInPrimaryMainFrame(
+    base::TimeTicks presentation_time) {
   if (state_ == State::kFinished)
     return;
   LOG(INFO) << "[BlankScreenMonitor] FCP received, content confirmed, detection stopped";

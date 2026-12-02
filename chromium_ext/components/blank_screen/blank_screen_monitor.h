@@ -77,6 +77,7 @@ class BlankScreenMonitor : public content::WebContentsObserver {
   void ResourceLoadComplete(
       content::RenderFrameHost* render_frame_host,
       const content::GlobalRequestID& request_id,
+      const GURL& original_url,
       const blink::mojom::ResourceLoadInfo& resource_load_info) override;
   void OnDidAddMessageToConsole(
       content::RenderFrameHost* source_frame,
@@ -85,7 +86,8 @@ class BlankScreenMonitor : public content::WebContentsObserver {
       int32_t line_no,
       const std::u16string& source_id,
       const std::optional<std::u16string>& untrusted_stack_trace) override;
-  void OnFirstContentfulPaintInPrimaryMainFrame() override;
+  void OnFirstContentfulPaintInPrimaryMainFrame(
+      base::TimeTicks presentation_time) override;
 
   void ResetForNewNavigation();
 
