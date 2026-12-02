@@ -41,7 +41,7 @@ class OHOSAudioInputStream::CaptureCallbackAdapter
 
   void OnCaptureError(AudioCapturerSource::ErrorCode code,
                       const std::string& message) override {
-    callback_->OnError();
+    callback_->OnError(AudioInputCallback::Error::kRuntimeError);
   }
 
   void OnCaptureMuted(bool is_muted) override {}
