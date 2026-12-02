@@ -51,7 +51,6 @@ class URLLoaderUtils {
       const GURL& url,
       std::string_view method,
       const net::SiteForCookies& site_for_cookies,
-      bool force_ignore_site_for_cookies,
       const std::vector<GURL>& url_chain,
       const GURL& referrer,
       net::ReferrerPolicy referrer_policy,
