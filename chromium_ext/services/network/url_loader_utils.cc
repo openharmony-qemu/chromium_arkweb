@@ -99,8 +99,8 @@ void URLLoaderUtils::PrintNetworkTimingInfo()
                ";send_start: " + InMilliseconds(metrics.send_start) +
                ";receive_headers_start: " + InMilliseconds(metrics.receive_headers_start) +
                ";request_end: " + InMilliseconds(base::TimeTicks::Now()) +
-               ";decoded_size: " + to_string(url_loader_->total_written_bytes_) +
-               ";encoded_size: " + to_string(url_loader_->url_request_->GetRawBodyBytes()) +
+               ";decoded_size: " + to_string(url_loader_->total_written_bytes_.InBytes()) +
+               ";encoded_size: " + to_string(url_loader_->url_request_->GetRawBodyBytes().InBytes()) +
                ";idempotency: " + to_string(url_loader_->url_request_->GetIdempotency()),
                "id", url_loader_->request_id_);
 }
@@ -248,7 +248,8 @@ void URLLoaderUtils::ConfigureRequestForRollback(
       url_loader_->request_mode_,
       url_loader_->request_credentials_mode_,
       initiator,
-      *url_request_rollback_);
+      *url_request_rollback_,
+      &url_loader_->origin_access_list_.get());
   url_request_rollback_->set_storage_access_status(
       url_request_rollback_->CalculateStorageAccessStatus());
 
