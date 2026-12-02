@@ -23,6 +23,7 @@
 
 #include "arkweb/chromium_ext/url/ohos/log_utils.h"
 #include "base/containers/heap_array.h"
+#include "base/containers/span.h"
 #include "base/files/file.h"
 #include "base/files/file_util.h"
 #include "base/format_macros.h"
@@ -92,11 +93,12 @@ bool ArkWebBaseFileExt::ReadDataFromFile(int64_t offset,
   file_.Flush();
 
   std::unique_ptr<char[]> buffer(new char[data_len]);
-  int bytes_read = file_.Read(offset, buffer.get(), data_len);
+  std::optional<size_t> bytes_read = file_.Read(
+      offset, base::as_writable_bytes(base::span<char>(buffer.get(), data_len)));
 
-  if (bytes_read < 0 || static_cast<size_t>(bytes_read) < data_len) {
-    LOG(ERROR) << "BaseFile::ReadDataFromFile bytes_read: " << bytes_read
-               << ", data_len: " << data_len;
+  if (!bytes_read || *bytes_read < data_len) {
+    LOG(ERROR) << "BaseFile::ReadDataFromFile bytes_read: "
+               << bytes_read.value_or(0u) << ", data_len: " << data_len;
     if (re_open_flag) {
       file_.Close();
     }
