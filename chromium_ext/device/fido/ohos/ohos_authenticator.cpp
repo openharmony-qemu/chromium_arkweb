@@ -22,12 +22,11 @@
 #include "device/fido/ctap_get_assertion_request.h"
 #include "device/fido/ctap_make_credential_request.h"
 #include "device/fido/discoverable_credential_metadata.h"
-#include "device/fido/features.h"
 #include "device/fido/public/fido_constants.h"
 #include "device/fido/fido_request_handler_base.h"
-#include "device/fido/fido_transport_protocol.h"
+#include "device/fido/public/fido_transport_protocol.h"
 #include "device/fido/ohos/ohos_webauthn_api.h"
-#include "device/fido/public_key_credential_descriptor.h"
+#include "device/fido/public/public_key_credential_descriptor.h"
 
 namespace device {
 
@@ -58,8 +57,8 @@ bool MayHaveWindowsHelloCredentials(
   return allow_list.empty() ||
          std::ranges::any_of(allow_list, [](const auto& credential) {
            return credential.transports.empty() ||
-                  base::Contains(credential.transports,
-                                 FidoTransportProtocol::kInternal);
+                  std::ranges::contains(credential.transports,
+                                        FidoTransportProtocol::kInternal);
          });
 }
 

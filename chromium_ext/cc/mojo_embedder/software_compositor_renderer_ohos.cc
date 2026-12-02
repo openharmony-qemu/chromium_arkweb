@@ -20,6 +20,7 @@
 #include "cc/trees/layer_tree_frame_sink.h"
 #include "cc/trees/layer_tree_frame_sink_client.h"
 #include "components/viz/common/display/renderer_settings.h"
+#include "components/viz/common/frame_sinks/begin_frame_args.h"
 #include "components/viz/common/quads/compositor_frame.h"
 #include "components/viz/common/surfaces/parent_local_surface_id_allocator.h"
 #include "components/viz/service/display/display.h"
@@ -172,7 +173,16 @@ void SoftwareCompositorRendererOhos::DrawAndSwapOnRenderer(
 
   LOG(INFO) << "SW render DrawAndSwap";
   base::TimeTicks now = base::TimeTicks::Now();
-  bool result = display_->DrawAndSwap({now, now});
+  viz::DrawAndSwapParams params;
+  params.begin_frame_args = viz::BeginFrameArgs::Create(
+      BEGINFRAME_FROM_HERE, viz::BeginFrameArgs::kManualSourceId,
+      viz::BeginFrameArgs::kStartingFrameNumber, now,
+      now + viz::BeginFrameArgs::DefaultInterval() -
+          viz::BeginFrameArgs::DefaultEstimatedDisplayDrawTime(
+              viz::BeginFrameArgs::DefaultInterval()),
+      viz::BeginFrameArgs::DefaultInterval(), viz::BeginFrameArgs::NORMAL);
+  params.expected_display_time = now;
+  bool result = display_->DrawAndSwap(params);
   software_draw_result_ = result;
 
   in_software_draw_ = false;
