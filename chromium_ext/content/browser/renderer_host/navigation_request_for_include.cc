@@ -70,3 +70,9 @@ void NavigationRequest::OnReportNewNavigationInfo(
   }
 }
 #endif
+
+#if BUILDFLAG(ARKWEB_SAFEBROWSING)
+bool NavigationRequest::IsMaliciousUrlBlocked() const {
+  return malicious_url_blocked_;
+}
+#endif
