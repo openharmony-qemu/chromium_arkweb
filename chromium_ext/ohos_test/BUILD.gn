@@ -166,6 +166,7 @@ group("ohos_fuzz") {
       "//arkweb/chromium_ext/ohos_test/fuzztest/gesture_manager_utils_fuzzer:gesture_manager_utils_fuzzer",
       "//arkweb/chromium_ext/ohos_test:touch_handle_ext_fuzzer",
       "//arkweb/chromium_ext/ohos_test:chrome_client_impl_ext_fuzzer",
+      "//arkweb/chromium_ext/ohos_test:ai_page_dom_params_fuzzer",
     ]
 }
 
@@ -1022,6 +1023,24 @@ fuzzer_test("alloy_native_embed_first_frame_paint_event_fuzzer") {
     "//cef:libcef_static",
     "//ohos_nweb:cef_nweb",
     "//ohos_nweb:nweb_sources",
+  ]
+}
+
+fuzzer_test("ai_page_dom_params_fuzzer") {
+  sources = [ "fuzztest/cef/ohos_cef_ext/libcef/renderer/ai_page_dom_params_fuzzer.cc" ]
+  include_dirs = [
+    "//cef",
+    "//cef/include",
+    "//ohos_nweb/include",
+    "//ohos_nweb/src",
+    "//third_party/ohos_ndk/includes/ohos_adapter",
+  ]
+  deps = [
+    "//base",
+    "//cef:libcef_static",
+    "//ohos_nweb:cef_nweb",
+    "//ohos_nweb:nweb_sources",
+    "//ui/gfx/geometry",
   ]
 }
 
