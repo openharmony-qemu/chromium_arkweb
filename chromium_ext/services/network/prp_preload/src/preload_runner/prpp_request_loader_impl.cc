@@ -83,7 +83,6 @@ void PRPPRequestLoaderImpl::InitAndStartUrlRequest(const std::shared_ptr<PRReque
   url_request_ = url_request_context_.get()->CreateRequestForPrpp(GURL(sub_url_),
     net::MEDIUM, this, MISSING_TRAFFIC_ANNOTATION, false);
   url_request_->set_method(info->method());
-  url_request_->set_force_ignore_site_for_cookies(info->force_ignore_site_for_cookies());
   url_request_->SetURLChain({ GURL(sub_url_) });
   url_request_->SetReferrer(info->referrer());
   url_request_->set_referrer_policy(info->referrer_policy());

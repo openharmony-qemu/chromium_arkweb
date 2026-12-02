@@ -189,7 +189,6 @@ void URLLoaderUtils::ConfigureRequestForRollback(
     const GURL& url,
     std::string_view method,
     const net::SiteForCookies& site_for_cookies,
-    bool force_ignore_site_for_cookies,
     const std::vector<GURL>& url_chain,
     const GURL& referrer,
     net::ReferrerPolicy referrer_policy,
@@ -210,8 +209,6 @@ void URLLoaderUtils::ConfigureRequestForRollback(
 {
   url_request_rollback_->set_method(method);
   url_request_rollback_->set_site_for_cookies(site_for_cookies);
-  url_request_rollback_->set_force_ignore_site_for_cookies(
-      force_ignore_site_for_cookies);
   if (!url_chain.empty()) {
     url_request_rollback_->SetURLChain(url_chain);
   }
@@ -337,8 +334,6 @@ void URLLoaderUtils::InitUrlRequestForRollback(
 
   ConfigureRequestForRollback(
       request.url, request.method, request.site_for_cookies,
-      /*force_ignore_site_for_cookies=*/
-      url_loader_->ShouldForceIgnoreSiteForCookies(request),
       request.navigation_redirect_chain, request.referrer,
       request.referrer_policy,
       request.upgrade_if_insecure, /*upgrade_if_insecure=*/

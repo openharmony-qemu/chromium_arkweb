@@ -48,8 +48,8 @@ void TouchSelectionControllerExt::ResetResponsePendingInputEvent() {
 
 // LCOV_EXCL_START
 bool TouchSelectionControllerExt::SelectOverImg() {
-  if (active_status_ == SELECTION_ACTIVE && start_selection_handle_ &&
-      end_selection_handle_ && show_touch_handles_) {
+  if (active_status_ == ActiveStatus::kSelectionActive &&
+      start_selection_handle_ && end_selection_handle_ && show_touch_handles_) {
     if (start_selection_handle_->IsActive() ||
         end_selection_handle_->IsActive()) {
       LOG(INFO) << "selection temporarily hide";

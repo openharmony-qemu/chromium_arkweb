@@ -251,7 +251,7 @@ void VideoFrameFactoryImpl::CreateVideoFrame_OnImageReady(
   LOG(DEBUG) << "CreateVideoFrame_OnImageReady frame id : "
              << frame->unique_id();
 
-  frame->set_ycbcr_info(frame_info.ycbcr_info);
+  frame->metadata().ycbcr_info = frame_info.ycbcr_info;
   frame->set_color_space(color_space);
 
   frame->metadata().copy_required = video_frame_copy_required;
