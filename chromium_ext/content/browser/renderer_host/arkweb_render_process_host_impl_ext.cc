@@ -65,9 +65,10 @@ ArkwebRenderProcessHostImplExt::ArkwebRenderProcessHostImplExt(
     BrowserContext* browser_context,
     StoragePartitionImpl* storage_partition_impl,
     int flags,
-    bool is_spare_renderer)
+    bool is_spare_renderer,
+    bool is_for_outermost_main_frame)
     : RenderProcessHostImpl(browser_context, storage_partition_impl, flags,
-                            is_spare_renderer) {}
+                            is_spare_renderer, is_for_outermost_main_frame) {}
 
 #if BUILDFLAG(ARKWEB_RENDER_PROCESS_MODE)
 namespace {

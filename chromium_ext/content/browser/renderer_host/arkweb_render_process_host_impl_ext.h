@@ -44,7 +44,8 @@ class CONTENT_EXPORT ArkwebRenderProcessHostImplExt : public RenderProcessHostIm
   ArkwebRenderProcessHostImplExt(BrowserContext* browser_context,
                                  StoragePartitionImpl* storage_partition_impl,
                                  int flags,
-                                 bool is_spare_renderer);
+                                 bool is_spare_renderer,
+                                 bool is_for_outermost_main_frame = false);
 
   ArkwebRenderProcessHostImplExt* AsArkwebRenderProcessHostImplExt() override {
     return this;
