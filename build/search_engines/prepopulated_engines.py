@@ -21,18 +21,10 @@ import os
 import json
 import argparse
 
-script_path = os.path.abspath(__file__)
-script_dir = os.path.dirname(script_path)
-
-
-def remove_line_comments(input_path, output_path):
-    fdo = os.open(output_path, os.O_WRONLY | os.O_CREAT, mode=0o644)
-    with open(input_path, 'r', encoding='utf-8') as infile, \
-        os.fdopen(fdo, 'w', encoding='utf-8') as outfile:
-        for line in infile:
-            stripped_line = line.strip()
-            if not stripped_line or not stripped_line.startswith('//'):
-                outfile.write(line)
+def load_without_line_comments(input_path):
+    with open(input_path, 'r', encoding='utf-8') as infile:
+        return json.loads(''.join(
+            line for line in infile if not line.lstrip().startswith('//')))
 
 
 def traverse_and_modify(obj):
@@ -52,16 +44,14 @@ def traverse_and_modify(obj):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--input', required=True)
+    parser.add_argument('--output', required=True)
     args = parser.parse_args()
-    input_path = os.path.relpath(args.input)
 
-    dst_path = os.path.join(script_dir, "prepopulated_engines.json")
-    remove_line_comments(input_path, dst_path)
-    with open(dst_path, 'r', encoding='utf-8') as f:
-        data = json.load(f)
+    data = load_without_line_comments(args.input)
     traverse_and_modify(data)
-    fdo = os.open(dst_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode=0o644)
-    with os.fdopen(fdo, 'w', encoding='utf-8') as ofile:
+
+    os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
+    with open(args.output, 'w', encoding='utf-8') as ofile:
         json.dump(data, ofile, indent=4, ensure_ascii=False)
 
 
