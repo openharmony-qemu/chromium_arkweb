@@ -14,13 +14,18 @@
  */
 
 #include "arkweb/chromium_ext/content/renderer/renderer_blink_platform_impl_ext.h"
+
+#include <utility>
+
 #include "content/renderer/render_thread_impl.h"
 #include "third_party/blink/public/platform/scheduler/web_thread_scheduler.h"
 
 namespace content {
 RendererBlinkPlatformImplExt::RendererBlinkPlatformImplExt(
-    blink::scheduler::WebThreadScheduler* main_thread_scheduler)
-    : RendererBlinkPlatformImpl(main_thread_scheduler) {}
+    blink::scheduler::WebThreadScheduler* main_thread_scheduler,
+    scoped_refptr<base::SingleThreadTaskRunner> io_thread_task_runner)
+    : RendererBlinkPlatformImpl(main_thread_scheduler,
+                                std::move(io_thread_task_runner)) {}
 
 #if BUILDFLAG(ARKWEB_READER_MODE)
 const blink::mojom::ReaderModeConfig*

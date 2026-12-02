@@ -4,6 +4,8 @@
 
 #include "media/audio/ohos/ohos_audio_output_stream.h"
 
+#include "base/compiler_specific.h"
+#include "base/containers/span.h"
 #include "base/hash/hash.h"
 #include "content/public/browser/browser_task_traits.h"
 #include "content/public/browser/browser_thread.h"
@@ -745,8 +747,14 @@ void OHOSAudioOutputStream::OnWriteData(void* buffer, int32_t length) {
   DCHECK_EQ(frames_filled, audio_bus_->frames());
   audio_bus_->Scale(volume_);
   frames_filled = std::min(frames_filled, length / bytes_per_frame_);
-  audio_bus_->ToInterleaved<SignedInt16SampleTypeTraits>(
-      frames_filled, reinterpret_cast<int16_t*>(buffer));
+  if (frames_filled > 0) {
+    const size_t sample_count =
+        static_cast<size_t>(frames_filled) * audio_bus_->channels();
+    auto* samples = static_cast<int16_t*>(buffer);
+    // SAFETY: frames_filled is bounded by the renderer buffer's byte length.
+    audio_bus_->ToInterleavedPartial<SignedInt16SampleTypeTraits>(
+        0u, UNSAFE_BUFFERS(base::span(samples, sample_count)));
+  }
   DumpFileUtil::WriteDumpScopedFile(dumpFile_, buffer, length);
   if (reference_time_.is_null()) {
     reference_time_ = now;

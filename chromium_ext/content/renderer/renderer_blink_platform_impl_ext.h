@@ -28,8 +28,9 @@ class WebThreadScheduler;
 namespace content {
 class RendererBlinkPlatformImplExt : public RendererBlinkPlatformImpl {
  public:
-  explicit RendererBlinkPlatformImplExt(
-      blink::scheduler::WebThreadScheduler* main_thread_scheduler);
+  RendererBlinkPlatformImplExt(
+      blink::scheduler::WebThreadScheduler* main_thread_scheduler,
+      scoped_refptr<base::SingleThreadTaskRunner> io_thread_task_runner);
 
   RendererBlinkPlatformImplExt(const RendererBlinkPlatformImpl&) = delete;
   RendererBlinkPlatformImplExt& operator=(const RendererBlinkPlatformImplExt&) =
