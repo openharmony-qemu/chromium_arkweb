@@ -36,7 +36,7 @@ void VideoCaptureHostUtils::SetRenderFrameHostId(GlobalRenderFrameHostId render_
     render_frame_host_id_ = render_frame_host_id;
 }
 
-void VideoCaptureHostUtils::ReportStartScreenCaptureBind(int child_id) {
+void VideoCaptureHostUtils::ReportStartScreenCaptureBind(ChildProcessId child_id) {
     if (!BrowserThread::CurrentlyOn(BrowserThread::UI)) {
         GetUIThreadTaskRunner({})->PostTask(FROM_HERE,
         base::BindOnce(&VideoCaptureHostUtils::ReportStartScreenCaptureBind, child_id));
@@ -53,7 +53,7 @@ void VideoCaptureHostUtils::ReportStartScreenCaptureBind(int child_id) {
     }
 }
 
-void VideoCaptureHostUtils::ReportStopScreenCaptureBind(int child_id) {
+void VideoCaptureHostUtils::ReportStopScreenCaptureBind(ChildProcessId child_id) {
     if (!BrowserThread::CurrentlyOn(BrowserThread::UI)) {
         GetUIThreadTaskRunner({})->PostTask(FROM_HERE,
         base::BindOnce(&VideoCaptureHostUtils::ReportStopScreenCaptureBind, child_id));
