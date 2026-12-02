@@ -63,6 +63,7 @@
 #include "net/base/network_delegate.h"
 #include "net/base/network_isolation_key.h"
 #include "net/base/port_util.h"
+#include "net/base/network_handle.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "net/cert/caching_cert_verifier.h"
 #include "net/cert/cert_verifier.h"
@@ -262,7 +263,8 @@ void ArkWebNetworkContextExt::SetHostIP(const std::string& host_name,
                             net::DnsQueryType::UNSPECIFIED, 0,
                             net::HostResolverSource::ANY,
                             net::NetworkAnonymizationKey(false),
-                            false, true),
+                            net::handles::kInvalidNetworkHandle,
+                            /*secure=*/false, /*external_added=*/true),
         net::HostCache::Entry(
             net::OK, expected, std::set<std::string>({host_name}),
             net::HostCache::Entry::SOURCE_UNKNOWN, base::Seconds(alive_time)),
@@ -272,7 +274,8 @@ void ArkWebNetworkContextExt::SetHostIP(const std::string& host_name,
                             net::DnsQueryType::UNSPECIFIED, 0,
                             net::HostResolverSource::ANY,
                             net::NetworkAnonymizationKey(false),
-                            false, true),
+                            net::handles::kInvalidNetworkHandle,
+                            /*secure=*/false, /*external_added=*/true),
         net::HostCache::Entry(
             net::OK, expected, std::set<std::string>({host_name}),
             net::HostCache::Entry::SOURCE_UNKNOWN, base::Seconds(alive_time)),
